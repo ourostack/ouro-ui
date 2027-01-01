@@ -8,7 +8,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const catalog = screenCatalog({ "App.Photo": { description: "A photo.", props: { tall: { description: "Its height.", required: true, type: { kind: "string" } } } } });
-const components = { "App.Photo": ({ node: { id, props } }: OuroScreenPartProps) => <div data-photo={id} style={{ height: props.tall as string }} /> };
+const components = { "App.Photo": ({ node: { id, props } }: OuroScreenPartProps) => props.tall !== "0px" && <div data-photo={id} style={{ height: props.tall as string }} /> };
 const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 const screen = (props: ComposedNode["props"] = {}, children: ComposedNode[] = [node("words", "Text", { text: "Dark at night" })], id = "page") => node(id, "Screen.Page", { title: "Orders", ...props }, children);
 const row = (id: string) => node(id, "Screen.Item", { title: id, description: "6 minutes ago" });
@@ -152,6 +152,44 @@ describe("OuroScreen's page", () => {
     }
   });
 
+  it("leaves the window its next title and styles when it goes, and lets the newest page have its way while two show", async () => {
+    const before = document.title;
+    try {
+      const first = await mount(<OuroScreen {...props(screen({ title: "Two  words", refreshable: true }))} />);
+      const next = await mount(<OuroScreen {...props(screen({ title: "Newest", refreshable: true }))} />);
+      await expect.poll(() => rootStyle("scroll-padding-top")).toBe("44px");
+      await act(async () => first.root.render(null));
+      expect(document.title).toBe("Newest");
+      expect(rootStyle("overscroll-behavior-y")).toBe("contain");
+      expect(rootStyle("scroll-padding-top")).toBe("44px");
+      const over = await mount(<OuroScreen {...props(screen({ title: "Over it" }))} />);
+      expect(document.title).toBe("Over it");
+      await act(async () => over.root.render(null));
+      expect(document.title).toBe("Newest");
+      await act(async () => next.root.render(null));
+      expect(document.title).toBe(before);
+      expect(rootStyle("overscroll-behavior-y")).toBe("");
+      expect(rootStyle("scroll-padding-top")).toBe("");
+      // What comes after the page has set its own title before the page is gone.
+      const last = await mount(<OuroScreen {...props(screen())} />);
+      document.title = "What came after";
+      await act(async () => last.root.render(null));
+      expect(document.title).toBe("What came after");
+      const spaced = await mount(<OuroScreen {...props(screen({ title: "Two  words" }))} />);
+      await act(async () => spaced.root.render(null));
+      expect(document.title).toBe("What came after");
+    } finally {
+      document.title = before;
+    }
+  });
+
+  it("gives the browser's bar the colour its own bar is drawn in when more contrast is asked for", async () => {
+    await commands.emulateMedia({ contrast: "more" });
+    await mount(<OuroScreen {...props(screen({ fill: "#808080" }))} />);
+    expect(fillColors("#808080", true).fill).not.toBe("#808080");
+    await expect.poll(() => themeColor()!.content).toBe(fillColors("#808080", true).fill);
+  });
+
   it("draws the bar in the app's own colour with words that read on it, and no line under it", async () => {
     const { host, show } = await mount(<OuroScreen {...props(screen({ refreshable: true }))} />);
     const look = (element: Element) => getComputedStyle(element);
@@ -276,6 +314,17 @@ describe("OuroScreen's page", () => {
     await show(screen({ layout: "edge" }, photos(0)));
     expect(at()).toBeCloseTo(before, 0);
     expect(window.scrollY).toBe(2200);
+  });
+
+  it("keeps the next row in place when an app's own part stops drawing anything", async () => {
+    await page.viewport(390, 600);
+    const parts = (drawn: boolean) => [...rows(0, 10), node("photo", "App.Photo", { tall: drawn ? "200px" : "0px" }), ...rows(10, 40)];
+    const { host, show } = await mount(<OuroScreen {...props(screen({ layout: "edge" }, parts(true)))} />);
+    const at = (title: string) => page.getByText(title, { exact: true }).element().getBoundingClientRect().top;
+    window.scrollTo(0, host.querySelector('[data-photo="photo"]')!.getBoundingClientRect().top + window.scrollY - 40);
+    const before = at("Row 10");
+    await show(screen({ layout: "edge" }, parts(false)));
+    expect(at("Row 10")).toBeCloseTo(before, 0);
   });
 
   it("shows new rows to somebody at the very top, and starts another page at its top", async () => {

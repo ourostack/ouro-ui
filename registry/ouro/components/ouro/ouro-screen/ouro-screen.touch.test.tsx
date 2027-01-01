@@ -120,6 +120,54 @@ describe("pulling a page down", () => {
     await expect.poll(() => onEvent.mock.calls.length).toBe(1);
   });
 
+  it("leaves a finger that drags something in the page to that, also when the app takes it late", async () => {
+    const { host, onEvent, symbol } = await open(pageOf());
+    const handle = host.querySelector<HTMLElement>('[data-slot="item"]')!;
+    handle.style.touchAction = "none";
+    await commands.touchDrag({ from: [200, 70], to: [200, 300], steps: 6 });
+    expect(symbol.style.visibility).toBe("");
+    handle.style.touchAction = "pan-x pan-y";
+    const late = (event: TouchEvent) => { if (event.touches[0]!.clientY > 200) event.preventDefault(); };
+    handle.addEventListener("touchmove", late, { passive: false });
+    await commands.touchStep({ type: "touchStart", x: 200, y: 70 });
+    await commands.touchStep({ type: "touchMove", x: 200, y: 180 });
+    expect(symbol.hasAttribute("data-armed")).toBe(true);
+    await commands.touchStep({ type: "touchMove", x: 200, y: 300 });
+    expect(symbol.hasAttribute("data-armed")).toBe(false);
+    await commands.touchStep({ type: "touchEnd" });
+    await expect.poll(() => symbol.style.visibility).toBe("hidden");
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it("lets a person who has zoomed in move around the page", async () => {
+    const { onEvent, symbol } = await open(pageOf());
+    const scale = vi.spyOn(window.visualViewport!, "scale", "get").mockReturnValue(2);
+    try {
+      await commands.touchDrag({ from: [200, 300], to: [200, 480], steps: 6 });
+    } finally {
+      scale.mockRestore();
+    }
+    expect(symbol.style.visibility).toBe("");
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it("ends with its finger also when an update takes away the row it started on", async () => {
+    const { host, onEvent, symbol } = await open(pageOf());
+    for (const [ending, refreshes] of [["touchcancel", 0], ["touchend", 1]] as const) {
+      const target = host.querySelector('[data-slot="item"]')!.appendChild(document.createElement("span"));
+      const send = (type: string, touches: Touch[]) => target.dispatchEvent(new TouchEvent(type, { touches, bubbles: true, cancelable: true }));
+      const finger = (clientY: number) => new Touch({ identifier: 1, target, clientX: 200, clientY });
+      send("touchstart", [finger(300)]);
+      send("touchmove", [finger(440)]);
+      expect(symbol.hasAttribute("data-armed")).toBe(true);
+      target.remove();
+      send(ending, []);
+      expect(symbol.hasAttribute("data-armed")).toBe(false);
+      await expect.poll(() => symbol.style.visibility).toBe("hidden");
+      expect(onEvent).toHaveBeenCalledTimes(refreshes);
+    }
+  });
+
   it("sends nothing on a page that can't be refreshed", async () => {
     const { onEvent, symbol } = await open(pageOf({ refreshable: false }));
     expect(symbol).toBeNull();

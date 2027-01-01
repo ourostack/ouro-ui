@@ -20,15 +20,15 @@ const PULL_ROOM = 200;
 const columnClass = "min-w-0 [:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const insetClass =
   "pt-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] " +
-  "ps-[max(1rem,env(safe-area-inset-left,0px))] pe-[max(1rem,env(safe-area-inset-right,0px))]";
+  "pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]";
 // A row fills the width, so it is the row's words that keep clear of the window's edge, and everything's that clear a notch.
 // On every column of the page, not on those inside a card, a row or an app's own part.
 const edgeClass =
   "pb-[env(safe-area-inset-bottom,0px)] " +
-  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:ps-[max(1rem,env(safe-area-inset-left,0px))] " +
-  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:pe-[max(1rem,env(safe-area-inset-right,0px))] " +
-  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:ms-[env(safe-area-inset-left,0px)] " +
-  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:me-[env(safe-area-inset-right,0px)]";
+  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:pl-[max(1rem,env(safe-area-inset-left,0px))] " +
+  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:pr-[max(1rem,env(safe-area-inset-right,0px))] " +
+  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:ml-[env(safe-area-inset-left,0px)] " +
+  "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:mr-[env(safe-area-inset-right,0px)]";
 
 function RefreshSymbol(): JSX.Element {
   return (
@@ -56,31 +56,46 @@ function BusySymbol(): JSX.Element {
   );
 }
 
-/** Sets one of the document's own styles while the page is on it, and puts back what was there. */
-function holdRootStyle(name: string, value: string): () => void {
-  const { style } = document.documentElement;
-  const before = style.getPropertyValue(name);
-  style.setProperty(name, value);
-  return () => style.setProperty(name, before);
+/**
+ * Holds something of the document's own for as long as a page shows, and then puts back what was there. While one page replaces
+ * another both can hold it: the newest has its way, whichever leaves first. What somebody else has set since stays.
+ */
+function holder(read: () => string, write: (value: string) => void): (value: string) => () => void {
+  const holding: { value: string }[] = [];
+  let before = "";
+  return (value) => {
+    if (holding.length === 0) before = read();
+    const own = { value };
+    holding.push(own);
+    write(value);
+    // Read back, as the document can keep it in another form.
+    const kept = read();
+    return () => {
+      const newest = holding.at(-1) === own;
+      holding.splice(holding.indexOf(own), 1);
+      if (newest && read() === kept) write(holding.at(-1)?.value ?? before);
+    };
+  };
 }
+
+const rootStyle = (name: string) => holder(() => document.documentElement.style.getPropertyValue(name), (value) => document.documentElement.style.setProperty(name, value));
+const holdTitle = holder(() => document.title, (title) => { document.title = title; });
+const holdOverscroll = rootStyle("overscroll-behavior-y");
+const holdScrollPadding = rootStyle("scroll-padding-top");
 
 /** The window's title, its colour, and the room the bar takes at the top of what scrolls. */
 function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refreshable }: { title: string; fill: string | undefined; refreshable: boolean }): void {
-  useEffect(() => {
-    const before = document.title;
-    document.title = title;
-    return () => { document.title = before; };
-  }, [title]);
+  useEffect(() => holdTitle(title), [title]);
   useEffect(() => pageThemeColor(bar.current!, fill), [bar, fill]);
   // A pull is the page's own, so the browser's pull to reload is off.
-  useEffect(() => refreshable ? holdRootStyle("overscroll-behavior-y", "contain") : undefined, [refreshable]);
+  useEffect(() => refreshable ? holdOverscroll("contain") : undefined, [refreshable]);
   useEffect(() => {
     const element = bar.current!;
     let release: (() => void) | undefined;
     const sized = new ResizeObserver(() => {
       release?.();
       const height = `${element.offsetHeight}px`;
-      release = holdRootStyle("scroll-padding-top", height);
+      release = holdScrollPadding(height);
       element.style.setProperty("--ouro-screen-bar-height", height);
     });
     sized.observe(element);
@@ -91,9 +106,11 @@ function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refresha
   }, [bar]);
 }
 
-/** Whether something between what was touched and the page is scrolled down, so the pull scrolls that. */
-function scrolledInside(target: Element, page: Element): boolean {
-  for (let element = target; element !== page; element = element.parentElement!) if (element.scrollTop > 0) return true;
+/** Whether a downward touch is for something in the page: a scroller that is scrolled down, or what a finger drags. */
+function takesTouch(target: Element, page: Element): boolean {
+  for (let element = target; element !== page; element = element.parentElement!) {
+    if (element.scrollTop > 0 || !/auto|manipulation|pan-y|pan-down/.test(getComputedStyle(element).touchAction)) return true;
+  }
   return false;
 }
 
@@ -123,17 +140,26 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
       settling = spring({ from: shown, to: 0, onUpdate: show, element: moved, reduced: live.current.reduced });
       if (asked) live.current.refresh();
     };
+    const lost = ({ type, target }: Event) => {
+      if (!(target as Element).isConnected) finish(type === "touchend");
+    };
     const start = ({ touches, target }: TouchEvent) => {
-      if (touches.length > 1) return finish(false);
-      if (!live.current.busy && window.scrollY <= 0 && !scrolledInside(target as Element, root)) from = { x: touches[0]!.clientX, y: touches[0]!.clientY };
+      finish(false);
+      // Zoomed in, a finger moves what the window shows of the page, also at its top.
+      if (touches.length > 1 || live.current.busy || window.scrollY > 0 || window.visualViewport!.scale > 1 || takesTouch(target as Element, root)) return;
+      from = { x: touches[0]!.clientX, y: touches[0]!.clientY };
+      // A touch stays with what it started on, and doesn't reach the page any more once an update has removed that.
+      for (const type of ["touchend", "touchcancel"]) target!.addEventListener(type, lost);
     };
     const move = (event: TouchEvent) => {
       if (!from) return;
+      // The app handles it itself, also when it only says so once the finger has moved a little.
+      if (event.defaultPrevented) return finish(false);
       const across = event.touches[0]!.clientX - from.x;
       const down = event.touches[0]!.clientY - from.y;
       if (pulled === null) {
         // Its first move says what a touch is: a scroll, a swipe or something the app handles itself stays that.
-        if (event.defaultPrevented || down <= Math.abs(across)) {
+        if (down <= Math.abs(across)) {
           from = null;
           return;
         }
@@ -196,16 +222,16 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
     waiting.current = false;
     setAsked(false);
   };
-  useDocument(bar, { title, fill, refreshable });
-  usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
   const colors = fill === undefined ? undefined : fillColors(fill, moreContrast);
+  useDocument(bar, { title, fill: colors?.fill, refreshable });
+  usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
   return (
     <div ref={page} data-slot="ouro-screen-page" className="box-border min-h-dvh bg-background text-foreground">
       <div data-slot="ouro-screen-page-top" className="sticky top-0 isolate z-10">
         {refreshable && (
           <div ref={symbol} data-slot="ouro-screen-page-pull" aria-hidden="true" className="group pointer-events-none invisible absolute inset-x-0 bottom-0 flex justify-center">
-            <div className="box-border flex size-9 items-center justify-center rounded-full border border-solid border-border bg-background text-muted-foreground shadow-(--shadow-sm) group-data-armed:text-primary">
+            <div className="box-border flex size-ouro-9 items-center justify-center rounded-full border border-solid border-border bg-background text-muted-foreground shadow-(--shadow-sm) group-data-armed:text-primary">
               <RefreshSymbol />
             </div>
           </div>
@@ -221,8 +247,8 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
             // Transparent, so forced colours still part the bar from the page.
             colors ? "border-transparent" : "border-border bg-background text-foreground",
             refreshable
-              ? "grid-cols-[calc(var(--spacing)*11)_minmax(0,1fr)_calc(var(--spacing)*11)] ps-[max(0.25rem,env(safe-area-inset-left,0px))] pe-[max(0.25rem,env(safe-area-inset-right,0px))]"
-              : "grid-cols-[minmax(0,1fr)] ps-[max(1rem,env(safe-area-inset-left,0px))] pe-[max(1rem,env(safe-area-inset-right,0px))]",
+              ? "grid-cols-[calc(var(--spacing)*11)_minmax(0,1fr)_calc(var(--spacing)*11)] pl-[max(0.25rem,env(safe-area-inset-left,0px))] pr-[max(0.25rem,env(safe-area-inset-right,0px))]"
+              : "grid-cols-[minmax(0,1fr)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]",
           )}
         >
           <h1 id={titleId} data-slot="ouro-screen-page-title" aria-label={label} className={cn("m-0 py-2 text-center font-[family-name:var(--font-heading,inherit)] text-base font-semibold wrap-anywhere", refreshable && "col-start-2")}>{title}</h1>
@@ -237,7 +263,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
               aria-busy={busy || undefined}
               onClick={(event) => void refresh(pressOrigin(event))}
               className={cn(
-                "press relative m-0 box-border inline-flex size-9 cursor-pointer touch-manipulation appearance-none items-center justify-center justify-self-center rounded-ouro-control border-2 border-solid border-transparent bg-transparent p-0 text-inherit [-webkit-tap-highlight-color:transparent]",
+                "press relative m-0 box-border inline-flex size-ouro-9 cursor-pointer touch-manipulation appearance-none items-center justify-center justify-self-center rounded-ouro-control border-2 border-solid border-transparent bg-transparent p-0 text-inherit [-webkit-tap-highlight-color:transparent]",
                 // The page's scroll padding keeps rows clear of the bar. In the bar itself it would scroll the page on focus, so undo it.
                 "[scroll-margin-block:calc(-1*var(--ouro-screen-bar-height,0px))_var(--ouro-screen-bar-height,0px)]",
                 "outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid",
@@ -295,6 +321,9 @@ export function readPlace(screen: Element, before: ComposedNode | undefined, aft
 /** Puts the first of those rows that is still there back where it stood. @internal */
 export function keepPlace(screen: Element, tree: ComposedNode, place: Row[]): void {
   const rows = new Map(rowsIn(tree, columnIn(screen)));
-  const row = place.find(({ id }) => rows.has(id));
-  if (row) window.scrollBy({ top: boxOf(rows.get(row.id)!).top - row.top, behavior: "instant" });
+  for (const { id, top } of place) {
+    const box = rows.has(id) && boxOf(rows.get(id)!);
+    // A part can be there and draw nothing, and then it stands nowhere.
+    if (box && box.height > 0) return window.scrollBy({ top: box.top - top, behavior: "instant" });
+  }
 }
