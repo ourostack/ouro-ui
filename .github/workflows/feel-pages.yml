@@ -88,7 +88,7 @@ jobs:
     needs: words
     if: needs.words.outputs.saved == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 210
     continue-on-error: true
     outputs:
       token: ${{ steps.ask.outputs.token }}
@@ -126,8 +126,8 @@ jobs:
             echo "token=missing" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Two questions, three tries each: what the job's time has room for.
-          options=(--out report --timeout 480 --tries 3)
+          # The model's sign-in counts against the key owner's hourly GitHub limit, so the waits (4, 8, 16 and 32 minutes) add up to an hour for each of its two questions.
+          options=(--out report --timeout 480 --tries 5 --wait 240)
           mkdir -p report
           if [ -f words/before.json ]; then
             options+=(--before words/before.json)
@@ -145,7 +145,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         with:
-          name: feel-pages-report
+          # A rerun can't find its own report by number when an earlier try left one of the same name.
+          name: feel-pages-report-${{ github.run_attempt }}
           path: report/pages-*
           if-no-files-found: ignore
   tell:

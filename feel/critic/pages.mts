@@ -182,9 +182,10 @@ function savedWords(file: string): Awaited<ReturnType<typeof readSite>> {
   return { pages: pages as SitePage[], left: left as string[] };
 }
 
-const USAGE = `usage: node feel/critic/pages.mts <a website's addresses, or the words.json --only words saved> [--only words] [--before words.json] [--out critic-pages] [--note text] [--model name] [--cmd shell] [--timeout seconds] [--tries n]
+const USAGE = `usage: node feel/critic/pages.mts <a website's addresses, or the words.json --only words saved> [--only words] [--before words.json] [--out critic-pages] [--note text] [--model name] [--cmd shell] [--timeout seconds] [--tries n] [--wait seconds]
 --only words saves the pages' words in <out>/words/words.json and asks no model.
 --before names the words saved from the site as it was: a finding whose lines were there already comes last, under its own heading, unless the change took out what made them agree, and when no page changed none is read again.
+--wait is how long to wait after a model command fails before trying it again, twice as long each time (15 unless set). A limit that resets by the hour needs waits that add up to an hour.
 <out>/pages-summary.md is for people, and <out>/pages-comment.md says the same, safe to post on a pull request.
 exit: 0 the pages agree, 1 findings, 2 bad input, 3 no usable answer, a page not read, or a report that couldn't be checked`;
 
@@ -195,16 +196,17 @@ export async function main(argv: string[], models: Model = runModel, read: typeo
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? "";
     if (!a.startsWith("--")) inputs.push(a);
-    else if (!["out", "only", "before", "note", "model", "cmd", "timeout", "tries"].includes(a.slice(2)) || argv[i + 1] === undefined || argv[i + 1]?.startsWith("--")) {
+    else if (!["out", "only", "before", "note", "model", "cmd", "timeout", "tries", "wait"].includes(a.slice(2)) || argv[i + 1] === undefined || argv[i + 1]?.startsWith("--")) {
       console.error(`${a} is no flag of this command, or needs a value.\n${USAGE}`);
       return 2;
     } else flags[a.slice(2)] = argv[++i] ?? "";
   }
   const timeoutS = Number(flags["timeout"] ?? 600);
   const attempts = Number(flags["tries"] ?? 3);
+  const waitS = Number(flags["wait"] ?? 15);
   const onlyWords = flags["only"] === "words";
   const saved = !onlyWords && inputs.length === 1 && inputs[0]?.endsWith(".json") && existsSync(inputs[0]) ? inputs[0] : undefined;
-  if ((flags["only"] !== undefined && !onlyWords) || !inputs.length || (!saved && !inputs.every((a) => /^https?:\/\//.test(a) && URL.canParse(a))) || !(timeoutS > 0) || !(Number.isInteger(attempts) && attempts > 0)) {
+  if ((flags["only"] !== undefined && !onlyWords) || !inputs.length || (!saved && !inputs.every((a) => /^https?:\/\//.test(a) && URL.canParse(a))) || !(timeoutS > 0) || !(waitS >= 0) || !(Number.isInteger(attempts) && attempts > 0)) {
     console.error(`Name a website's addresses to read, or its saved words.\n${USAGE}`);
     return 2;
   }
@@ -227,7 +229,7 @@ export async function main(argv: string[], models: Model = runModel, read: typeo
     console.log(`saved the words of ${site.pages.length} pages in ${out}/words/words.json${site.left.length ? `; not read: ${site.left.join(", ")}` : ""}`);
     return 0;
   }
-  const { call } = caller({ out, models, cmd: flags["cmd"], model: flags["model"], timeoutS, attempts });
+  const { call } = caller({ out, models, cmd: flags["cmd"], model: flags["model"], timeoutS, attempts, pauseMs: waitS * 1000 });
   const sorted = (pages: SitePage[]) => JSON.stringify(pages.map((p) => plain(p.words)).sort());
   const same = before.length > 0 && sorted(before) === sorted(site.pages);
   const { findings, setAside, rejected, unread, error: failed } = same ? { findings: [], setAside: [], rejected: 0, unread: [], error: undefined } : await comparePages(site.pages, { call, note: flags["note"], before });
