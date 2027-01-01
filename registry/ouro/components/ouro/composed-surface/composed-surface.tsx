@@ -226,14 +226,15 @@ export function ComposedTree({ tree, data, origin, onPress, onHandoff, component
 
 const NO_COMPONENTS: Readonly<Record<string, ComposedRenderer>> = {};
 
-const COLUMN_CHILDREN = "[&>[data-ouro=stack]]:self-stretch [&>[data-ouro=card]]:w-full [&>[data-ouro=aspect-ratio]]:w-full [&>[data-ouro=alert]]:w-full [&>[data-ouro=separator]]:w-full [&>[data-ouro=checkbox]]:w-full [&>[data-ouro=select]]:w-full [&>[data-ouro$=-field]]:w-full [&>[data-ouro=text-area]]:w-full";
-
 /** The names in the tree that are neither HX's nor drawn by one of the app's renderers. */
 function unrendered(node: ComposedNode, renderers: Readonly<Record<string, ComposedRenderer>>, found = new Set<string>()): string[] {
   if (node.component.includes(".") || (!(Object.hasOwn(COMPONENTS, node.component) || node.component === "ActionButton") && !Object.hasOwn(renderers, node.component))) found.add(node.component);
   for (const child of node.children) unrendered(child, renderers, found);
   return [...found];
 }
+
+/** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
+const COLUMN_CLASS = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 
 function renderNode(node: ComposedNode, ctx: Context, key: string): ReactNode {
   const p = node.props;
@@ -245,7 +246,7 @@ function renderNode(node: ComposedNode, ctx: Context, key: string): ReactNode {
       return (
         // Stryker disable next-line StringLiteral: the media slot holds one element, so its key matches no sibling's.
         <Card key={key} media={media ? image(media, "media") : undefined}>
-          <Stack gap="md" align="start" className={COLUMN_CHILDREN}>{(media ? rest : node.children).map((child, i) => renderNode(child, ctx, `${key}.${i}`))}</Stack>
+          <Stack gap="md" className={COLUMN_CLASS}>{(media ? rest : node.children).map((child, i) => renderNode(child, ctx, `${key}.${i}`))}</Stack>
         </Card>
       );
     }
@@ -255,7 +256,7 @@ function renderNode(node: ComposedNode, ctx: Context, key: string): ReactNode {
           {kids()}
         </Row>
       ) : (
-        <Stack key={key} gap={GAPS[text(p.gap)]} align="start" className={COLUMN_CHILDREN}>
+        <Stack key={key} gap={GAPS[text(p.gap)]} className={COLUMN_CLASS}>
           {kids()}
         </Stack>
       );

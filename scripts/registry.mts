@@ -52,6 +52,7 @@ import { axeMinimum } from "../registry/ouro/lib/ouro/testing/axe-version.ts";
 import { componentsDir, MANIFEST, readComponents } from "./components.mts";
 import { axDir, axMovesOut, checkDir, imagesDir, installsOutsideSrc } from "./install-folders.mts";
 import { INDEX_PATH, usagePath } from "./kit-pages.mts";
+import { repoOnly } from "./repo-only.mjs";
 import { treeFiles } from "./tree.mjs";
 
 const REPO = "ourostack/ouro-ui";
@@ -60,18 +61,12 @@ const DOCS_URL = "https://ui.ouroboros.bot/docs";
 /** Components, from each folder's component.json (scripts/components.mts): item name, folder, file stem, export name. */
 const components = readComponents();
 
-/** Registry files that test this repository itself and never ship. */
-const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
-
 /**
  * Repository-only folders: the screen-reader lane's specs (playwright.screen-reader.config.ts) need VoiceOver or NVDA,
  * which no app's CI has, the MCP App host harness builds the view and starts the example server from this repository,
  * and the probes (playwright.probes.config.ts) measure on a schedule, not in an app's tests.
  */
 const repoOnlyDirs = ["registry/ouro/e2e/screen-reader/", "registry/ouro/e2e/mcp-app-host/", "registry/ouro/e2e/probes/"];
-// Exact upstream assets are kept beside the generated bundle, but only the bundle is installed.
-repoOnly.add("registry/ouro/lib/ouro/ouro-composed.mts");
-repoOnly.add("registry/ouro/lib/ouro/ouro-screen.mts");
 
 /** Packages every app already has. */
 const appPackages = new Set(["react", "react-dom"]);
@@ -576,7 +571,7 @@ export function itemForFile(path: string): string | null {
     );
     if (component) return devFile.test(file) ? `${component.name}-tests` : component.name;
   }
-  throw new Error(`${path}: no item ships this file. Add it to an item (or to repoOnly) in scripts/registry.mts.`);
+  throw new Error(`${path}: no item ships this file. Add it to an item (scripts/registry.mts), or to scripts/repo-only.mjs.`);
 }
 
 function fileEntry(path: string): RegistryFile {
@@ -812,7 +807,9 @@ export function buildRegistry(root: string): Registry {
               ? `${claim("fragmentFocusScript(), the inline script for the start of <body> that keeps focus in Safari on a page opened at a place on it while a stylesheet loads.", { source: { test: "site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, on a page opened at a place while its stylesheet loads" }, verify: { testExists: "site/e2e/fragment-focus.spec.ts::fragmentFocusScript > keeps focus as later styles load, on a page opened at a place while its stylesheet loads" } })} ${claim("No component imports it; add it by name.", { source: { test: "scripts/registry.test.mjs::registryDependencies are the same-repo items each item imports, as full unpinned addresses" }, verify: { testExists: "scripts/registry.test.mjs::registryDependencies are the same-repo items each item imports, as full unpinned addresses" } })} The helper lib/ouro/fragment-focus-script.ts.`
               : name === "lib-live-facts"
                 ? `${claim("settleHtml(), until() and since(), which tie a line that is only true for now to its source, so it goes, or appears, by itself.", { source: { test: "registry/ouro/lib/ouro/live-facts.test.ts::settleHtml > keeps a for-now line until its version is out, then takes it away and shows what came" }, verify: { testExists: "registry/ouro/lib/ouro/live-facts.test.ts::settleHtml > keeps a for-now line until its version is out, then takes it away and shows what came" } })} ${claim("No component imports it; add it by name.", { source: { test: "scripts/registry.test.mjs::registryDependencies are the same-repo items each item imports, as full unpinned addresses" }, verify: { testExists: "scripts/registry.test.mjs::registryDependencies are the same-repo items each item imports, as full unpinned addresses" } })} The helper lib/ouro/live-facts.ts.`
-                : `Installed with the components that import it; you don't need to add it. The helper lib/ouro/${libFile(name)}.`,
+                  : name === "lib-early-input"
+                    ? `${claim("earlyInputScript(), keepEarlyInput(), the inline script for server-rendered pages that keeps presses, text and pointer drags until React can answer their exact controls, drops uncertain replay and supports root or whole-document React rendering.", { source: { test: "registry/ouro/lib/ouro/early-input.test.ts::early-input > replays each press in order in FIFO mode and never answers one twice" }, verify: { testExists: "registry/ouro/lib/ouro/early-input.test.ts::early-input > replays each press in order in FIFO mode and never answers one twice" } })} ${claim("No component imports it; add it by name.", { source: { test: "scripts/registry.test.mjs::registryDependencies are the same-repo items each item imports, as full unpinned addresses" }, verify: { testExists: "scripts/registry.test.mjs::registryDependencies are the same-repo items each item imports, as full unpinned addresses" } })} The helper lib/ouro/early-input.ts.`
+                    : `Installed with the components that import it; you don't need to add it. The helper lib/ouro/${libFile(name)}.`,
       docs: undefined as string | undefined,
     })),
     ...components.map((entry) => ({

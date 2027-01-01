@@ -3,7 +3,7 @@
 `ax-xray` checks an interface an agent uses against the Ouro AX claims ([the claims](ax-standard.md)). It calls the interface the way an agent would, a CLI by running it, an HTTP API by requesting it, an MCP server or a harness's in-turn tools over stdio, and never imports its code, so it checks an interface whether or not the kit built it.[^outside] It reports which claims hold on which command, route and tool, and the fix where one does not.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1476
+npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1504
 node scripts/ouro/ax/xray.ts --cli "node bin/tool.mjs" --home .xray-home --mock "http://127.0.0.1:5999/api/state mock=true"
 ```
 
@@ -41,7 +41,7 @@ node scripts/ouro/ax/xray.ts --mcp "node server.mjs" \
 
 Create a fresh home and seed the database with synthetic data first. In your guard, use the server's own configuration to open the database read-only. Check a marker unique to the fixture and reject any live backend. Print only the real absolute path of the file the database opened. Don't just echo the environment variable.
 
-The X-ray compares that answer with the file in `--env`. Use an absolute path or local `file:` URL, not `file:./test.db`. The file must exist inside the isolated home or the working repository. A missing file, a link outside those folders or a different guard answer stops the check before the server starts. Use this option with `--mcp` alone, without `--mock` or another target.[^mock-file]
+The X-ray compares that answer with the file in `--env`. Use an absolute path or local `file:` URL, not `file:./test.db`. The file must exist inside the isolated home or the working repository. A missing file, a link outside those folders, a path where `..` after a link could mean another file, a `file:` URL with `..` in it, or a different guard answer stops the check before the server starts. Use this option with `--mcp` alone, without `--mock` or another target.[^mock-file]
 
 ## The inventory: coverage you can trust
 

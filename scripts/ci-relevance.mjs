@@ -138,7 +138,7 @@ export const targets = {
       [/^\.github\/(?!workflows\/screens\.yml$|actions\/check\/|ouro-check\.json$)/, "another workflow or repository setting"],
       ...unreadBy("screens"),
     ],
-    readers: [/^site\/(?!e2e\/|test\/).+\.(ts|tsx|mts|mjs)$/, /^scripts\/(generate\.mjs|gen-docs\.mts|registry\.mts|components\.mts|catalog-groups\.mts|docs-summary\.mts)$/],
+    readers: [/^site\/(?!e2e\/|test\/).+\.(ts|tsx|mts|mjs)$/, /^scripts\/(generate\.mjs|gen-docs\.mts|registry\.mts|repo-only\.mjs|components\.mts|catalog-groups\.mts|docs-summary\.mts)$/],
   },
   check: {
     name: "Ouro check's Node tests",

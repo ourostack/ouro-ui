@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { webkit } from "playwright";
 import { judge, readKnown, storiesToMeasure, totals, writeKnown } from "../feel/corners-known.mts";
 import { gaps } from "../feel/gaps.mts";
-import { buildAll, work } from "../feel/engines.mts";
+import { buildAll, open, work } from "../feel/engines.mts";
 import { stateCss } from "../feel/fixture/states.ts";
 import { serveWithProbe } from "../feel/service.mts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
@@ -164,6 +164,37 @@ test("Ouro Feel's corner measure reads a dashed box with the right fallback radi
   assert.ok(gaps(right) <= 10, `a dashed box whose fallback radius is right has only the antialiasing sliver (${gaps(right)} gap pixels)`);
   assert.ok(gaps(wrong) > 2 * gaps(right), `a dashed box with a wrong fallback radius has several times as many (${gaps(wrong)} against ${gaps(right)})`);
   assert.equal(wrong.status, 1, wrong.output);
+});
+
+test("Ouro Feel's corner measure reports the same corners in the same order from several pages as from one", { timeout: 300_000 }, async () => {
+  // The first story has controls, so it is pictured in each state; the second has none and is done long before it.
+  const stories = ["button/TonesAndVariants", "fixture/DashedWrongRadius"];
+  const both = (pages) => cornersOf(stories[0], "--story", stories[1], "--fixtures", "--pages", pages);
+  const [one, two] = await Promise.all([both("1"), both("2")]);
+  const finished = ({ output }) => [...output.matchAll(/^(\S+) in webkit at 1x: pictured$/gm)].map((line) => line[1]);
+  assert.deepEqual(finished(one), stories, one.output);
+  assert.deepEqual(finished(two), [...stories].reverse(), two.output);
+  assert.deepEqual([...new Set(one.report.findings.map((f) => f.story))], stories);
+  assert.deepEqual(two.report, one.report, two.output);
+});
+
+test("Ouro Feel's engine fails what waits for a browser that ended, instead of waiting for it", { timeout: 300_000 }, async () => {
+  const probe = await buildAll();
+  const service = await serveWithProbe(join(work, "page"), probe);
+  const launch = webkit.launch;
+  let browser;
+  webkit.launch = async (...args) => (browser = await launch.apply(webkit, args));
+  try {
+    const hello = service.hello();
+    await open({ engine: "webkit", url: `${service.url}corners.html`, service, size: { width: 300, height: 200 } });
+    await hello;
+    const waiting = service.send({ type: "call", name: "mount", args: ["button/Playground"] });
+    await Promise.all([assert.rejects(waiting, /webkit ended while its page was open/), browser.close()]);
+  } finally {
+    webkit.launch = launch;
+    await browser?.close();
+    service.close();
+  }
 });
 
 test("Ouro Feel's corner measure sees no difference between two pictures of the same corners, so every difference it reports is paint", { timeout: 300_000 }, async () => {

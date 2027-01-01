@@ -396,13 +396,6 @@ describe("Card", () => {
     expect(card.querySelectorAll(":scope > *")).toHaveLength(1);
   });
 
-  it("keeps ordinary Card body children in their original inline flow", async () => {
-    const { card } = await render(<Card><span>First</span><span>Second</span></Card>);
-    const [first, second] = [...card.querySelectorAll("[data-slot='card-content'] > span")].map((child) => child.getBoundingClientRect());
-    expect(first!.top).toBe(second!.top);
-    expect(first!.right).toBeCloseTo(second!.left);
-  });
-
   it("passes attributes and a ref through, and lets layout classes win", async () => {
     let node: HTMLElement | null = null;
     const { card } = await render(

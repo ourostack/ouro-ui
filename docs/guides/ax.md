@@ -13,8 +13,8 @@ Already have an app and no Ouro HX? [Add Ouro AX to it](ax-standalone.md): a pai
 ## Install
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1476         # the kit and the X-ray
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1476   # with their node:test tests
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1504         # the kit and the X-ray
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.1504   # with their node:test tests
 ```
 
 The shadcn CLI copies the shared files into `lib/ouro/ax/` under your lib alias. The X-ray, the flow runner, the surfaces check and their tests go to `scripts/ouro/ax/`, outside your TypeScript project, so `tsc -b` never reads their Node imports.[^ax-outside] Node runs them as they are: they are TypeScript that imports its siblings as `./<file>.ts`, and the shared files as `#ouro-ax/<file>`, which package.json names once: `npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"`, with `src/lib` as your lib folder. Node strips the types.[^node] Add single items by name (`ax-command`, `ax-xray`) when you need only some of them; each brings the items it imports.[^deps]
@@ -178,6 +178,14 @@ A fresh agent asked "what's new for me?" by a consuming app often reaches for se
 **One read that answers the agent's question beats several partial ones.** Give the question its own command, one whose single answer already holds everything a "what's new" question needs — the unread items, the mentions, the invites, and what's happening now — each counted from the same lists the answer reports, so nothing in it can disagree with itself. A fresh agent should reach for that command first, from its own `--help`, rather than assembling the same picture from several narrower list commands and reconciling their counts by hand.
 
 **An agent relays a warning stated as a warning, first, and treats a timestamp as metadata.** When the answer is current, say nothing extra: a plain freshness timestamp changes nothing for the person reading it. When the app could not refresh its view, lead the answer with that warning, its cause and its age, before anything else. Don't put an instruction to the agent inside the answer ("Tell the person…"): it is copy that earns no place when nothing is wrong.
+
+**Let the agent do its own talking.** Write your tool's answers for the agent: what happened, what was tried and what it can do next. Then let it tell the person in its own words, because it knows what they asked and how they talk. Keep sentences for it to repeat out of results, errors and notices, and don't add a notice, label or status line of your own to their conversation. Use fixed words when a model can't or may not run for that person (then tell the agent afterwards what was said), and to show the exact action somebody approves.
+
+| Before | After |
+| --- | --- |
+| `Upload stopped. Tell the user: "Your file is too large, please try a smaller one."` | `The mail service refused the file: it is 30 MB and the limit is 25 MB. notes link n1 sends it as a link.` |
+
+The X-ray's should claim `copy.agents-own-words` reads the same texts as `copy.precise-failure` and reports each one that hands over a quoted sentence of four words or more, or asks for words to be passed on verbatim.[^own-words] Nothing fails on it. [AX Feel](ax-eval.md#ax-feel-a-daily-run-on-our-own-tools) looks for the same thing in the replies real agents get from our own tools. Words that have to be exact, such as a consent, go in the same `--failure-copy-allow` file with their reason.
 
 ## When a page asks to open an app
 
@@ -399,6 +407,7 @@ Declare one command at a time. A command declared `loose` passes its flags throu
 [^rendered]: test:registry/ouro/ax/component.test.mts::expectAxRendered finds each declared action's control by data-ax-action, and names the ones it misses verify:testExists(registry/ouro/ax/component.test.mts::expectAxRendered finds each declared action's control by data-ax-action, and names the ones it misses)
 [^lint]: test:registry/ouro/ax/lint.test.mts::against the tool's own inventory: a registered command with no declaration, and a declaration with no command verify:testExists(registry/ouro/ax/lint.test.mts::against the tool's own inventory: a registered command with no declaration, and a declaration with no command)
 [^precise-failure]: test:registry/ouro/ax/xray.test.mts::a CLI whose failures say something went wrong fails copy.precise-failure once per text, and an allow-list with reasons lets precise text through verify:testExists(registry/ouro/ax/xray.test.mts::a CLI whose failures say something went wrong fails copy.precise-failure once per text, and an allow-list with reasons lets precise text through) verify:testExists(registry/ouro/ax/precise-copy.test.mts::walks a value, reading an outcome's error, human reason and summary and a checks report's findings, not the person's data)
+[^own-words]: test:registry/ouro/ax/xray.test.mts::a CLI that hands the agent a sentence for the person is reported by copy.agents-own-words, and that alone fails nothing verify:testExists(registry/ouro/ax/xray.test.mts::a CLI that hands the agent a sentence for the person is reported by copy.agents-own-words, and that alone fails nothing)
 [^failure-allow]: test:registry/ouro/ax/precise-copy.test.mts::an allow-list needs a match and a reason in every entry verify:testExists(registry/ouro/ax/precise-copy.test.mts::an allow-list needs a match and a reason in every entry) verify:testExists(registry/ouro/ax/xray.test.mts::a CLI whose failures say something went wrong fails copy.precise-failure once per text, and an allow-list with reasons lets precise text through)
 [^surfaces-checks]: test:registry/ouro/ax/surfaces.test.mts::error.leads-with-fix: says whether the fix is missing or only late verify:testExists(registry/ouro/ax/surfaces.test.mts::error.leads-with-fix: says whether the fix is missing or only late) verify:testExists(registry/ouro/ax/surfaces.test.mts::tool.says-when and tool.description-budget: when to use it, within the size budget) verify:testExists(registry/ouro/ax/surfaces.test.mts::reply.reports-outcome: an action's reply carries a field that says what happened; a read needs none) verify:testExists(registry/ouro/ax/surfaces.test.mts::text.no-script: no error, tool description or text sends the agent to a script)
 [^surfaces-ratchet]: test:registry/ouro/ax/surfaces.test.mts::a baseline is written once, fails what is new, and only ever shrinks verify:testExists(registry/ouro/ax/surfaces.test.mts::a baseline is written once, fails what is new, and only ever shrinks)

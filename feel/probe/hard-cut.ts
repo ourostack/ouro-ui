@@ -39,6 +39,8 @@ interface CutShape { key: string; paint: string; tag: string }
 interface CutDrawing { signature: string; shapes: CutShape[]; print: Uint8ClampedArray; /** What it draws with every part that blinks for ever showing. */ full: Uint8ClampedArray; top: (Element | undefined)[]; written: Map<Element, string> }
 interface CutPlace extends CutBox { text: string; heading: boolean }
 interface CutLeaving { look: CutLook; at: number; gap: number; standing: Map<CutLook, number>; places: CutPlace[] }
+/** A look the place has shown since the cut: when it came, the longest it then stood with no frame to show it, how many frames in turn then showed it unchanged, how many came since that gap, how many frames after the cut it came, and how big a change it was from the one before. */
+interface CutStep { look: CutLook; at: number; unseen: number; still: number; calm: number; frame: number; size: number }
 interface CutCandidate {
   before: CutLook;
   at: number;
@@ -46,8 +48,8 @@ interface CutCandidate {
   seen: number;
   from: number;
   gap: number;
-  /** The looks the place has shown since the cut, in turn, when each came, how many frames after the cut, and how big a change it was from the one before. */
-  steps: { look: CutLook; at: number; frame: number; size: number }[];
+  /** The looks the place has shown since the cut, in turn. */
+  steps: CutStep[];
   /** What stood before the cut, such as a layer of grain over the picture. */
   standing: Map<CutLook, number>;
   places: CutPlace[];
@@ -112,7 +114,8 @@ const cutDot = (print: Uint8ClampedArray, dot: number, ground = 255): [number, n
 };
 const cutApart = (a: readonly number[], b: readonly number[]) => Math.max(Math.abs(a[0]! - b[0]!), Math.abs(a[1]! - b[1]!), Math.abs(a[2]! - b[2]!));
 /** The grounds a drawing is compared on when what is behind it isn't one colour. */
-const CUT_GROUNDS: CutGround[] = [255, 0];
+const CUT_BLACK_WHITE = [255, 0];
+const CUT_GROUNDS: CutGround[] = CUT_BLACK_WHITE;
 const cutTone = (ground: CutGround, dot: number) => typeof ground === "number" ? ground : ground[dot]!;
 const cutDotsApart = (a: Uint8ClampedArray, b: Uint8ClampedArray, dot: number, grounds: CutGround[] = CUT_GROUNDS) => Math.max(...grounds.map((ground) => cutApart(cutDot(a, dot, cutTone(ground, dot)), cutDot(b, dot, cutTone(ground, dot)))));
 
@@ -170,15 +173,20 @@ function cutMarks(a: CutLook, b: CutLook): boolean {
   return changed < CUT_GRID * CUT_GRID / (went ? 2 : 4);
 }
 
-/** Whether a drawing that is clear but for one part shows that part in another place, as a highlight laid over a chart does. A part of one colour may take half of it, as a wide band does. */
+type CutPart = { dots: number[]; left: number; top: number; wide: number | undefined; tall: number | undefined; plain: boolean };
+const cutResized = (one: number | undefined, other: number | undefined) => one !== undefined && other !== undefined && Math.abs(one - other) > 1;
+/** Whether a drawing that is clear but for one part shows that part in another place, as a highlight laid over a chart does. A part of one colour may take half of it, as a wide band does, but keeps its width and height: a square is no disc that moved. */
 function cutMoved(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
   const [one, other] = [a, b].map((print) => {
     const dots = Array.from({ length: CUT_GRID * CUT_GRID }, (_, dot) => dot).filter((dot) => print[dot * 4 + 3]! >= 25);
     const [across, along] = [dots.map((dot) => dot % CUT_GRID), dots.map((dot) => Math.floor(dot / CUT_GRID))];
-    return { dots, left: Math.min(...across), top: Math.min(...along), plain: dots.every((dot) => cutApart(cutDot(print, dot), cutDot(print, dots[0]!)) <= 24) };
-  }) as [{ dots: number[]; left: number; top: number; plain: boolean }, { dots: number[]; left: number; top: number; plain: boolean }];
+    const [left, top, right, bottom] = [Math.min(...across), Math.min(...along), Math.max(...across), Math.max(...along)];
+    // What reaches the drawing's edge may be cut off there, so its size is not known.
+    return { dots, left, top, wide: left === 0 || right === CUT_GRID - 1 ? undefined : right - left, tall: top === 0 || bottom === CUT_GRID - 1 ? undefined : bottom - top, plain: dots.every((dot) => cutApart(cutDot(print, dot), cutDot(print, dots[0]!)) <= 24) };
+  }) as [CutPart, CutPart];
   const most = Math.max(one.dots.length, other.dots.length);
   if (one.dots.length === 0 || other.dots.length === 0 || most > (one.plain && other.plain ? 0.55 : 0.3) * CUT_GRID * CUT_GRID) return false;
+  if (one.plain && other.plain && (cutResized(one.wide, other.wide) || cutResized(one.tall, other.tall))) return false;
   const [right, down] = [other.left - one.left, other.top - one.top];
   // A figure that changes where it stands has not moved.
   if (right === 0 && down === 0) return false;
@@ -289,6 +297,34 @@ function cutBlend(a: Uint8ClampedArray, middle: Uint8ClampedArray, b: Uint8Clamp
   return between.filter((along) => Math.abs(along - middling) <= 0.08).length >= 0.75 * between.length;
 }
 
+/**
+ * Whether `middle` is a moment of a crossfade in one drawing, in which `a` fades out while `b` fades in over it. What is behind
+ * them shows through midway, so its dots stand off the way from one picture to the other. White and black grounds tell how clear
+ * it is there, which says how far along the fade is; one picture alone at that clearness is a dip, and fits less well.
+ */
+function cutCrossfade(a: Uint8ClampedArray, middle: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
+  const dots = Array.from({ length: CUT_GRID * CUT_GRID }, (_, dot) => dot).filter((dot) => cutDotsApart(a, b, dot) > 24);
+  /** How far a dot stands from the crossfade at `share`, from `a` alone and from `b` alone. */
+  const off = (dot: number, share: number) => CUT_BLACK_WHITE.reduce(([both, first, second], ground) => {
+    const [from, at, to] = [cutDot(a, dot, ground), cutDot(middle, dot, ground), cutDot(b, dot, ground)];
+    const hides = b[dot * 4 + 3]! / 255;
+    const clear = share * (1 - share);
+    const blend = to.map((value, channel) => share * value + (1 - share) * (1 - share * hides) * from[channel]! + clear * hides * ground);
+    const alone = (print: number[]) => cutApart(at, print.map((value) => (1 - clear) * value + clear * ground));
+    return [Math.max(both, cutApart(at, blend)), Math.max(first, alone(from)), Math.max(second, alone(to))] as [number, number, number];
+  }, [0, 0, 0] as [number, number, number]);
+  const some = dots.filter((_, index) => index % Math.ceil(dots.length / 64) === 0);
+  let best = { share: 0, away: Infinity };
+  for (let share = 0.15; share <= 0.76; share += 0.02) {
+    const away = some.reduce((sum, dot) => sum + off(dot, share)[0], 0);
+    if (away < best.away) best = { share, away };
+  }
+  if (best.share === 0) return false;
+  const each = dots.map((dot) => off(dot, best.share));
+  const total = (index: 0 | 1 | 2) => each.reduce((sum, away) => sum + away[index], 0);
+  return each.filter(([both]) => both <= 8).length >= 0.8 * dots.length && total(0) < 0.5 * Math.min(total(1), total(2));
+}
+
 /** The dialog or popover on the browser's top layer that holds an element. */
 const cutOnTop = (element: Element): Element | null => {
   try {
@@ -325,6 +361,9 @@ function cutInFront(a: Element, b: Element): number {
 
 /** A url() in a computed background, or "" when it draws no picture. */
 const cutBackground = (value: string): string => /url\((?:"((?:[^"\\]|\\.)*)"|([^)]*))\)/.exec(value)?.slice(1).find(Boolean) ?? "";
+
+/** Taken before the page or a test wraps `setTimeout`, so nothing that follows the page's timers takes this one for the page's. */
+const cutSetTimeout: typeof setTimeout = typeof window === "undefined" ? setTimeout : window.setTimeout.bind(window);
 
 /**
  * Watches the page's pictures (an img, a canvas, an SVG drawing and a background image, each at least 80 by 80 px) and reports
@@ -1087,6 +1126,8 @@ export function createHardCuts({ visible, found, unsure }: {
   };
   /** The pictures other than the first that stood for a moment, in turn. */
   const stoodIn = ({ before, steps }: CutCandidate, now: number) => steps.filter(({ look: each, at }, index) => (steps[index + 1]?.at ?? now) - at >= CUT_HELD_MS && !samePicture(before, each)).map(({ look: each }) => each);
+  /** A busy machine can hold up a fade: what stood only while no frame came may be a moment of one. A fade changes from frame to frame, so what two frames in turn showed unchanged did stand; a drawing that never rests is judged once enough frames have come. */
+  const heldUp = ({ unseen, still, calm }: CutStep) => unseen > 0 && still < 2 && calm < 20;
   const samePicture = (one: CutLook, other: CutLook) => one.source !== "" ? one.source === other.source : other.source === "" && !!one.print && !!other.print && !differs(one.print, other.print, one.whole, other.element);
   const judge = (candidate: CutCandidate, end: CutLook, now: number) => {
     // A round trip through several pictures ends where it began, and cut all the same.
@@ -1113,8 +1154,12 @@ export function createHardCuts({ visible, found, unsure }: {
       // What each picture drew as it came counts too: a quick fade's first frame goes most of the way, and the rest only drifts.
       const grounds = groundsOf(after.element);
       // One that stood for a moment on the way was a picture of its own.
-      const passing = steps.filter(({ look: { drift, stirred }, at }, index) => drift > 0 || (steps[index + 1]?.at ?? Infinity) - Math.max(at, stirred) < CUT_HELD_MS || index === steps.length - 1);
-      if (passing.some(({ look: { arrived, print } }) => [arrived, print].some((each) => each && each !== b && cutBlend(a, each, b, grounds)))) return;
+      const between = ({ look: { arrived, print } }: CutStep) => [arrived, print].some((each) => each && each !== b && (cutBlend(a, each, b, grounds) || cutCrossfade(a, each, b)));
+      const stood = ({ look: { stirred }, at }: CutStep, index: number) => (steps[index + 1]?.at ?? Infinity) - Math.max(at, stirred);
+      const passing = steps.filter((step, index) => step.look.drift > 0 || stood(step, index) < CUT_HELD_MS || index === steps.length - 1);
+      if (passing.some(between)) return;
+      const held = steps.find((step) => heldUp(step) && (step.look === after || between(step)));
+      if (held) doubt = `a picture stood for ${Math.round(held.unseen)}ms without a frame on the way to another, so a fade that was held up could not be told from a cut`;
       // An outline or a badge that arrives over a picture leaves it standing.
       if (cutSolid(b) < CUT_SAME_PLACE && before.element.isConnected && looks.get(before.element) === before && opacityOf(before.element) >= 0.9) return;
     } else if (a && after.natural && (cutSolid(a, 25) < 0.02 || cutEven(a) || cutPlaceholder(a))) return;
@@ -1154,20 +1199,26 @@ export function createHardCuts({ visible, found, unsure }: {
       const moved = (one: CutLook, then: Iterable<CutLook>, later: Iterable<CutLook>) =>
         [...then].some((each) => !cutSamePlace(each.box, one.box) && samePicture(one, each) && ![...later].some((other) => cutSamePlace(other.box, each.box) && samePicture(other, each)));
       const scroll = scrolled && now - scrolled.at < 2 * CUT_HELD_MS && (scrolled.target === document || after.around.includes(scrolled.target as Element));
-      candidates.push({ before, at: now, seen: performance.now(), from: left.at, gap: left.gap, steps: [{ look: after, at: now, frame: 0, size: cutSize(before.print, after.arrived) }], standing: left.standing, places: left.places, frames: 0,
+      candidates.push({ before, at: now, seen: performance.now(), from: left.at, gap: left.gap, steps: [{ look: after, at: now, unseen: 0, still: 0, calm: 0, frame: 0, size: cutSize(before.print, after.arrived) }], standing: left.standing, places: left.places, frames: 0,
         excused: !!scroll || moved(after, left.standing.keys(), full.keys()) || moved(before, full.keys(), left.standing.keys()) || covered(after) || softened(before, after) });
       return false;
     });
     candidates = candidates.filter((candidate) => {
       const { before, steps } = candidate;
-      const current = steps.at(-1)!.look;
+      const step = steps.at(-1)!;
+      const current = step.look;
       candidate.frames++;
+      if (step.at !== now) {
+        step.still = current.stirred === now || !full.has(current) ? 0 : step.still + 1;
+        step.calm = gap > CUT_GAP_MS ? 0 : step.calm + 1;
+        if (gap > CUT_GAP_MS) step.unseen = Math.max(step.unseen, gap);
+      }
       // An animation the change started may begin a frame after it.
       if (candidate.frames === 2 && softened(before, current)) return false;
       if (full.has(current)) return true;
       const next = [...full.keys()].find((each) => (each === before || !candidate.standing.has(each)) && (cutSamePlace(each.box, before.box) || cutSamePlace(each.box, steps[0]!.look.box)));
       if (next) {
-        steps.push({ look: next, at: now, frame: candidate.frames, size: cutSize(current.print, next.arrived) });
+        steps.push({ look: next, at: now, unseen: 0, still: 0, calm: 0, frame: candidate.frames, size: cutSize(current.print, next.arrived) });
         if (now - candidate.at <= CUT_HELD_MS) candidate.gap = Math.max(candidate.gap, gap);
         return true;
       }
@@ -1198,6 +1249,8 @@ export function createHardCuts({ visible, found, unsure }: {
       if (candidate.long) return false;
       if (now - at < CUT_SETTLE_MS) return true;
       if (now - steps.at(-1)!.at < CUT_HELD_MS && now - at < 2 * CUT_SETTLE_MS) return true;
+      // Counted in frames, since one long gap can use up the time by itself.
+      if (heldUp(steps.at(-1)!) && candidate.frames < 40) return true;
       const stood = stirs(candidate) ? steps.at(-1) : steps.findLast((step, index) => (steps[index + 1]?.at ?? now) - step.at >= CUT_HELD_MS);
       if (stood) judge(candidate, stood.look, now);
       return false;
@@ -1294,7 +1347,7 @@ export function createHardCuts({ visible, found, unsure }: {
     removeEventListener(type, answered);
     addEventListener(type, answered, { passive: true });
     // For an event that something stops on its way up.
-    setTimeout(() => { if (turn === mine) answering = false; });
+    cutSetTimeout(() => { if (turn === mine) answering = false; });
   };
   const follow = (event: Event) => {
     if (event.type === "popstate" || (event.target instanceof Element && event.target.closest("a[href]"))) linked = performance.now();
