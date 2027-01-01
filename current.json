@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T11:03:36.191Z",
+  "generatedAt": "2027-01-01T11:36:46.740Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.28.0",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.28.0"
+      "tag": "v0.28.1",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.28.1"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -75,28 +75,25 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.33",
+          "current": "v1.18.38",
           "latest": "v1.18.38",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 7bf69bb",
-          "label": "the 31 Dec build",
+          "current": "commit 45fea41",
+          "label": "the 1 Jan build",
           "latest": "v1.3.1504",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1103,
-        "url": "https://github.com/ourostack/apple-distribution-kit/pull/1103"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/desk",
@@ -305,14 +302,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.28.0",
+          "latest": "v0.28.1",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.28.0",
+          "latest": "v0.28.1",
           "behind": true
         }
       ],
@@ -452,8 +449,8 @@
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
-          "current": "0.27.1",
-          "latest": "v0.28.0",
+          "current": "0.28.0",
+          "latest": "v0.28.1",
           "behind": true
         },
         {
@@ -480,8 +477,8 @@
         }
       ],
       "pr": {
-        "number": 6305,
-        "url": "https://github.com/ourostack/ouroboros/pull/6305"
+        "number": 6326,
+        "url": "https://github.com/ourostack/ouroboros/pull/6326"
       }
     },
     {
