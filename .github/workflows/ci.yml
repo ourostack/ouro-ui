@@ -62,9 +62,8 @@ jobs:
     # themes and conformance shards, and the installs through install-prep: about 230 of a full run's 250 jobs), a
     # pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
-    # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after
-    # YIELD_CAP_MINUTES, or at its hard cap while a merge group's job has waited over ten minutes for a
-    # runner (YIELD_HARD_CAP_MINUTES; the job's timeout is above it, so the wait is never cut off), and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
+    # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting at its hard
+    # cap (YIELD_HARD_CAP_MINUTES below; the job's timeout is above it, so the wait is never cut off), and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
     # groups skip it and never wait.
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
@@ -79,7 +78,6 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          YIELD_CAP_MINUTES: 8
           YIELD_HARD_CAP_MINUTES: 50
         run: |
           curl -fsSL --retry 2 --max-time 20 https://raw.githubusercontent.com/ourostack/.github/1adeda52d658498952a81f9201cf18adfc5f7674/tools/yield-to-default-branch/yield.mjs -o "$RUNNER_TEMP/yield.mjs" \
