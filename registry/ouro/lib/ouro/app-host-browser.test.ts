@@ -83,6 +83,48 @@ describe("an app's browser store", () => {
     expect((await store.read("1")).revision).toBe(2);
   });
 
+  it.each([
+    [job("setting-write", { key: "k", value: 1 }), job("setting-delete", { key: "k" }), job("setting-read", { key: "k" })],
+    [job("key-write", { key: "k", bytes: new Uint8Array([1]) }), job("key-delete", { key: "k" }), job("key-read", { key: "k" })],
+  ])("has nothing of what was deleted, now or after it's opened again: %o", async (put, remove, read) => {
+    const name = appName();
+    const first = new BrowserStore(name);
+    await first.perform(put, live);
+    expect(await first.perform(remove, live)).toBeNull();
+    await expect(first.perform(read, live)).rejects.toMatchObject({ reason: "missing" });
+    first.close();
+    const again = openStore(name);
+    await expect(again.perform(read, live)).rejects.toMatchObject({ reason: "missing" });
+    await expect(again.perform(remove, live)).rejects.toMatchObject({ reason: "missing" });
+    expect((await again.read("1")).revision).toBe(2);
+  });
+
+  it("deletes a key after the write that came just before it", async () => {
+    const store = openStore(appName());
+    const written = store.perform(job("key-write", { key: "k", bytes: new Uint8Array([1]) }), live);
+    const deleted = store.perform(job("key-delete", { key: "k" }), live);
+    await Promise.all([written, deleted]);
+    await expect(store.perform(job("key-read", { key: "k" }), live)).rejects.toMatchObject({ reason: "missing" });
+  });
+
+  it.each([
+    ["logs", [".hidden", "a", "b"]], ["logs/", [".hidden", "a", "b"]], ["logs/deep", ["c"]], ["", ["logs", "logs0", "logsx", "top"]],
+    ["/", ["root"]], ["log", []], ["nowhere", []],
+  ])("lists the files right in %o by name", async (folder, names) => {
+    const store = openStore(appName());
+    for (const path of ["logs/a", "logs/b", "logs/.hidden", "logs/deep/c", "logs/", "logs", "logsx", "logs0", "top", "/root", "/root/inner"]) await store.perform(write(path, 1), live);
+    await store.perform(job("setting-write", { key: "logs/setting", value: 1 }), live);
+    expect((await store.perform(job("file-list", { folder }), live) as string[]).sort()).toEqual(names);
+  });
+
+  it("lists what the saves and deletes asked for just before it leave", async () => {
+    const store = openStore(appName());
+    await store.perform(write("logs/old", 1), live);
+    const before = [store.perform(write("logs/new", 1), live), store.perform(job("file-delete", { path: "logs/old" }), live)];
+    expect(await store.perform(job("file-list", { folder: "logs" }), live)).toEqual(["new"]);
+    await Promise.all(before);
+  });
+
   it.each(["before its transaction", "in its transaction"])("keeps the old file and the old revision when a save is stopped %s", async (when) => {
     const store = openStore(appName());
     await store.perform(write("list", 1), live);
@@ -317,17 +359,18 @@ describe("an app's lock", () => {
   });
 });
 
-describe("an app's jobs", () => {
-  function setUp(options: Partial<ConstructorParameters<typeof BrowserJobs>[0]> = {}) {
-    const answers: unknown[] = [];
-    const reports: string[] = [];
-    const late: string[] = [];
-    const store = openStore(appName());
-    const answer: Answers = (id, generation, result) => { answers.push([id, generation, result]); };
-    const jobs = new BrowserJobs({ store, answer, timeUp: (id) => { late.push(id); }, report: (reason) => { reports.push(reason); }, ...options });
-    return { jobs, store, answers, reports, late };
-  }
+function setUp(options: Partial<ConstructorParameters<typeof BrowserJobs>[0]> = {}) {
+  const answers: unknown[] = [];
+  const reports: string[] = [];
+  const late: string[] = [];
+  const store = openStore(appName());
+  const answer: Answers = (id, generation, result) => { answers.push([id, generation, result]); };
+  const jobs = new BrowserJobs({ store, answer, timeUp: (id) => { late.push(id); }, report: (reason) => { reports.push(reason); }, ...options });
+  cleanups.push(() => jobs.end());
+  return { jobs, store, answers, reports, late };
+}
 
+describe("an app's jobs", () => {
   it("answers a save, and each of two brains' jobs with one id", async () => {
     const { jobs, answers } = setUp({ actions: { echo: (input) => input } });
     jobs.start(job("action", { name: "echo", input: 1 }), 1);
@@ -432,7 +475,14 @@ describe("an app's jobs", () => {
     expect(reports).toEqual([]);
   });
 
-  it.each([[job("random", { count: 1 }), 10_000], [job("action", { name: "go", input: null }), 30_000], [{ id: "a", kind: "App.go", input: null } as Job, 30_000]])("gives a job its time: %o", async (one, limit) => {
+  it("says a folder it can't read is damaged, and gives no list", async () => {
+    const { jobs, answers } = setUp();
+    vi.spyOn(IDBObjectStore.prototype, "getAllKeys").mockImplementation(() => { throw new DOMException("no", "UnknownError"); });
+    jobs.start(job("file-list", { folder: "logs" }), 1);
+    await expect.poll(() => answers).toEqual([["a", 1, { ok: false, error: "damaged" }]]);
+  });
+
+  it.each([[job("random", { count: 1 }), 10_000], [job("file-list", { folder: "" }), 10_000], [job("setting-delete", { key: "k" }), 10_000], [job("key-delete", { key: "k" }), 10_000], [job("action", { name: "go", input: null }), 30_000], [{ id: "a", kind: "App.go", input: null } as Job, 30_000]])("gives a job its time: %o", async (one, limit) => {
     const { jobs, answers } = setUp({ actions: { go: () => null }, appJobs: { "App.go": () => null } });
     const timer = vi.spyOn(globalThis, "setTimeout");
     jobs.start(one, 1);
@@ -642,5 +692,167 @@ describe("an app's jobs", () => {
     expect(() => setUp({ timeLimits: { request: LONGEST_TIMER + 1 } })).toThrow("time limit for request");
     expect(() => setUp({ timeLimits: { request: 0 } })).toThrow("time limit for request");
     expect(() => setUp({ timeLimits: { request: LONGEST_TIMER } })).not.toThrow();
+    expect(() => setUp({ timeLimits: { share: 5 } })).toThrow("No job of kind share");
+  });
+});
+
+describe("an app's share and compose", () => {
+  function give(name: "share" | "userActivation", value: unknown) {
+    Object.defineProperty(navigator, name, { configurable: true, value });
+    cleanups.push(() => { Reflect.deleteProperty(navigator, name); });
+  }
+  function shareThat(ends: () => Promise<void>) {
+    const share = vi.fn<(data: ShareData) => Promise<void>>(ends);
+    give("share", share);
+    return share;
+  }
+  const never = () => new Promise<void>(() => {});
+  const share = (id = "a"): Job => job("share", { text: "Join me" }, id);
+  /** Lets what has already ended be answered. */
+  const settle = () => new Promise<void>((resolve) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); resolve(); }; port2.postMessage(null); });
+  const stopClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+
+  it.each([
+    [{ text: "Join me", url: "https://example.test/a", subject: "Soup" }, { text: "Join me", url: "https://example.test/a", title: "Soup" }],
+    [{ text: "Join me" }, { text: "Join me" }],
+    [{ url: "https://example.test/a" }, { url: "https://example.test/a" }],
+  ])("opens the share sheet before anything else can use up the press: %o", async (input, data) => {
+    const opened = shareThat(() => Promise.resolve());
+    const { jobs, answers } = setUp();
+    jobs.start(job("share", input as JobInputs["share"]), 1);
+    expect(opened.mock.calls).toEqual([[data]]);
+    await expect.poll(() => answers).toEqual([["a", 1, { ok: true, value: "unknown" }]]);
+  });
+
+  it.each([
+    ["a person closes it", new DOMException("", "AbortError"), { ok: true, value: "closed" }],
+    ["the press has run out", new DOMException("", "NotAllowedError"), { ok: false, error: "refused" }],
+    ["the browser can't share that", new TypeError("no"), { ok: false, error: "refused" }],
+    ["the browser gives no reason", undefined, { ok: false, error: "refused" }],
+  ])("says how a share ended when %s", async (_, error, answer) => {
+    shareThat(() => Promise.reject(error));
+    const { jobs, answers, reports } = setUp();
+    jobs.start(share(), 1);
+    await expect.poll(() => answers).toEqual([["a", 1, answer]]);
+    expect(reports).toEqual([]);
+  });
+
+  it("says a share is unsupported in a browser without one", async () => {
+    give("share", undefined);
+    const { jobs, answers } = setUp();
+    jobs.start(share(), 1);
+    await expect.poll(() => answers).toEqual([["a", 1, { ok: false, error: "unsupported" }]]);
+  });
+
+  it("gives a share all the time a person takes", async () => {
+    stopClock();
+    shareThat(never);
+    const { jobs, answers, late } = setUp();
+    jobs.start(share(), 1);
+    vi.advanceTimersByTime(3_600_000);
+    await settle();
+    expect([answers, late, vi.getTimerCount()]).toEqual([[], [], 0]);
+  });
+
+  it.each<[string, () => unknown, number]>([
+    ["presses the page", () => window.dispatchEvent(new Event("pointerdown")), 0],
+    ["presses a key", () => window.dispatchEvent(new Event("keydown")), 0],
+    ["comes back to the window", () => window.dispatchEvent(new Event("focus")), 1_000],
+    ["comes back to the tab", () => document.dispatchEvent(new Event("visibilitychange")), 1_000],
+  ])("ends a share the browser never answers once the person %s", async (_, act, wait) => {
+    stopClock();
+    const opened = shareThat(never);
+    const { jobs, answers } = setUp();
+    jobs.start(share(), 1);
+    vi.advanceTimersByTime(999);
+    act();
+    vi.advanceTimersByTime(10_000);
+    await settle();
+    expect(answers, "the press that opened it isn't a return").toEqual([]);
+    act();
+    if (wait) {
+      vi.advanceTimersByTime(wait - 1);
+      await settle();
+      expect(answers, "the browser may still answer").toEqual([]);
+      vi.advanceTimersByTime(1);
+    }
+    await settle();
+    expect(answers).toEqual([["a", 1, { ok: true, value: "unknown" }]]);
+    act();
+    expect(vi.getTimerCount(), "it listens no more").toBe(0);
+    jobs.start(share("b"), 1);
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't take a person leaving for one coming back", async () => {
+    stopClock();
+    shareThat(never);
+    const { jobs } = setUp();
+    jobs.start(share(), 1);
+    vi.advanceTimersByTime(1_000);
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("takes the browser's answer when it comes just after the person does", async () => {
+    stopClock();
+    let close: (error: unknown) => void = () => {};
+    shareThat(() => new Promise((_resolve, reject) => { close = reject; }));
+    const { jobs, answers } = setUp();
+    jobs.start(share(), 1);
+    vi.advanceTimersByTime(1_000);
+    window.dispatchEvent(new Event("focus"));
+    vi.advanceTimersByTime(999);
+    close(new DOMException("", "AbortError"));
+    await settle();
+    expect(answers).toEqual([["a", 1, { ok: true, value: "closed" }]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["cancelled", "ended"])("leaves nothing of a share that is %s, though it was to finish", async (how) => {
+    stopClock();
+    shareThat(never);
+    const { jobs, answers } = setUp();
+    jobs.start({ ...share(), finish: true }, 1);
+    vi.advanceTimersByTime(1_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(vi.getTimerCount()).toBe(1);
+    await (how === "ended" ? jobs.end() : jobs.cancel("a", 1));
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("pointerdown"));
+    await settle();
+    expect([vi.getTimerCount(), answers]).toEqual([0, []]);
+  });
+
+  const body = "Soup & bread?\n#1 = body=x+y";
+  const words = "Soup%20%26%20bread%3F%0A%231%20%3D%20body%3Dx%2By";
+  it.each<[JobInputs["compose"], string]>([
+    [{ to: "+1 555 0100", text: body }, `sms:+15550100?&body=${words}`],
+    [{ to: "555?body=x&y#z\n1", text: "hi", subject: "left out" }, "sms:555%3Fbody%3Dx%26y%23z%0A1?&body=hi"],
+    [{ text: "hi" }, "sms:?&body=hi"],
+    [{ to: "a+b@example.test", text: body }, `mailto:a%2Bb@example.test?body=${words.replace("%0A", "%0D%0A")}`],
+    [{ to: "a@example.test?cc=b@example.test&x#y", text: "1\r\n2\r3", subject: "Re: a&body=b" },
+      "mailto:a@example.test%3Fcc%3Db@example.test%26x%23y?subject=Re%3A%20a%26body%3Db&body=1%0D%0A2%0D%0A3"],
+  ])("opens a message with no field but its own: %o", async (input, href) => {
+    const links: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { links.push(this.href); });
+    give("userActivation", { isActive: true });
+    const { jobs, answers } = setUp();
+    jobs.start(job("compose", input), 1);
+    expect(links).toEqual([href]);
+    await expect.poll(() => answers).toEqual([["a", 1, { ok: true, value: "unknown" }]]);
+  });
+
+  it.each([
+    ["the press has run out", { isActive: false }, 0, { ok: false, error: "refused" }],
+    ["the browser can't say whether it has", undefined, 1, { ok: true, value: "unknown" }],
+  ])("answers for a message when %s", async (_, activation, times, answer) => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    give("userActivation", activation);
+    const { jobs, answers } = setUp();
+    jobs.start(job("compose", { text: "hi" }), 1);
+    await expect.poll(() => answers).toEqual([["a", 1, answer]]);
+    expect(click).toHaveBeenCalledTimes(times);
   });
 });

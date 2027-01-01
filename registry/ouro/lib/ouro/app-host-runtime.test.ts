@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { screenCatalog, screenEventProblems } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { brainInPage, type Brain } from "./app-host-brain";
 import {
@@ -7,6 +8,7 @@ import {
 } from "./app-host-core";
 import type { AppHostProtocol } from "./app-host-model";
 import { BrowserStore } from "./app-host-browser";
+import { FOLD_INPUT_EVENT } from "./use-fold-posture";
 import { BrowserAppHost, type BrowserAppHostOptions } from "./app-host-runtime";
 
 const protocol = {
@@ -106,6 +108,12 @@ function holdStore(method: "append" | "inbox" | "perform" | "read") {
   holds.push(goOn);
   return { spy, wait, goOn };
 }
+function giveShare(ends: () => Promise<void>) {
+  const share = vi.fn(ends);
+  Object.defineProperty(navigator, "share", { configurable: true, value: share });
+  holds.push(() => { Reflect.deleteProperty(navigator, "share"); });
+  return share;
+}
 /** Another tab, as the channel between tabs shows it. Made after the hosts', it hears each message after they do. */
 function otherTab(name: string) {
   const channel = new BroadcastChannel(`ouro-app:${name}`);
@@ -136,6 +144,28 @@ describe("a browser app host with its brain in a Worker", () => {
     await again.host.open();
     await expect.poll(again.words).toEqual(["open ok 2"]);
     expect(again.shown.filter((effect) => effect.type === "report")).toEqual([]);
+  });
+
+  // real clock: only a real browser counts how long ago a real press was.
+  it("opens a share from a press, and is refused one once the press has run out", { timeout: 40_000 }, async () => {
+    const share = giveShare(() => navigator.userActivation.isActive ? Promise.resolve() : Promise.reject(new DOMException("", "NotAllowedError")));
+    const { host, words } = tab(appName(), worker, true);
+    await host.open();
+    await expect.poll(words).toHaveLength(1);
+    const button = document.createElement("button");
+    button.textContent = "Share";
+    button.onclick = () => host.device({ change: "language", value: "share" });
+    document.body.append(button);
+    try {
+      await userEvent.click(button);
+      await expect.poll(words).toEqual(["open missing 0", "share-1 ok 0"]);
+      await expect.poll(() => navigator.userActivation.isActive, { timeout: 20_000 }).toBe(false);
+      host.device({ change: "language", value: "share" });
+      await expect.poll(words).toEqual(["open missing 0", "share-1 ok 0", "share-2 refused 0"]);
+      expect(share).toHaveBeenCalledTimes(2);
+    } finally {
+      button.remove();
+    }
   });
 
   it("starts a new brain after one breaks", async () => {
@@ -1625,7 +1655,7 @@ describe("a browser app host, in detail", () => {
   it("has one timer to try refused links again, and tells the other tabs only once they are kept", async () => {
     const name = appName();
     const { waiting, fire } = timers();
-    const { host, pages, reports } = tab(name, () => ({ v: 3 }) as never);
+    const { host, pages, reports } = tab(name, () => ({ v: APP_HOST_VERSION + 1 }) as never);
     await host.open();
     await expect.poll(pages).toEqual(["version"]);
     const other = otherTab(name);
@@ -1649,5 +1679,106 @@ describe("a browser app host, in detail", () => {
     const { host } = tab(appName(), (message) => ({ v: 3, wakeAt: Number(message.now) + 30_000 }));
     await host.open();
     await expect.poll(() => waiting().map((delay) => delay > 20_000 && delay <= 30_001)).toEqual([true]);
+  });
+});
+
+describe("a browser app host and the system's pages", () => {
+  const shares: Brain = (message) => message.type === "device"
+    ? { v: 3, jobs: [{ id: "share", kind: "share", input: { text: "Join me" } }], ...(message.change === "network" ? { cancel: ["share"] } : {}) } : { v: 3 };
+  const answers = (got: Message[]) => got.flatMap((message) => message.type === "answer" ? [message.result] : []);
+
+  it("opens a share as soon as its brain asks, though the inbox is slow", async () => {
+    const share = giveShare(() => Promise.resolve());
+    const name = appName();
+    let reply = () => {};
+    const { host, got } = tab(name, (message) => message.type === "device"
+      ? new Promise((resolve) => { reply = () => { resolve(shares(message)); }; }) : { v: 3 });
+    await host.open();
+    host.device({ change: "textSize", value: 2 });
+    await expect.poll(() => got).toHaveLength(2);
+    const { wait, goOn } = holdStore("inbox");
+    otherTab(name).post("inbox");
+    await expect.poll(() => wait).toHaveLength(1);
+    reply();
+    await expect.poll(() => share.mock.calls.length).toBe(1);
+    expect(answers(got), "its answer waits its turn").toEqual([]);
+    goOn();
+    await expect.poll(() => answers(got)).toEqual([{ ok: true, value: "unknown" }]);
+  });
+
+  it("never opens a share its brain took back in the same breath", async () => {
+    const share = giveShare(() => Promise.resolve());
+    const { host, got } = tab(appName(), shares);
+    await host.open();
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => answers(got)).toEqual([{ ok: false, error: "cancelled" }]);
+    expect(share).not.toHaveBeenCalled();
+  });
+});
+
+describe("what a browser app host reads itself", () => {
+  const changes = (got: Message[]) => got.flatMap((message) => message.type === "device" ? [[message.change, message.change === "back" ? null : message.value]] : []);
+  const fold = (kind: string) => window.dispatchEvent(new CustomEvent(FOLD_INPUT_EVENT, { detail: { hinge: { kind }, regions: [] } }));
+  const started = async (got: Message[]) => {
+    await expect.poll(() => got.length).toBeGreaterThan(0);
+    return (got[0] as Extract<Message, { type: "start" }>).device;
+  };
+  const moveTo = (timeZone: string) => {
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) { return { ...real.call(this), timeZone }; });
+  };
+
+  it("starts a brain shut when the app said so before, and tells it of each change once", async () => {
+    const { host, got } = tab(appName(), nothing);
+    fold("closed");
+    await host.open();
+    expect(await started(got)).toMatchObject({ foldedShut: true });
+    fold("closed");
+    fold("fullyOpen");
+    fold("fullyOpen");
+    fold("none");
+    fold("closed");
+    host.back();
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["foldedShut", false], ["foldedShut", true], ["network", "offline"]]);
+  });
+
+  it("tells of a new time zone ahead of what came after it", async () => {
+    const { host, got } = tab(appName(), nothing);
+    await host.open();
+    await started(got);
+    moveTo("Asia/Tokyo");
+    host.device({ change: "network", value: "offline" });
+    host.device({ change: "network", value: "online" });
+    await expect.poll(() => changes(got)).toEqual([
+      ["timeZone", expect.objectContaining({ name: "Asia/Tokyo", offsetSeconds: 32_400, transitions: [] })], ["network", "offline"], ["network", "online"],
+    ]);
+  });
+
+  it("tells a new brain everything at its start, and nothing twice", async () => {
+    let broken = false;
+    const { host, got } = tab(appName(), (message) => {
+      if (message.type === "device" && message.change === "language" && !broken) { broken = true; throw new Error("the brain broke"); }
+      return { v: 3 };
+    });
+    await host.open();
+    await started(got);
+    host.device({ change: "language", value: "de" });
+    await expect.poll(() => got.filter((message) => message.type === "start")).toHaveLength(2);
+    window.dispatchEvent(new Event("focus"));
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["language", "de"], ["network", "offline"]]);
+  });
+
+  it("hears of nothing after the end", async () => {
+    const { host, got } = tab(appName(), nothing);
+    await host.open();
+    await started(got);
+    await host.dispose();
+    const format = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    fold("closed");
+    window.dispatchEvent(new Event("focus"));
+    expect(format).not.toHaveBeenCalled();
+    expect(changes(got)).toEqual([]);
   });
 });

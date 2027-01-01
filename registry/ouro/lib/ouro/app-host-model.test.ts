@@ -716,7 +716,7 @@ describe("app host model boundaries", () => {
     ["a link kept as spaces", { ...opening, start: linked, keepAs: "  " }, "open.keepAs: a link needs a non-empty string id for the inbox"],
     ["a waiting link with no errand", { ...opening, lock: "busy", store: undefined, start: linked }, "open.errand: a link needs an inbox entry"],
     ["a bad store with the lock", { type: "lock-acquired", now: 1, store: null, start }, "store: expected an object"],
-    ["an answer from outside", { type: "message", message: { v: 3, now: 1, type: "answer", id: "a", result: { ok: true, value: null } } }, "message.type: only external life and device messages are accepted"],
+    ["an answer from outside", { type: "message", message: { v: 3, now: 1, type: "answer", id: "a", result: { ok: true, value: null } } }, "message.type: only external life, device and wake messages are accepted"],
     ["a push with nothing to keep it as", { type: "message", message: { v: 3, now: 1, type: "device", change: "push", value: {} } }, "keepAs: a link or a push needs a non-empty string id for the inbox"],
     ["a life message as an event", { type: "event", drawn: null, message: { v: 3, now: 1, type: "life", state: "background" } }, "event.message: expected an event message"],
     ["an inbox entry of nothing", { type: "inbox-arrived", now: 1, entry: null }, "entry: expected an inbox entry object"],

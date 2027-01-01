@@ -320,13 +320,14 @@ export class BrowserAppHost {
 
   /** Tells the brain what has changed in what the host reads, and nothing that hasn't. */
   private tellReadings(): void {
-    if (this.ended || !this.told) return;
+    const { told } = this;
+    if (this.ended || !told) return;
     const readings = this.readings.read();
     for (const change of READ_BY_HOST) {
       const value = readings[change];
       const words = JSON.stringify(value);
-      if (words === this.told[change]) continue;
-      this.told[change] = words;
+      if (words === told[change]) continue;
+      told[change] = words;
       this.step({ type: "message", message: { v: this.options.protocol.version, now: Date.now(), type: "device", change, value } });
     }
   }

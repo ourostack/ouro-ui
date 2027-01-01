@@ -836,8 +836,8 @@ function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[]
   }
   if (input.type === "brain-fault" || input.type === "clock") return protocol.checkMessage(input.start);
   if (input.type === "message") {
-    if (input.message.type !== "life" && input.message.type !== "device") {
-      return ["message.type: only external life and device messages are accepted"];
+    if (!["life", "device", "wake"].includes(input.message.type)) {
+      return ["message.type: only external life, device and wake messages are accepted"];
     }
     if (said(input.message, "change") === "back") return ["message: back is an input of its own"];
     const problems = protocol.checkMessage(input.message);

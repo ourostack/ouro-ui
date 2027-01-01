@@ -1,9 +1,10 @@
 import type { NormalReply } from "@/registry/ouro/lib/ouro/app-host-core";
 import { serveBrain } from "@/registry/ouro/lib/ouro/app-host-brain";
 
-/** A list in a file, for app-host-runtime.test.ts: it reads the list when it starts, and each press adds a byte and saves. */
+/** A list in a file, for app-host-runtime.test.ts: it reads the list when it starts, and each press adds a byte and saves, or shares it. */
 let list: number[] = [];
 let saves = 0;
+let shares = 0;
 
 const screen = (text: string): NonNullable<NormalReply["tree"]> => ({
   id: "root", component: "Stack", props: {}, children: [
@@ -17,6 +18,7 @@ serveBrain((message) => {
   if (message.type === "device" && message.change === "language") {
     if (message.value === "throw") throw new Error("the brain broke");
     if (message.value === "hang") for (;;);
+    if (message.value === "share") return { v: 3, jobs: [{ id: `share-${++shares}`, kind: "share", input: { text: "Join me" } }] };
     list = [...list, list.length];
     return { v: 3, jobs: [{ id: `save-${++saves}`, kind: "file-write", input: { path: "list", bytes: new Uint8Array(list) } }] };
   }
