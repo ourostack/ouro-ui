@@ -445,6 +445,17 @@ describe("reader place shared views", () => {
     await check(pane === "rows" ? { single: "row-30" } : { text: "moved" }, new Map([["moved", character]]), "single", false);
   });
 
+  it("samples native row movement when focus leaves before its scroll event", async () => {
+    host = undefined!;
+    await render("split");
+    const view = viewport("rows");
+    view.dispatchEvent(new PointerEvent("pointerdown"));
+    view.scrollTop = rowTop("row-30", view);
+    window.dispatchEvent(new Event("blur"));
+    await render("single");
+    await check({ single: "row-30" }, new Map(), "single", false);
+  });
+
   it.each([
     { id: "rows without movement", pane: "rows", moved: false, ending: "release" },
     { id: "rows with movement", pane: "rows", moved: true, ending: "release" },
