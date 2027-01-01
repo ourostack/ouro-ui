@@ -35,9 +35,9 @@ afterEach(async () => {
 describe("OuroScreen", () => {
   it("draws an item with independent content and action presses in reading order", async () => {
     const tree = node("row", "Screen.Item", { title: "Maya", description: "6 minutes ago", pressable: true, media: "face", mediaSize: "icon", actions: ["react"] }, [
+      node("like", "Screen.Button", { label: "Like" }),
       node("face", "Text", { text: "🙂" }),
       node("react", "Screen.Button", { label: "React" }),
-      node("like", "Screen.Button", { label: "Like" }),
       node("badge", "Badge", { text: "New" }),
     ]);
     const events = vi.fn<OuroScreenProps["onEvent"]>(() => tree);
