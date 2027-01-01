@@ -192,6 +192,12 @@ describe("the words on an ideas board", () => {
       expect(names(words), words).toBe(true);
   });
 
+  it("keeps mixed-case hyphenated words in a name when they contain no digits", () => {
+    const words = "Ab-Cd-Ef-Gh-Ij-Kl-Mn-Op-Qr-St";
+    expect(nameFor("I want this", { words })).toBe(`I want this: ${words}`);
+    expect(nameFor("I want this", { words: `${words}1` })).toBe("I want this");
+  });
+
   it("shows the service's own reason, and never the text of any other error", () => {
     expect(new IdeasRefusal("No.").name).toBe("IdeasRefusal");
     expect(problemWords(new IdeasRefusal("That's too long."), "Try again.")).toBe("That's too long.");
