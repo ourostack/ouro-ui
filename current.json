@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T22:01:17.726Z",
+  "generatedAt": "2027-01-01T22:30:21.858Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.31.0",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.31.0"
+      "tag": "v0.32.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.32.0"
     }
   },
   "installations": 3,
@@ -137,7 +137,7 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -147,7 +147,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 44,
+        "url": "https://github.com/ourostack/drift/pull/44"
+      }
     },
     {
       "repo": "ourostack/drift-remote",
@@ -287,14 +290,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.31.0",
+          "latest": "v0.32.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.31.0",
+          "latest": "v0.32.0",
           "behind": true
         }
       ],
@@ -449,14 +452,14 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "engine/apps/apple/Package.swift",
           "follows": "apple",
-          "current": "1.28.0",
+          "current": "1.29.0",
           "latest": "v1.29.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
@@ -488,10 +491,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 6499,
-        "url": "https://github.com/ourostack/ouroboros/pull/6499"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
@@ -536,7 +536,7 @@
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.29.0",
-          "latest": "v0.31.0",
+          "latest": "v0.32.0",
           "behind": true
         },
         {
@@ -599,27 +599,24 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Package.swift",
           "follows": "apple",
-          "current": "1.28.0",
+          "current": "1.29.0",
           "latest": "v1.29.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "Spoonjoy.xcodeproj/project.pbxproj",
           "follows": "apple",
-          "current": "1.28.0",
+          "current": "1.29.0",
           "latest": "v1.29.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1013,
-        "url": "https://github.com/spoonjoy/spoonjoy-apple/pull/1013"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
