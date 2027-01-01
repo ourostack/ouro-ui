@@ -72,6 +72,7 @@ const PRESSES = new Set(["pointerdown", "pointerup", "touchend", "mousedown", "m
 function pressedAt(): number {
   const now = performance.now();
   const press = globalThis.event;
+  // Stryker disable next-line EqualityOperator: at the same moment, the press's time and now are one number.
   return press && PRESSES.has(press.type) && press.timeStamp > 0 && press.timeStamp <= now ? press.timeStamp : now;
 }
 
