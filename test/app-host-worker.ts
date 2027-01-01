@@ -13,16 +13,16 @@ const screen = (text: string): NonNullable<NormalReply["tree"]> => ({
 });
 
 serveBrain((message) => {
-  if (message.type === "start") return { v: 2, tree: screen("opening"), jobs: [{ id: "open", kind: "file-read", input: { path: "list" } }] };
+  if (message.type === "start") return { v: 3, tree: screen("opening"), jobs: [{ id: "open", kind: "file-read", input: { path: "list" } }] };
   if (message.type === "device" && message.change === "language") {
     if (message.value === "throw") throw new Error("the brain broke");
     if (message.value === "hang") for (;;);
     list = [...list, list.length];
-    return { v: 2, jobs: [{ id: `save-${++saves}`, kind: "file-write", input: { path: "list", bytes: new Uint8Array(list) } }] };
+    return { v: 3, jobs: [{ id: `save-${++saves}`, kind: "file-write", input: { path: "list", bytes: new Uint8Array(list) } }] };
   }
   if (message.type === "answer") {
     if (message.id === "open" && message.result.ok) list = [...message.result.value as Uint8Array];
-    return { v: 2, say: `${message.id} ${message.result.ok ? "ok" : message.result.error} ${list.length}` };
+    return { v: 3, say: `${message.id} ${message.result.ok ? "ok" : message.result.error} ${list.length}` };
   }
-  return { v: 2 };
+  return { v: 3 };
 });
