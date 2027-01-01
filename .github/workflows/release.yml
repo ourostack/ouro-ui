@@ -52,9 +52,7 @@ jobs:
     # the numbers). Pages is a later job with its own.
     timeout-minutes: 30
     outputs:
-      new: ${{ steps.push.outputs.superseded == 'true' && 'false' || steps.check.outputs.new }}
-      # main's workflows moved past the commit before anything was pushed: the handoff job starts Release auto again.
-      superseded: ${{ steps.push.outputs.superseded }}
+      new: ${{ steps.check.outputs.new }}
       producers: ${{ steps.check.outputs.producers }}
       # Whether this job published the release; after a failed install-github the proven job does instead (#6855).
       published: ${{ steps.tag.outcome == 'success' }}
@@ -262,51 +260,38 @@ jobs:
           scripts/release-commit.sh "$VERSION"
           git add CHANGES.md
           git commit -am "Release $TAG"
-          # The release branch carries the released commit's workflow files, unchanged, and they must be main's tip's:
-          # GitHub refuses a push by this token that adds or changes workflow content no branch holds (ourostack/ouro-ui#1951).
-          # So nothing is pushed when release-commit.sh touched a workflow, or when main has moved its workflows past $MAIN_SHA;
-          # Release auto releases a newer commit of main once its runs end.
-          git fetch --quiet --no-tags --depth=1 origin main
+          # The release commit never edits a workflow file itself.
           touched=$(git diff --name-only "$MAIN_SHA" HEAD -- .github/workflows)
-          moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
-          if [ -z "$touched" ] && [ -n "$moved" ]; then
-            # Main moved its workflows after this dispatch, and the release commit touched none: a newer commit of main
-            # is the one to release, and Release auto does that once its runs end. This run ends without a push and without
-            # a red main.
+          if [ -n "$touched" ]; then
             {
-              echo "### Release superseded: main moved its workflows"
-              echo "main's \`.github/workflows\` moved past \`$MAIN_SHA\` (main is now \`$(git rev-parse --short FETCH_HEAD)\`), in these files:"
-              printf '%s\n' "$moved" | sed 's/^/- /'
-              echo "Nothing was pushed (ourostack/ouro-ui#1951); Release auto releases the newer commit once its runs end."
+              echo "### Release not pushed: the release commit changes workflow files"
+              echo "release-commit.sh must never change these:"
+              printf '%s\n' "$touched" | sed 's/^/- /'
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice title=Release superseded::main moved its workflows past $MAIN_SHA to $(git rev-parse --short FETCH_HEAD); nothing was pushed, and Release auto releases the newer commit once its runs end."
-            echo "superseded=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -n "$touched$moved" ]; then
-            names=$(printf '%s\n' "$touched" "$moved" | grep . | sort -u | paste -sd' ' -)
-            {
-              echo "### Release not pushed: the workflow files differ"
-              echo "GitHub refuses a push by this token that adds or changes workflow content no branch holds (ourostack/ouro-ui#1951)."
-              if [ -n "$touched" ]; then
-                echo "The release commit changes these workflow files, which release-commit.sh must never do:"
-                printf '%s\n' "$touched" | sed 's/^/- /'
-              fi
-              if [ -n "$moved" ]; then
-                echo "main's \`.github/workflows\` has moved past \`$MAIN_SHA\` (main is now \`$(git rev-parse --short FETCH_HEAD)\`), in these files:"
-                printf '%s\n' "$moved" | sed 's/^/- /'
-              fi
-              echo "Release auto releases a newer commit of main once its runs end; a dispatch of this sha stops here."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::The workflow files of $MAIN_SHA and the release commit do not match main's: $names. GitHub refuses a push by this token that adds or changes workflow content no branch holds (ourostack/ouro-ui#1951). Release auto releases a newer commit of main once its runs end; nothing was pushed."
+            echo "::error::The release commit changes workflow files, which release-commit.sh must never do: $(paste -sd' ' - <<<"$touched"). Nothing was pushed."
             exit 1
+          fi
+          # GitHub refuses a push by this token that carries workflow content no branch holds (ourostack/ouro-ui#1951). When main
+          # has moved its workflows past $MAIN_SHA, the release commit takes main's, so a release never waits for another
+          # commit's CI (#7950). No install reads them, and the one workflow run on a tag, pages.yml, builds from main.
+          git fetch --quiet --no-tags --depth=1 origin main
+          moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
+          if [ -n "$moved" ]; then
+            git rm -rq .github/workflows
+            git checkout -q FETCH_HEAD -- .github/workflows
+            git commit -q --amend --no-edit
+            {
+              echo "### The release commit carries main's workflow files"
+              echo "main (\`$(git rev-parse --short FETCH_HEAD)\`) changed these after \`$MAIN_SHA\`, and GitHub takes only the ones a branch holds (ourostack/ouro-ui#1951):"
+              printf '%s\n' "$moved" | sed 's/^/- /'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
           # Created by this run, with git's word for it: a release branch already there, even on this commit, is not this
           # run's, so it is left and this run stops (#6855).
           release_sha=$(git rev-parse HEAD)
           scripts/push-new-ref.sh "$release_sha" "refs/heads/$BRANCH"
           { echo "owned=true"; echo "release_sha=$release_sha"; } >> "$GITHUB_OUTPUT"
-      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
+      - if: steps.check.outputs.new == 'true'
         name: Build and check the @ouro namespace for the release commit
         run: |
           # What Pages will serve at /r/ for this release: the namespace built from this commit
@@ -314,7 +299,7 @@ jobs:
           # byte, every item and no other (scripts/public-registry.mjs), before the tag.
           scripts/namespace.sh "$RUNNER_TEMP/ns" "$TAG"
           node scripts/public-registry.mjs verify-build "$RUNNER_TEMP/ns" HEAD
-      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED != ''
+      - if: steps.check.outputs.new == 'true' && env.PINNED_RED != ''
         id: candidate
         name: Push the release candidate
         run: |
@@ -339,7 +324,7 @@ jobs:
           if-no-files-found: error
       # The proven job runs the same script under its own conditions (#6855); each job's `if:` names only its own steps.
       - id: tag
-        if: ${{ success() && steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true' && env.PINNED_RED == '' }}
+        if: ${{ success() && steps.check.outputs.new == 'true' && env.PINNED_RED == '' }}
         name: Tag and publish the release
         run: &tag-and-publish |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":
@@ -514,7 +499,7 @@ jobs:
           if-no-files-found: error
   proven:
     # Publishes the release the prove job installed (#6855), once this job's own code has checked what those installs
-    # showed, the release and candidate commits, what their branches name and main's workflows; then deletes the
+    # showed, the release and candidate commits, what their branches name and main's pin and record; then deletes the
     # candidate branch, only if it still names the candidate. It also runs when the proof failed or was cancelled, to
     # clean up.
     needs: [release, prove]
@@ -525,7 +510,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       published: ${{ steps.tag.outcome == 'success' }}
-      # The proof stopped only because main's workflows moved past the commit, and this job's cleanup finished: the
+      # The proof stopped only because main's pin or its record moved on, and this job's cleanup finished: the
       # handoff job starts Release auto again (#6855).
       superseded: ${{ steps.proof.outputs.superseded }}
       cleaned: ${{ steps.drop-candidate.outcome == 'success' && steps.cleanup.outcome == 'success' }}
@@ -572,17 +557,11 @@ jobs:
           # The data, what each install showed, judged by this checkout's code against these commits.
           node scripts/release-candidate.mjs verify "$RELEASE_SHA" "$CANDIDATE_SHA" "$VERSION" "$CANDIDATE"
           node scripts/release-proof.mjs check "$RUNNER_TEMP/evidence" .github/release-pin-incompatibility.json "$PINNED_RED" "$PIN_SHA" "$CANDIDATE" "$CANDIDATE_SHA"
-          # What GitHub holds now: the release branch and the candidate as they were installed, and main's workflows
-          # still the release commit's (GitHub refuses a push of workflow content no branch holds, #1951).
+          # What GitHub holds now: the release branch and the candidate as they were installed. The release branch also
+          # holds the workflow files the tag carries, which GitHub asks of a push (#1951), wherever main's have moved.
           [ "$(git ls-remote origin "refs/heads/$BRANCH" | awk '{ print $1 }')" = "$RELEASE_SHA" ] || { echo "::error::$BRANCH no longer names $RELEASE_SHA, so $TAG is not published."; exit 1; }
           [ "$(git ls-remote origin "refs/heads/$CANDIDATE" | awk '{ print $1 }')" = "$CANDIDATE_SHA" ] || { echo "::error::$CANDIDATE no longer names $CANDIDATE_SHA, so $TAG is not published."; exit 1; }
           git fetch --quiet --no-tags --depth=1 origin main
-          moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
-          if [ -n "$moved" ]; then
-            echo "superseded=true" >> "$GITHUB_OUTPUT"
-            echo "::error::main's workflows moved past $MAIN_SHA ($moved), so $TAG is not published; once this job has cleaned up, the handoff job starts Release auto for a newer commit."
-            exit 1
-          fi
           # Main still pins the release that failed, and still records the same incompatibility. A newer pin, or a record
           # changed or removed, takes the exception away: main has moved on, and the handoff job starts Release auto once
           # this job has cleaned up. A read that fails stops here and hands nothing off.
@@ -870,22 +849,22 @@ jobs:
           echo "::error::$body"
           exit 1
   handoff:
-    # When main's workflows moved past the commit this run releases, before the release branch was pushed or while the
-    # proof ran, Release auto may have found this run in progress and waited for it, and nothing else would start it again
-    # (#6855). Once cleanup has finished, this job checks that main's workflows did move, and starts Release auto. Nothing
-    # else starts it here: not a cancellation, an ordinary failure, or a cleanup that failed.
+    # When main's pin or its incompatibility record moved on while the proof ran, Release auto may have found this run
+    # in progress and waited for it, and nothing else would start it again (#6855). Once cleanup has finished, this job
+    # checks that one of them did move, and starts Release auto. Nothing else starts it here: not a cancellation, an
+    # ordinary failure, or a cleanup that failed.
     needs: [release, proven]
-    if: ${{ !cancelled() && ((needs.release.result == 'success' && needs.release.outputs.superseded == 'true') || (needs.proven.outputs.superseded == 'true' && needs.proven.outputs.cleaned == 'true')) }}
+    if: ${{ !cancelled() && needs.proven.outputs.superseded == 'true' && needs.proven.outputs.cleaned == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write # start Release auto
-      contents: read # read main's workflows
+      contents: read # read main's pin and record
     timeout-minutes: 5
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       MAIN_SHA: ${{ needs.release.outputs.main_sha }}
-      # The pin whose recorded incompatibility the proof rested on; empty for a release without one.
+      # The pin whose recorded incompatibility the proof rested on.
       PIN: ${{ needs.release.outputs.pin }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -900,9 +879,9 @@ jobs:
         run: echo "$GITHUB_WORKSPACE/scripts/release-gh" >> "$GITHUB_PATH"
       - name: Start Release auto, once main has moved past the commit
         run: |
-          # main moved past the commit this run releases: its workflows, or, after a recorded incompatibility, the value of
-          # its pin (ouro.latestRelease, not any other edit to package.json) or its incompatibility record. Each is read
-          # from both commits, and a read that fails stops here without starting anything.
+          # main moved past the commit this run releases: the value of its pin (ouro.latestRelease, not any other edit to
+          # package.json) or its incompatibility record. Each is read, and a read that fails stops here without starting
+          # anything.
           [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::No commit to compare main with ('$MAIN_SHA'), so Release auto is not started."; exit 1; }
           git fetch --quiet --no-tags --depth=1 origin "$MAIN_SHA"
           git fetch --quiet --no-tags --depth=1 origin main
@@ -912,15 +891,12 @@ jobs:
             exit 1
           fi
           moved=
-          [ "$(git rev-parse "$MAIN_SHA:.github/workflows")" = "$(git rev-parse "$main:.github/workflows")" ] || moved="its workflows"
-          if [ -n "${PIN:-}" ]; then
-            pkg=$(git show "$main:package.json") || { echo "::error::Could not read main's package.json, so Release auto is not started."; exit 1; }
-            latest=$(jq -r '.ouro.latestRelease // ""' <<<"$pkg") || { echo "::error::Could not read main's ouro.latestRelease, so Release auto is not started."; exit 1; }
-            [ "$latest" = "$PIN" ] || moved="${moved:+$moved, }its pin ($PIN to ${latest:-none})"
-            was=$(git rev-parse --verify -q "$MAIN_SHA:.github/release-pin-incompatibility.json") || was=none
-            now=$(git rev-parse --verify -q "$main:.github/release-pin-incompatibility.json") || now=none
-            [ "$was" = "$now" ] || moved="${moved:+$moved, }its incompatibility record"
-          fi
+          pkg=$(git show "$main:package.json") || { echo "::error::Could not read main's package.json, so Release auto is not started."; exit 1; }
+          latest=$(jq -r '.ouro.latestRelease // ""' <<<"$pkg") || { echo "::error::Could not read main's ouro.latestRelease, so Release auto is not started."; exit 1; }
+          [ "$latest" = "$PIN" ] || moved="${moved:+$moved, }its pin ($PIN to ${latest:-none})"
+          was=$(git rev-parse --verify -q "$MAIN_SHA:.github/release-pin-incompatibility.json") || was=none
+          now=$(git rev-parse --verify -q "$main:.github/release-pin-incompatibility.json") || now=none
+          [ "$was" = "$now" ] || moved="${moved:+$moved, }its incompatibility record"
           [ -n "$moved" ] || { echo "::error::main has not moved past $MAIN_SHA, so Release auto is not started."; exit 1; }
           # The run id says this run no longer counts as a release in progress.
           gh workflow run release-auto.yml --ref main -f after="$GITHUB_RUN_ID"
