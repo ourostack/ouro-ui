@@ -52,10 +52,17 @@ export default function WindowsStart(): JSX.Element {
         <ol className="platform-steps">
           <li className="platform-step">
             <h3 className="site-h3 text-base">Generate the doors</h3>
+            <p>
+              Copy the actions file from the kit&rsquo;s{" "}
+              <a className="apple-inline-link" href="https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md#declare-your-actions">
+                Declare your actions
+              </a>
+              , then run:
+            </p>
             <Command command={kit.generateLine} />
             <p className="apple-fine">
               {claim("That writes OuroActions.g.cs (the catalog), app-actions.json (App Actions), mcpb.manifest.json (the MCP bundle for the Agent Registry) and doors.json (which door carries which action, and why not).", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" },
+                source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md" },
                 verify: { count: "site/src/platforms/kits.json#windows.generated", is: 4 },
               })}
             </p>
@@ -75,8 +82,11 @@ export default function WindowsStart(): JSX.Element {
               {claim("It draws Ouro's composed tree or A2UI messages, limited to your catalog.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "which draws an agent's card, as a composed tree or as A2UI messages" }] })}
             </p>
             <p className="apple-fine">
-              An unpackaged app needs <InlineCode>&lt;EnableMsixTooling&gt;true&lt;/EnableMsixTooling&gt;</InlineCode> in its project, so the build writes its{" "}
-              <InlineCode>resources.pri</InlineCode> and the controls&rsquo; templates load.
+              An unpackaged app needs <InlineCode>&lt;EnableMsixTooling&gt;true&lt;/EnableMsixTooling&gt;</InlineCode> in its project.{" "}
+              {claim("Without it, the app runs from dotnet build, but the published app crashes when it opens.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md" },
+                verify: { testExists: "scripts/platform-versions.test.mjs::the Windows pages generate actions with the package's build target and explain the published app's resource requirement (#7759)" },
+              })}
             </p>
           </li>
           <li className="platform-step">

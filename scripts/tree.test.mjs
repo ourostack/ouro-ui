@@ -89,8 +89,8 @@ test("a copy of the repository's folders leaves out a test's scratch folder, so 
 });
 
 test("every recursive walk or copy in scripts/ of the repository's own folders goes through treeFiles or copyTree (scripts/tree.mjs)", () => {
-  // These walk what a run made (an installed app, timings, coverage and motion artifacts, an agent's workspace), not the repository.
-  const artifacts = new Set(["scripts/install-check.mjs", "scripts/shard.mjs", "scripts/coverage-merge.mjs", "scripts/motion-coverage.mts", "scripts/agent-usability/static.mts", "scripts/agent-usability/workspace.mts"]);
+  // These walk what a run made (an installed app, timings, coverage and motion artifacts, a screen-reader run's logs, an agent's workspace), not the repository.
+  const artifacts = new Set(["scripts/install-check.mjs", "scripts/shard.mjs", "scripts/coverage-merge.mjs", "scripts/motion-coverage.mts", "scripts/sr-revert.mjs", "scripts/agent-usability/static.mts", "scripts/agent-usability/workspace.mts"]);
   const walks = treeFiles(join(root, "scripts"))
     .filter((file) => /\.m?[jt]s$/.test(file) && !file.startsWith("agent-usability/runs/") && !file.startsWith("agent-usability/screens/"))
     .flatMap((file) =>

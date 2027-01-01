@@ -1,9 +1,9 @@
 {
-  "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md": {
+  "https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md": {
     "status": 200,
-    "checked": "2026-12-31"
+    "checked": "2027-01-01"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.29": {
+  "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md": {
     "status": 200,
     "checked": "2026-12-31"
   },
@@ -11,9 +11,9 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/cbc3277ca9d4456bce776381adffc6d2eb43a015/core-provenance.json": {
+  "https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/.github/workflows/ci.yml#L37-L48": {
     "status": 200,
-    "checked": "2026-12-31"
+    "checked": "2027-01-01"
   },
   "https://base-ui.com/react/components/menu": {
     "status": 200,
@@ -187,13 +187,25 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.29.0": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://github.com/ourostack/ouro-ui-core/blob/86774a9fb980c62b751969417f3a3d5145ad2c26/README.md": {
     "status": 200,
     "checked": "2026-12-28"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/a11d26e5bce51ad417a4363a78fc883b564f4585/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://en.wikipedia.org/wiki/Decapoda": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1499": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://en.wikipedia.org/wiki/Fish": {
     "status": 200,
@@ -347,10 +359,6 @@
     "status": 200,
     "checked": "2026-12-28"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/e558d49a123dd4b803a9ece2b415ba9b8a661350/parity.json": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/README.md#L85-L104": {
     "status": 200,
     "checked": "2026-12-14"
@@ -414,10 +422,6 @@
   "https://github.com/BuilderIO/agent-native/blob/b4920576a8dc2c6889dde389e9565cba5fe5c996/README.md": {
     "status": 200,
     "checked": "2026-12-28"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/29d041d01bbba2088fb8990a42d617bb31745eaa/README.md#whats-in-the-box": {
     "status": 200,
@@ -494,10 +498,6 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/c9a84aff2ec71b92981d70595df3158f7ba2c4d0/Package.swift#L1-L9": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/c9a84aff2ec71b92981d70595df3158f7ba2c4d0/README.md#L7": {
     "status": 200,
@@ -639,6 +639,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://github.com/ourostack/ouro-ui-windows/blob/112365f807dd3a446343a16dc8e4edd7c072d17a/RELEASING.md": {
     "status": 200,
     "checked": "2026-12-28"
@@ -775,6 +779,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.42": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://github.com/ourostack/ouro-ui-windows/blob/076c29cb1e582ddb902a08cb832aa5a21c65ee3b/src/Ouro.Actions/MessageBoxConfirm.cs": {
     "status": 200,
     "checked": "2026-12-14"
@@ -822,6 +830,10 @@
   "https://github.com/ourostack/ouro-ui-windows/blob/7f62ae7a10e99669a81f0ac095430e030d7f947c/README.md#L131": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.29.0": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/src/Ouro.UI.Windows/OuroTextField.cs": {
     "status": 200,
@@ -878,6 +890,10 @@
   "https://github.com/ourostack/ouro-ui/actions/runs/48709507148/job/149729391963": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/a11d26e5bce51ad417a4363a78fc883b564f4585/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://github.com/ourostack/ouro-ui/actions/runs/48727732602/job/149790996439": {
     "status": 200,
@@ -1030,10 +1046,6 @@
   "https://github.com/ourostack/ouro-ui/issues/1721": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.25.1": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouro-ui/issues/1778": {
     "status": 200,
@@ -1191,10 +1203,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.685": {
-    "status": 200,
-    "checked": "2026-12-28"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.7": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1234,10 +1242,6 @@
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-friction.ts#L36-L55": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/cbc3277ca9d4456bce776381adffc6d2eb43a015/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2026-12-31"
   },
   "https://github.com/ourostack/ouroboros/blob/9969ef6168c6d36eee8473ee91a5dce76e42a568/src/heart/tool-output-budget.ts#L3-L6": {
     "status": 200,
@@ -1302,6 +1306,10 @@
   "https://github.com/vitejs/vite-plugin-react/blob/04cac5020e349f452d76c5a4f6d788ad4b38930a/packages/common/warning.ts#L8-L22": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/144cf7c7f47557e17da303a68691a7e5d680c8c4/parity.json": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://github.com/vitejs/vite/issues/15012": {
     "status": 200,
@@ -1575,10 +1583,6 @@
     "status": 200,
     "checked": "2026-12-29"
   },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.26.0": {
-    "status": 200,
-    "checked": "2026-12-31"
-  },
   "https://github.com/ourostack/ouro-ui-android/blob/1f8c02a30aff9b421a63e1c2337d889320ee08ab/ouro-hx/src/main/kotlin/bot/ouro/ui/hx/OuroUpdateSurface.kt": {
     "status": 200,
     "checked": "2026-12-29"
@@ -1614,5 +1618,9 @@
   "https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroSidebarButton.cs": {
     "status": 200,
     "checked": "2026-12-29"
+  },
+  "https://github.com/GoogleChrome/web-vitals#send-the-results-to-an-analytics-endpoint": {
+    "status": 200,
+    "checked": "2026-12-31"
   }
 }

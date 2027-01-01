@@ -88,15 +88,17 @@ export interface ConformanceParameters {
    * mapped to why. Each is named by its component and part markers and its accessible name,
    * `"<data-ouro-control>/<data-ouro-part> <name>"` (`"unmarked/?"` for a story's own control),
    * so the declaration covers that one control. Focus landing on `<body>` after any other action
-   * fails, and so does a declared control whose action keeps focus, so the declaration never goes
-   * stale. A pull request that adds one names it in its description (scripts/conformance-exemptions.mjs).
+   * fails, and so does a declared control whose action keeps focus, or that is there at neither
+   * width, so the declaration never goes stale. A pull request that adds one names it in its description (scripts/conformance-exemptions.mjs).
    */
   focusExit?: Record<string, string>;
   /**
    * Controls that open a popup whose choices are not all offered again once one is chosen (a prompt shown once, a
    * choice that uses up the others), mapped to why. Each is named as in `focusExit`. Any other popup fails when a
-   * choice left something unused in it and none of that comes back once its control is pressed again. A declared
-   * control fails when everything comes back, or when the run ends before it could show that. A pull request that adds one names it in its description
+   * choice left something unused in it and none of that comes back once its control is pressed again, or when that
+   * control can't be used again. A declared control fails when everything comes back, when the run ends before it
+   * could show that, when no choice closes what it opens, and when no control has the name. A control shown at one
+   * width only is judged there. A pull request that adds one names it in its description
    * (scripts/conformance-exemptions.mjs).
    */
   notOfferedAgain?: Record<string, string>;

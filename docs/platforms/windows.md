@@ -4,7 +4,7 @@ Ouro's look and manners in WinUI, for Windows apps, plus the agent doors Windows
 
 ## What ships today
 
-Release [v0.26.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.26.0) meets core v1.18.8: its tokens and component specs are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core]
+Release [v0.29.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.29.0) meets core v1.18.8: its tokens and component specs are core's, byte for byte, and its CI checks the hashes in `core-provenance.json`.[^core]
 
 The kit's WinUI 3 controls for core's components include ([the parity matrix](parity.md) lists every one in the newest release): `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroCheckbox`, `OuroSwitch`, `OuroSelect`, `OuroField`, `OuroTextField`, `OuroSeparator`, `OuroDescriptionList`, `OuroTabs`, `OuroTabBar`, `OuroSidebar`, `OuroItemGroup`, `OuroSwipeActions`, `OuroReorderable`, `OuroConversationList`, `OuroTable`, `OuroMessage`, `OuroReactionBar`, `OuroMessageList`, `OuroComposer`, `OuroPageHeader`, `OuroDialog`, `OuroSheet`, `OuroConfirmDialog` and `OuroUpdateSurface`.[^readme][^install] It also has component-part types—`OuroListButton`, `OuroNavButton`, `OuroSelectBox` and `OuroSidebarButton`—which the matrix lists as source names, not separate web components, plus the composed surface.[^readme] Where the forms differ from the web ones: `OuroSwitch` is a Button with the Toggle pattern, as WinUI's own ToggleSwitch is; `OuroSelect` is a WinUI ComboBox, so its list opens as a flyout; and `OuroField` names a control through `LabeledBy` and help text. `OuroTextField` has the password type with a Show password button, a Clear button and a large size.[^readme][^textfield] A touch drag toward a Sheet's edge dismisses it; a mouse or a pen doesn't drag it. Its Close button and Escape close it too.[^install] The controls follow light and dark mode, a Windows contrast theme, the text size and the animation setting, and draw from core's tokens through one colour path. An `OuroButton` with an `Action` runs it through `Ouro.Actions`.[^readme]
 
@@ -14,7 +14,11 @@ The kit's WinUI 3 controls for core's components include ([the parity matrix](pa
 
 Ouro Shop is a sample MSIX whose buttons people press and agents call. It registers its App Actions and an MCP server for the On-device Agent Registry, and has a gallery of every tone and variant.[^readme]
 
-Declare actions once in TypeScript with core's `defineAction`, then run `node vendor/core/ouro-actions-windows.mts generate my.actions.mts Generated` to write the catalog, the App Actions file, the MCP bundle manifest and the list of which door carries each action.[^readme]
+Declare actions once in TypeScript, following the kit's [Declare your actions](https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md#declare-your-actions), then generate the catalog, the App Actions file, the MCP bundle manifest and the list of which door carries each action:[^setup]
+
+```sh
+dotnet build -t:OuroActions
+```
 
 The packages are on [nuget.org](https://www.nuget.org/packages/Ouro.UI.Windows), so there is nothing to sign in to. `Ouro.UI.Windows` brings `Ouro.Actions` with it:[^install]
 
@@ -24,7 +28,7 @@ dotnet add package Ouro.UI.Windows
 
 Your project needs to target `net10.0-windows10.0.26100`.[^target]
 
-An unpackaged app also needs `<EnableMsixTooling>true</EnableMsixTooling>` in its project, or its controls draw nothing.[^readme]
+An unpackaged app also needs `<EnableMsixTooling>true</EnableMsixTooling>` in its project to include its resources when published. Without it, the app runs from `dotnet build`, but the published app crashes when it opens.[^setup]
 
 ## What is still missing
 
@@ -50,12 +54,13 @@ CI runs on GitHub's free `windows-latest` runners, and in its `actions` job on U
 
 A new platform starts from [the guide for platform builders](contributing.md) instead.
 
-[^core]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.26.0; https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/core-provenance.json; https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.26.0) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/bb2268f98faea3e113f215edf298cede1b9162cd/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#windows.coreTag)=v1.18.8
+[^core]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.29.0; https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/core-provenance.json; https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/.github/workflows/ci.yml#L37-L48 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.29.0) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/core-provenance.json) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/.github/workflows/ci.yml#L37-L48) verify:equals(scripts/parity-data/versions.json#windows.coreTag)=v1.18.8
 [^matrix]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
 [^readme]: https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/README.md; https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroPageHeader.cs; https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroListButton.cs; https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroNavButton.cs; https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroSelectBox.cs; https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroSidebarButton.cs verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/README.md) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroPageHeader.cs) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroListButton.cs) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroNavButton.cs) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroSelectBox.cs) verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroSidebarButton.cs)
 [^textfield]: https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/src/Ouro.UI.Windows/OuroTextField.cs verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/93dbd1401a7f28b36f4fa66c4bff8a02f4ad41af/src/Ouro.UI.Windows/OuroTextField.cs)
 [^install]: https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md)
 [^target]: https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/src/Ouro.UI.Windows/Ouro.UI.Windows.csproj verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/src/Ouro.UI.Windows/Ouro.UI.Windows.csproj)
+[^setup]: https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md) verify:testExists(scripts/platform-versions.test.mjs::the Windows pages generate actions with the package's build target and explain the published app's resource requirement (#7759))
 [^release]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.3.0 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.3.0)
 [^ci]: https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/.github/workflows/ci.yml verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/.github/workflows/ci.yml)
 [^agents]: https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/AGENTS.md verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/2138b3d29b89e335857da610ae05eab99511faa1/AGENTS.md)

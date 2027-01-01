@@ -1,7 +1,7 @@
 // The presets the shared header's theme picker switches between, as on the voyage pages.
 import "../themes/presets.generated.css";
 import "../themes/by-preset.css";
-import { lazy, Suspense, type JSX, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, type JSX, type ReactNode } from "react";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { Collapsible } from "@/registry/ouro/components/ouro/collapsible/collapsible";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
@@ -318,10 +318,13 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
   if (lead?.kind !== "paragraph") throw new Error(`${page.file} must start with a title and a one-paragraph summary`);
   const link = (target: string) => siteLink(target, page.file);
   const prompt = page.kind === "guide" ? guidePrompt(page.name) : undefined;
+  const title = page.kind === "export"
+    ? page.title.split(/(?=[A-Z][a-z])/).map((word, index) => <Fragment key={index}>{index > 0 && <wbr />}{word}</Fragment>)
+    : page.title;
   return (
     <DocsShell
       current={`/docs/${page.name}/`}
-      opener={{ scene: sceneFor(page), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : page.title, tall: page.kind === "platform" }}
+      opener={{ scene: sceneFor(page), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : title, tall: page.kind === "platform" }}
     >
       <Lead>{inline(lead.text, link)}</Lead>
       {/* A guide an agent can act on hands it the task first, as a component page does under Install. */}
@@ -351,9 +354,12 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
   );
 }
 
-/** The index's way into each page: open rows under hairlines, two across from 640px, never a box. */
-function DoorList({ children }: { children: ReactNode }): JSX.Element {
-  return <ul className="m-0 grid list-none gap-x-10 p-0 sm:grid-cols-2">{children}</ul>;
+/**
+ * The index's way into each page: open rows under hairlines, never a box. Rows of words go two across from 640px. Rows
+ * with a preview go as many across as the list has room for a preview beside the longest name, whatever the screen's width.
+ */
+function DoorList({ previews = false, children }: { previews?: boolean; children: ReactNode }): JSX.Element {
+  return <ul className={`m-0 grid list-none gap-x-10 p-0 ${previews ? "grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]" : "sm:grid-cols-2"}`}>{children}</ul>;
 }
 
 /**
@@ -366,7 +372,7 @@ function Door({ to, title, preview, children }: { to: string; title: string; pre
     return (
       <li className="relative flex items-center gap-4 border-t border-border/70 py-4">
         {preview}
-        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
+        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline [overflow-wrap:anywhere] outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
           <span className="font-medium text-foreground transition-colors group-hover:text-primary">
             {title}{" "}
             <span aria-hidden="true" className="text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
@@ -412,7 +418,7 @@ export function DocsIndex(): JSX.Element {
           <Heading level={2} size="md" id={groupId(group)} className="mb-2">
             {group}
           </Heading>
-          <DoorList>
+          <DoorList previews>
             {docsItems
               .filter((item) => item.group === group)
               .map((item) => (
