@@ -81,11 +81,19 @@ describe("a browser's time zone", () => {
 
 describe("a browser's week", () => {
   it.each([
-    [["en-US"], 7], [["en-GB", "en-US"], 1], [["en", "de-DE"], 1], [["ar-EG"], 6], [["en"], 7], [["de"], 1],
+    [["en-US"], 7], [["en-GB", "en-US"], 1], [["en", "de-DE"], 1], [["ar-EG"], 6], [["en"], 7], [["de"], 1], [["en-US@posix", "en-GB"], 1],
   ])("starts for %o on day %i", (languages, day) => {
     vi.spyOn(navigator, "languages", "get").mockReturnValue(languages);
     vi.spyOn(navigator, "language", "get").mockReturnValue(languages[0]!);
     expect(open().device.read().firstDayOfWeek).toBe(day);
+  });
+
+  it("is the browser's own when it lists no language that can be read", () => {
+    vi.spyOn(navigator, "languages", "get").mockReturnValue(["en-US@posix"]);
+    vi.spyOn(navigator, "language", "get").mockReturnValue("en-US@posix");
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) { return { ...real.call(this), locale: "de-DE" }; });
+    expect(open().device.read().firstDayOfWeek).toBe(1);
   });
 });
 

@@ -60,11 +60,20 @@ function zoneName(): string {
   return name === undefined || name === "Etc/Unknown" ? "UTC" : name;
 }
 
+/** A language as the browser lists it, or null for one `Intl` refuses, such as Chromium's `en-US@posix` on a Linux without a language set. */
+function readLocale(language: string): Intl.Locale | null {
+  try {
+    return new Intl.Locale(language);
+  } catch {
+    return null;
+  }
+}
+
 /** A page learns the region only from a language the browser asks for. Without one, it's the region `Intl` takes for the first. */
 function firstDay(): Readings["firstDayOfWeek"] {
-  const locales = [...navigator.languages, navigator.language];
-  const locale = locales.find((one) => new Intl.Locale(one).region !== undefined) ?? locales[0]!;
-  return (firstDayOfWeek(locale) || 7) as Readings["firstDayOfWeek"];
+  const locales = [...navigator.languages, navigator.language].map(readLocale).filter((one) => one !== null);
+  const locale = locales.find((one) => one.region !== undefined) ?? locales[0];
+  return (firstDayOfWeek(locale?.toString() ?? new Intl.DateTimeFormat().resolvedOptions().locale) || 7) as Readings["firstDayOfWeek"];
 }
 
 /**
