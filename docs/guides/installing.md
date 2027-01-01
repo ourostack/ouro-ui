@@ -71,7 +71,7 @@ Then run [Once per app](#once-per-app), and wrap the app in [OuroProvider](../Ou
 Add `lib-early-input` to keep presses, text and pointer drags made before React hydrates.[^early-input] Add its inline script in `<head>`, before the page's other React content:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/lib-early-input#v1.3.1476
+npx shadcn@latest add ourostack/ouro-ui/lib-early-input#v1.3.1496
 ```
 
 ```tsx
