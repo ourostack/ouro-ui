@@ -70,6 +70,23 @@ describe("OuroScreen", () => {
     expect(page.getByRole("button", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
   });
 
+  it("draws a button and a badge as wide as their words in a column, and a card as wide as the column", async () => {
+    const parts = (id: string) => [node(`${id}-button`, "Screen.Button", { label: "Back", variant: "plain" }), node(`${id}-badge`, "Badge", { text: "On" })];
+    const { host } = await mount(<OuroScreen {...props(node("root", "Stack", {}, [...parts("root"), node("card", "Card", {}, parts("card"))]))} />);
+    host.style.width = "360px";
+    const card = host.querySelector('[data-slot="card"]')!;
+    await expect.poll(() => card.getBoundingClientRect().width).toBe(360);
+    const columns = [host.querySelector("button")!.parentElement!, card.querySelector("button")!.parentElement!];
+    for (const column of columns) {
+      const { left, width } = column.getBoundingClientRect();
+      for (const slot of ["button", "badge"]) {
+        const part = column.querySelector(`:scope > [data-slot="${slot}"]`)!.getBoundingClientRect();
+        expect(part.left, slot).toBe(left);
+        expect(part.width, slot).toBeLessThan(width / 2);
+      }
+    }
+  });
+
   it("draws a row of words alone with no empty places", async () => {
     const { host } = await mount(<OuroScreen {...props(node("row", "Screen.Item", { title: "Maya", variant: "outline", size: "sm" }))} />);
     expect([...host.querySelectorAll('[data-slot^="item"]')].map((part) => part.getAttribute("data-slot"))).toEqual(["item", "item-body", "item-title"]);
