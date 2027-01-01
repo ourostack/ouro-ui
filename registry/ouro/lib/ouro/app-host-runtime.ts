@@ -226,7 +226,7 @@ export class BrowserAppHost {
     await this.dispose();
   }
 
-  /** Ends the app without telling it. A save that is running keeps the lock until it lands, or until another tab has waited for two seconds. A `finish` job goes on without the lock. And a link the brain hasn't answered is kept in the inbox. */
+  /** Ends the app without telling it. A save that is running keeps the lock until it lands, or until another tab has waited long enough. A `finish` job goes on without the lock. And a link the brain hasn't answered is kept in the inbox. */
   dispose(): Promise<void> {
     this.ended ??= (async () => {
       clearTimeout(this.busyTimer);
@@ -264,7 +264,7 @@ export class BrowserAppHost {
     return this.ended;
   }
 
-  /** The links and pushes the model never had. One that isn't valid would make the whole store unreadable. */
+  /** The links and pushes that came before the model. One that isn't valid would make the whole store unreadable. */
   private unopened(): Entry[] {
     const calls = (this.early ?? []).flatMap((input) => input.type === "message" && input.keepAs && !this.options.protocol.checkMessage(input.message).length
       ? callEntry(input.message as Parameters<typeof callEntry>[0], input.keepAs) : []);

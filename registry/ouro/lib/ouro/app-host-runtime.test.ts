@@ -432,6 +432,7 @@ describe("a browser app host that is ended early", () => {
     }
     const ending = first.host.dispose();
     if (when === "after") second.host.carryOn();
+    // short poll: the other tab is let in after two seconds, and a wait that runs on for longer has to fail here.
     await expect.poll(() => second.got.length, { timeout: 5_000 }).toBeGreaterThan(0);
     await ending;
     third.close();
