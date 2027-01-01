@@ -863,10 +863,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/blob/637bf546bf3e214228b0e2e7b51450fbdf409884/parity.json": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/48709507148/job/149729391963": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1163,10 +1159,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.38": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.15": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1387,6 +1379,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.39": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1466,6 +1462,10 @@
   "https://www.nngroup.com/articles/progressive-disclosure/": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/35e44f535a06e35acc38e8316c04ba55fea2b391/parity.json": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://www.nngroup.com/articles/theory-user-delight/": {
     "status": 200,
