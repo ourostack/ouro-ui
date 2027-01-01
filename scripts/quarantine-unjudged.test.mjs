@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { unjudgedLine } from "../.github/actions/check/unjudged.mjs";
+import { findingsLine, unjudgedLine } from "../.github/actions/check/unjudged.mjs";
 import { decide, isUnjudged, UNJUDGED } from "./ci-fail-fast.mjs";
 import { judgeOwnRun, retryPlan, unjudgedCheck } from "./quarantine.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -56,6 +56,32 @@ test("#7197's shard, whose slow runner also ran a page out of time, is run again
   assert.match(second.problems.join("\n"), /already on attempt 2/);
   // And the run never passes itself for it.
   assert.equal(judgeOwnRun({ run: runs([shard])[0], ids: ["design"], entries: [] }).explained, false);
+});
+
+test("a shard whose only findings are pages out of time is run again once, with each page named, and not beside any other finding", () => {
+  // #7882's `design (3/28)`, whose runner took three times as long as the others and was quick again when it was measured.
+  const docs = { page: "/docs/", width: 1440, height: 900, theme: "light", rule: "not-ready", detail: "did not finish its checks in 175 s, in findSquirclePaint (slice 1: surface 455 of 899 (div.w-[50%]))", gated: true, timedOut: true };
+  const dir = scratchDir("ouro-check-out-of-time-");
+  const said = (findings) => {
+    writeFileSync(join(dir, "report.json"), JSON.stringify(report(findings, null)));
+    const { stdout } = spawnSync(process.execPath, [join(root, ".github/actions/check/unjudged.mjs"), join(dir, "report.json"), "3"], { encoding: "utf8" });
+    return stdout.trimEnd().replace(/^::error::/, "").replaceAll("%25", "%");
+  };
+  try {
+    const line = said([docs, late]);
+    assert.ok(line.includes(`/docs/ at 1440×900 light ${docs.detail}; /docs/guardrails/ at 390×844 dark did not finish`), line);
+    const shard = design(line, "design (3/28)");
+    const again = plan([shard, gate(gateLine("design"))]);
+    assert.equal(again.retry, true, again.problems.join("; "));
+    assert.equal(plan([shard, gate(gateLine("design"))], 2).retry, false);
+    for (const findings of [[docs, overlap], [overlap], []]) {
+      assert.match(said(findings), /^Ouro check found what the job's summary lists: /);
+      assert.equal(plan([design(said(findings)), gate(gateLine("design"))]).retry, false);
+    }
+    assert.match(findingsLine(undefined), /^Ouro check found what/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a budget the slow shard's own time broke, and checks the plan skipped, do not stop the rerun, and any other failure still does", () => {
@@ -202,7 +228,7 @@ esac
     const result = retry();
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(readFileSync(calls, "utf8").match(/^run rerun 5 --repo o\/r --failed$/gm)?.length, 1);
-    assert.match(readFileSync(summary, "utf8"), /^- Retried once, as its runner was too slow to judge: design \(13\/28\) .*Out of time: \/docs\/guardrails\/ at 390×844 dark\..* By https:\/\/github\.com\/o\/r\/actions\/runs\/9\.\n$/);
+    assert.match(readFileSync(summary, "utf8"), /^- Retried once, as it could not judge everything: design \(13\/28\) .*Out of time: \/docs\/guardrails\/ at 390×844 dark\..* By https:\/\/github\.com\/o\/r\/actions\/runs\/9\.\n$/);
     const planned = retry("plan");
     assert.match(planned.stdout, /^Would retry unjudged job: design \(13\/28\)/m);
     assert.doesNotMatch(readFileSync(calls, "utf8"), /run rerun/);
