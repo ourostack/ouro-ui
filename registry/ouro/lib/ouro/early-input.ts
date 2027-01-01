@@ -517,6 +517,11 @@ export function keepEarlyInput(
  *
  * A form with a method stays native unless an earlier choice or text in that form is pending.
  * `nativeChoices: true` preserves native radios' and checkboxes' immediate visual state.
+ *
+ * `patience` defaults to `10_000` milliseconds: input older than that expires without replay,
+ * and its pressed feedback clears. Ask the person to retry once the page is ready.
+ * `answerWithin` defaults to `1000` milliseconds: after replay, pressed feedback clears when
+ * the page responds or that time elapses; the action is not repeated.
  * Use nothing instead on a client-only page, where no server-rendered control is waiting for hydration.
  *
  * @group App setup
@@ -532,6 +537,10 @@ export function keepEarlyInput(
  * @claim "each increment or decrement press is retained" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > retains every stepper press under %s)
  * @claim "A form with a method stays native unless an earlier choice or text in that form is pending" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > holds a keyboard or requestSubmit send only behind a same-form choice under %s)
  * @claim "preserves native radios' and checkboxes' immediate visual state" registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > preserves a native checkbox's visible choice and synchronizes it once under %s)
+ * @claim "`patience` defaults to `10_000` milliseconds" registry/ouro/lib/ouro/early-input.ts verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_PATIENCE = 10_000/) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > serializes the head script with its scope and defaults)
+ * @claim "input older than that expires without replay, and its pressed feedback clears" site/src/early-input.test.ts; registry/ouro/lib/ouro/early-input.test.ts verify:testExists(site/src/early-input.test.ts::keepEarlyInput > lets a tap go, looking as it did, once its control has not hydrated in time) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > expires an outstanding form send without sending it)
+ * @claim "`answerWithin` defaults to `1000` milliseconds" registry/ouro/lib/ouro/early-input.ts verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_ANSWER = 1000/) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > serializes the head script with its scope and defaults)
+ * @claim "after replay, pressed feedback clears when the page responds or that time elapses; the action is not repeated" site/src/early-input.test.ts verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps the pressed look until the page answers the press, or for at most its limit)
  */
 export function earlyInputScript(options: EarlyInputOptions & { scope?: string; patience?: number; answerWithin?: number } = {}): string {
   const scope = options.scope ?? "html";
