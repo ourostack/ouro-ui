@@ -39,8 +39,8 @@ interface CutShape { key: string; paint: string; tag: string }
 interface CutDrawing { signature: string; shapes: CutShape[]; print: Uint8ClampedArray; /** What it draws with every part that blinks for ever showing. */ full: Uint8ClampedArray; top: (Element | undefined)[]; written: Map<Element, string> }
 interface CutPlace extends CutBox { text: string; heading: boolean }
 interface CutLeaving { look: CutLook; at: number; gap: number; standing: Map<CutLook, number>; places: CutPlace[] }
-/** A look the place has shown since the cut: when it came, the longest it then stood with no frame to show it, in how many later frames it stood unchanged, how many frames after the cut it came, and how big a change it was from the one before. */
-interface CutStep { look: CutLook; at: number; unseen: number; still: number; frame: number; size: number }
+/** A look the place has shown since the cut: when it came, the longest it then stood with no frame to show it, how many frames in turn then showed it unchanged, how many came since that gap, how many frames after the cut it came, and how big a change it was from the one before. */
+interface CutStep { look: CutLook; at: number; unseen: number; still: number; calm: number; frame: number; size: number }
 interface CutCandidate {
   before: CutLook;
   at: number;
@@ -1126,8 +1126,8 @@ export function createHardCuts({ visible, found, unsure }: {
   };
   /** The pictures other than the first that stood for a moment, in turn. */
   const stoodIn = ({ before, steps }: CutCandidate, now: number) => steps.filter(({ look: each, at }, index) => (steps[index + 1]?.at ?? now) - at >= CUT_HELD_MS && !samePicture(before, each)).map(({ look: each }) => each);
-  /** A busy machine can hold up a fade: what stood only while no frame came may be a moment of one. A fade changes from frame to frame, so what two later frames showed unchanged did stand. */
-  const heldUp = ({ unseen, still }: CutStep) => unseen > 0 && still < 2;
+  /** A busy machine can hold up a fade: what stood only while no frame came may be a moment of one. A fade changes from frame to frame, so what two frames in turn showed unchanged did stand; a drawing that never rests is judged once enough frames have come. */
+  const heldUp = ({ unseen, still, calm }: CutStep) => unseen > 0 && still < 2 && calm < 20;
   const samePicture = (one: CutLook, other: CutLook) => one.source !== "" ? one.source === other.source : other.source === "" && !!one.print && !!other.print && !differs(one.print, other.print, one.whole, other.element);
   const judge = (candidate: CutCandidate, end: CutLook, now: number) => {
     // A round trip through several pictures ends where it began, and cut all the same.
@@ -1199,7 +1199,7 @@ export function createHardCuts({ visible, found, unsure }: {
       const moved = (one: CutLook, then: Iterable<CutLook>, later: Iterable<CutLook>) =>
         [...then].some((each) => !cutSamePlace(each.box, one.box) && samePicture(one, each) && ![...later].some((other) => cutSamePlace(other.box, each.box) && samePicture(other, each)));
       const scroll = scrolled && now - scrolled.at < 2 * CUT_HELD_MS && (scrolled.target === document || after.around.includes(scrolled.target as Element));
-      candidates.push({ before, at: now, seen: performance.now(), from: left.at, gap: left.gap, steps: [{ look: after, at: now, unseen: 0, still: 0, frame: 0, size: cutSize(before.print, after.arrived) }], standing: left.standing, places: left.places, frames: 0,
+      candidates.push({ before, at: now, seen: performance.now(), from: left.at, gap: left.gap, steps: [{ look: after, at: now, unseen: 0, still: 0, calm: 0, frame: 0, size: cutSize(before.print, after.arrived) }], standing: left.standing, places: left.places, frames: 0,
         excused: !!scroll || moved(after, left.standing.keys(), full.keys()) || moved(before, full.keys(), left.standing.keys()) || covered(after) || softened(before, after) });
       return false;
     });
@@ -1208,11 +1208,9 @@ export function createHardCuts({ visible, found, unsure }: {
       const step = steps.at(-1)!;
       const current = step.look;
       candidate.frames++;
-      if (current.stirred === now) {
-        step.still = 0;
-        step.unseen = gap > CUT_GAP_MS ? gap : 0;
-      } else if (step.at !== now) {
-        if (full.has(current)) step.still++;
+      if (step.at !== now) {
+        step.still = current.stirred === now || !full.has(current) ? 0 : step.still + 1;
+        step.calm = gap > CUT_GAP_MS ? 0 : step.calm + 1;
         if (gap > CUT_GAP_MS) step.unseen = Math.max(step.unseen, gap);
       }
       // An animation the change started may begin a frame after it.
@@ -1220,7 +1218,7 @@ export function createHardCuts({ visible, found, unsure }: {
       if (full.has(current)) return true;
       const next = [...full.keys()].find((each) => (each === before || !candidate.standing.has(each)) && (cutSamePlace(each.box, before.box) || cutSamePlace(each.box, steps[0]!.look.box)));
       if (next) {
-        steps.push({ look: next, at: now, unseen: 0, still: 0, frame: candidate.frames, size: cutSize(current.print, next.arrived) });
+        steps.push({ look: next, at: now, unseen: 0, still: 0, calm: 0, frame: candidate.frames, size: cutSize(current.print, next.arrived) });
         if (now - candidate.at <= CUT_HELD_MS) candidate.gap = Math.max(candidate.gap, gap);
         return true;
       }

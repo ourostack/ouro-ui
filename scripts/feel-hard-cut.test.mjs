@@ -234,7 +234,7 @@ test("a change between pictures from another origin is not judged, since their p
 test("a fade that a busy machine holds up with no frames is no cut", async () => {
   // How long the page is held up after the fade's first frame, how many frames then come before it draws the next, and the share of the second picture in each.
   const fast = [0.685, 0.9, 0.97, 0.99, 1];
-  for (const [, put] of twoLayers) for (const [held, still, shares] of [[150, 0, fast], [150, 1, fast], [700, 1, fast], [700, 0, [0.6, 0.68, 0.9, 1]], [1300, 1, [0.3, 1]]]) {
+  for (const [, put] of twoLayers) for (const [held, still, shares] of [[150, 0, fast], [150, 1, fast], [700, 1, fast], [700, 1, [0.6, 0.68, 0.9, 1]], [700, 0, [0.7, 0.75, 0.8, 1]], [1300, 1, [0.3, 1]], [1300, 1, [0.3, 0.35, 1]]]) {
     const results = await watch(put, `(async () => {
       for (const [at, share] of ${JSON.stringify(shares)}.entries()) {
         window.mix(1 - share, share);
