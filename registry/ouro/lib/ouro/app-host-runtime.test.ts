@@ -93,7 +93,7 @@ function timers() {
   return { waiting, delays, fire };
 }
 /** Makes each call of one of the store's methods wait until `goOn`. */
-function holdStore(method: "append" | "inbox" | "perform") {
+function holdStore(method: "append" | "inbox" | "perform" | "read") {
   const real = BrowserStore.prototype[method] as (...args: unknown[]) => Promise<unknown>;
   const wait: { go: () => void; fail: (error: unknown) => void }[] = [];
   const spy = vi.spyOn(BrowserStore.prototype, method as "append").mockImplementation(async function (this: BrowserStore, ...args: unknown[]) {
@@ -432,21 +432,20 @@ describe("a browser app host that is ended early", () => {
 
   it("makes a save that was still waiting for its turn", async () => {
     const name = appName();
-    let looked!: () => void;
-    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2 } : save("waits", 7));
+    let answer!: (reply: NormalReply) => void;
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise<NormalReply>((resolve) => { answer = resolve; }));
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
-    const inbox = vi.spyOn(BrowserStore.prototype, "inbox").mockImplementation(() => new Promise((resolve) => { looked = () => resolve([]); }));
     host.device({ change: "network", value: "offline" });
-    const other = new BroadcastChannel(`ouro-app:${name}`);
-    other.postMessage("inbox");
-    await expect.poll(() => inbox.mock.calls).toHaveLength(1);
     await expect.poll(() => got).toHaveLength(2);
+    const inbox = holdStore("inbox");
+    otherTab(name).post("inbox");
+    await expect.poll(() => inbox.wait).toHaveLength(1);
+    answer(save("waits", 7));
+    await expect.poll(() => host["queue"].map((work) => work.type)).toContain("start-job");
     const ending = host.dispose();
-    other.close();
-    looked();
+    inbox.goOn();
     await ending;
-    vi.restoreAllMocks();
     const next = tab(name, readBack);
     await next.host.open();
     await expect.poll(() => next.got[1]).toMatchObject({ result: { ok: true, value: 7 } });
@@ -519,7 +518,7 @@ describe("a browser app host that is ended early", () => {
     await expect.poll(() => back.at(-1)).toBe("platform");
   });
 
-  it("forgets a link the inbox refused once it is answered", async () => {
+  it("forgets a link the inbox refused once it is answered, and only that one", async () => {
     const name = appName();
     let breaks = true;
     const { host, got } = tab(name, (message) => {
@@ -530,17 +529,14 @@ describe("a browser app host that is ended early", () => {
     const append = vi.spyOn(BrowserStore.prototype, "append").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
     host.device({ change: "link", value: LINK });
     await expect.poll(() => got.map((message) => message.type)).toEqual(["start", "device", "start"]);
+    host["unkept"].push({ id: "other", value: { link: "https://example.test/other" } });
     // A new brain is given it once its start has proved good, which going to the back does.
     host.life("background");
     await expect.poll(() => got.map((message) => message.type)).toContain("errand");
     append.mockRestore();
     await host.close();
-    const next = tab(name, nothing);
-    await next.host.open();
-    await expect.poll(() => next.got).toHaveLength(1);
-    await next.host.dispose();
     const store = new BrowserStore(name);
-    expect(await store.inbox()).toEqual([]);
+    expect((await store.inbox()).map((entry) => entry.id)).toEqual(["other"]);
     store.close();
   });
 });
@@ -991,7 +987,7 @@ describe("a browser app host, in detail", () => {
     expect(reports()).toHaveLength(1);
     inbox.goOn();
     await expect.poll(() => got).toHaveLength(2);
-    expect(waiting().filter((delay) => delay > 0 && delay <= 1_000)).toHaveLength(1);
+    expect(waiting().map((delay) => delay > 0 && delay <= 1_000)).toEqual([true]);
   });
 
   it("doesn't give an errand again that was done while it looked in the inbox", async () => {
@@ -1052,6 +1048,7 @@ describe("a browser app host, in detail", () => {
     const { at } = other.heard[0] as { at: number };
     expect(at).toBeGreaterThanOrEqual(from);
     const asking = vi.spyOn(navigator.locks, "request");
+    host.device({ change: "network", value: "offline" });
     other.post({ at: at + later, by });
     await allHeard(name);
     // One that gives way goes to the end of the line for the lock.
@@ -1224,5 +1221,143 @@ describe("a browser app host, in detail", () => {
     expect(first.reports()).toEqual([]);
     append.goOn();
     await expect.poll(() => first.shown.slice(-3).map((effect) => effect.type)).toEqual(["fallback", "offer-takeover", "report"]);
+  });
+
+  it("gives its lock to a tab whose clock is behind, once it has it", async () => {
+    const name = appName();
+    await tab(name, nothing).host.open();
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    await host.open();
+    host.carryOn();
+    await expect.poll(() => got).toHaveLength(1);
+    // The brain stays busy with the first, so the second changes nothing yet.
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => got).toHaveLength(2);
+    host.device({ change: "network", value: "online" });
+    otherTab(name).post({ at: 1, by: "0" });
+    await allHeard(name);
+    expect(host["model"].takeoverAskedAt).not.toBeNull();
+  });
+
+  it("ends a close that waits for the brain when it is ended meanwhile", async () => {
+    const { waiting } = timers();
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    await host.open();
+    await expect.poll(() => got).toHaveLength(1);
+    void host.close();
+    expect(waiting()).toContain(10_000);
+    await host.dispose();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(waiting()).toEqual([]);
+  });
+
+  it("shows nothing more to a page that ends it while it is shown something", async () => {
+    const shown: string[] = [];
+    const { host } = tab(appName(), () => ({ v: 2 as const, tree: button, say: "hello", canBack: true }) as NormalReply, false, {
+      present: (effect) => { shown.push(effect.type); void host.dispose(); },
+    });
+    await host.open();
+    await expect.poll(() => shown).not.toHaveLength(0);
+    await host.dispose();
+    expect(shown).toHaveLength(1);
+  });
+
+  it("shows no page of its own when a link can't be kept as the lock comes, after the end", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    const refusing = vi.spyOn(BrowserStore.prototype, "append").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const second = tab(name, nothing);
+    await second.host.open({ link: "https://example.test/late" });
+    await expect.poll(second.reports).toHaveLength(1);
+    refusing.mockRestore();
+    const append = holdStore("append");
+    await first.host.close();
+    await expect.poll(() => append.wait).toHaveLength(1);
+    const ending = second.host.dispose();
+    append.spy.mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    append.wait[0]!.fail(new DOMException("full", "QuotaExceededError"));
+    await ending;
+    expect(second.pages()).toEqual(["store-in-use"]);
+  });
+
+  it("has only the timer that says the app is open in another tab while it waits, and none once the lock came", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    await expect.poll(() => first.got).toHaveLength(1);
+    const { host } = tab(name, nothing);
+    const { waiting } = timers();
+    await host.open();
+    expect(waiting()).toEqual([1_000]);
+    const read = holdStore("read");
+    await first.host.dispose();
+    await expect.poll(() => read.wait).toHaveLength(1);
+    expect(waiting()).toEqual([]);
+  });
+
+  it("lets a tab go first that asked while this one was reading the store", async () => {
+    const name = appName();
+    const first = tab(name, nothing);
+    await first.host.open();
+    const { host, got } = tab(name, nothing);
+    await host.open();
+    const read = holdStore("read");
+    await first.host.close();
+    await expect.poll(() => read.wait).toHaveLength(1);
+    let letGo: (() => void) | undefined;
+    const asked = navigator.locks.request(`ouro-app:${name}`, () => new Promise<void>((resolve) => { letGo = resolve; }));
+    await expect.poll(() => locksOf(name)).toEqual([1, 1]);
+    otherTab(name).post({ at: Date.now(), by: "z" });
+    await allHeard(name);
+    read.goOn();
+    await expect.poll(() => letGo).toBeDefined();
+    expect(host["model"].lock).toBe("waiting");
+    expect(got).toEqual([]);
+    letGo!();
+    await asked;
+    await expect.poll(() => types(got)).toEqual(["start"]);
+  });
+
+  it("saves how often an errand was tried", async () => {
+    const name = appName();
+    const store = new BrowserStore(name);
+    try {
+      await store.append({ id: "errand", value: { link: "https://example.test/breaks" } });
+      const { host } = tab(name, (message) => { if (message.type === "errand") throw new Error("the brain broke"); return { v: 2 }; });
+      await host.open();
+      await expect.poll(() => store.inbox()).toMatchObject([{ id: "errand", tries: 1 }]);
+    } finally {
+      store.close();
+    }
+  });
+
+  it("has one timer to try refused links again, and tells the other tabs only once they are kept", async () => {
+    const name = appName();
+    const { waiting, fire } = timers();
+    const { host, pages, reports } = tab(name, () => ({ v: 3 }) as never);
+    await host.open();
+    await expect.poll(pages).toEqual(["version"]);
+    const other = otherTab(name);
+    const refusing = vi.spyOn(BrowserStore.prototype, "append").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    host.device({ change: "link", value: "https://example.test/1" });
+    host.device({ change: "link", value: "https://example.test/2" });
+    await expect.poll(() => reports().filter((reason) => reason.startsWith("inbox"))).toHaveLength(2);
+    expect(waiting().filter((delay) => delay === 5_000)).toHaveLength(1);
+    await allHeard(name);
+    expect(other.heard).not.toContain("inbox");
+    refusing.mockRestore();
+    fire(5_000);
+    await expect.poll(() => other.heard).toContain("inbox");
+    const store = new BrowserStore(name);
+    expect((await store.inbox()).map((entry) => entry.value)).toEqual([{ link: "https://example.test/1" }, { link: "https://example.test/2" }]);
+    store.close();
+  });
+
+  it("sets its clock for when the brain asked to be woken", async () => {
+    const { waiting } = timers();
+    const { host } = tab(appName(), (message) => ({ v: 2, wakeAt: Number(message.now) + 30_000 }));
+    await host.open();
+    await expect.poll(() => waiting().map((delay) => delay > 20_000 && delay <= 30_001)).toEqual([true]);
   });
 });

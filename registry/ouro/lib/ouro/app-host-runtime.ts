@@ -266,6 +266,7 @@ export class BrowserAppHost {
 
   /** The links and pushes that came before the model. One that isn't valid would make the whole store unreadable. */
   private unopened(): Entry[] {
+    // Stryker disable next-line ArrayDeclaration,ConditionalExpression: a string in the empty list has no `keepAs`, and only a message has one
     const calls = (this.early ?? []).flatMap((input) => input.type === "message" && input.keepAs && !this.options.protocol.checkMessage(input.message).length
       ? callEntry(input.message as Parameters<typeof callEntry>[0], input.keepAs) : []);
     return this.openedFor ? [this.openedFor, ...calls] : calls;
@@ -332,6 +333,7 @@ export class BrowserAppHost {
     for (const one of work) {
       if (waits || IN_TURN.includes(one.type)) this.queue.push(one);
       else now.push(one as Effect);
+      // Stryker disable next-line ConditionalExpression: only a lock is released
       waits ||= one.type === "lock" && one.action === "release";
     }
     // The rest is shown now, or a person would look at an empty page for as long as the store takes to answer.
