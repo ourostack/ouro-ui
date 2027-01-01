@@ -82,6 +82,7 @@
 @source not "../platforms";
 @source not "../proof";
 @source not "../render-html.ts";
+@source not "../routes.ts";
 @source not "../themes/fonts.json";
 @source not "../themes/themes.json";
 @source not "../virtual.d.ts";

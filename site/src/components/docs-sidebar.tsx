@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from "react";
 import { Sidebar } from "@/registry/ouro/components/ouro/sidebar/sidebar";
-import { href } from "../routes";
+import { href } from "../paths";
 import { DocsFilter } from "./docs-filter";
 import { componentGroups, docsSections, filterHint, searchable } from "./docs-sections";
 
