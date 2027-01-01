@@ -25,9 +25,9 @@ type ReaderPlaceOptions = {
 type Place = {
   character: number;
   row?: { id: string; inset: number };
-  last: "text" | "rows";
+  last?: "rows";
 };
-type Session = { viewport: HTMLElement; start: number; end: number; moved: boolean; line?: number | undefined; row?: Place["row"] };
+type Session = { viewport: HTMLElement; start: number; end: number; line?: number | undefined; row?: Place["row"] };
 
 /**
  * Keeps a reader's line and row when one page becomes independently scrolling panes.
@@ -41,19 +41,19 @@ type Session = { viewport: HTMLElement; start: number; end: number; moved: boole
  */
 export function useReaderPlace(options: ReaderPlaceOptions): void {
   const { page, step, layout, singleViewport, textViewport, rowsViewport, text, rows } = options;
-  const saved = useRef<Place>({ character: 0, last: "text" });
-  const identity = useRef({ page, step });
+  const saved = useRef<Place>({ character: 0 });
+  const identity = useRef<{ page: string; step: string } | undefined>(undefined);
   const session = useRef<Session | undefined>(undefined);
 
   useLayoutEffect(() => {
-    if (identity.current.page !== page || identity.current.step !== step) {
-      saved.current = { character: 0, last: "text" };
+    if (identity.current?.page !== page || identity.current?.step !== step) {
+      saved.current = { character: 0 };
       session.current = undefined;
       identity.current = { page, step };
-    } else if (session.current?.moved && Math.abs(session.current.end - session.current.start) >= 0.5) {
+    } else if (session.current && session.current.end !== session.current.start) {
       if (session.current.line !== undefined) {
         saved.current.character = session.current.line;
-        saved.current.last = "text";
+        delete saved.current.last;
       }
       if (session.current.row) {
         saved.current.row = session.current.row;
@@ -74,7 +74,6 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
     const held = new Set<string>();
 
     const restoreText = (view: HTMLElement) => {
-      if (view.scrollHeight <= view.clientHeight) return;
       const rect = readerLineRect(content, saved.current.character);
       if (rect) view.scrollTop += rect.top - view.getBoundingClientRect().top - view.clientTop;
     };
@@ -84,11 +83,12 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
     };
     const restore = () => {
       if (layout === "single" && single) {
+        if (session.current?.viewport === single) return;
         if (saved.current.last === "rows") restoreRows(single);
         else restoreText(single);
       } else {
-        if (textView) restoreText(textView);
-        if (rowsView) restoreRows(rowsView);
+        if (textView && session.current?.viewport !== textView) restoreText(textView);
+        if (rowsView && session.current?.viewport !== rowsView) restoreRows(rowsView);
       }
     };
     restore();
@@ -99,13 +99,13 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
       if (held.size) return;
       const active = session.current;
       session.current = undefined;
-      if (!active || !active.moved || Math.abs(active.viewport.scrollTop - active.start) < 0.5) return;
+      if (!active || active.viewport.scrollTop === active.start) return;
       const view = active.viewport;
       const line = view === rowsView && layout === "split" ? undefined : readerLine(content, view);
       const row = view === textView && layout === "split" ? undefined : readerRow(rowContent, view);
       if (line !== undefined && view.scrollHeight > view.clientHeight) {
         saved.current.character = line;
-        saved.current.last = "text";
+        delete saved.current.last;
       }
       if (row) {
         saved.current.row = row;
@@ -117,7 +117,7 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
       const view = event.currentTarget as HTMLElement;
       if (session.current?.viewport !== view) {
         finish();
-        session.current = { viewport: view, start: view.scrollTop, end: view.scrollTop, moved: false };
+        session.current = { viewport: view, start: view.scrollTop, end: view.scrollTop };
       }
       if (event.type === "pointerdown") held.add("pointer");
       if (event.type === "touchstart") held.add("touch");
@@ -136,7 +136,6 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
     const scroll = (event: Event) => {
       const active = session.current;
       if (!active || active.viewport !== event.currentTarget) return;
-      active.moved = true;
       active.end = active.viewport.scrollTop;
       active.line = layout === "split" && active.viewport === rowsView ? undefined : readerLine(content, active.viewport);
       active.row = layout === "split" && active.viewport === textView ? undefined : readerRow(rowContent, active.viewport);
@@ -145,22 +144,20 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
       timer = setTimeout(finish, 160);
     };
     for (const view of viewports) {
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral: These handlers never cancel the native event, so passive changes no behavior.
       for (const event of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"]) view.addEventListener(event, arm, { passive: true });
       view.addEventListener("scroll", scroll);
       view.addEventListener("scrollend", finish);
     }
     const document = content.ownerDocument;
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: Release handlers never cancel the native event, so passive changes no behavior.
     for (const event of ["pointerup", "pointercancel", "touchend", "touchcancel"]) document.addEventListener(event, release, { passive: true });
     window.addEventListener("blur", cancel);
-    const resize = new ResizeObserver(() => {
-      if (!session.current) restore();
-    });
+    const resize = new ResizeObserver(restore);
     for (const view of new Set([content, rowContent, ...viewports])) resize.observe(view);
     const mutation = new MutationObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (!session.current) restore();
-      });
+      frame = requestAnimationFrame(restore);
     });
     mutation.observe(rowContent, { childList: true, subtree: true });
     mutation.observe(content, { childList: true, subtree: true, characterData: true });

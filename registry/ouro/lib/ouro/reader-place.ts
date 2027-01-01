@@ -32,21 +32,21 @@ function readerLine(element: HTMLElement, viewport: HTMLElement): number | undef
   while (low < high) {
     const middle = Math.floor((low + high) / 2);
     const rect = readerLineRect(element, middle);
-    if (!rect || rect.bottom <= top + 0.5) low = middle + 1;
+    if (!rect || rect.bottom <= top) low = middle + 1;
     else high = middle;
   }
   const rect = readerLineRect(element, low);
-  return rect && rect.top < bottom && rect.bottom > top + 0.5 ? low : undefined;
+  return rect && rect.top < bottom ? low : undefined;
 }
 
 /** @internal A stable row identity and its distance from the viewport's top. */
 function readerRow(rows: HTMLElement, viewport: HTMLElement): RowPlace | undefined {
   const top = viewport.getBoundingClientRect().top + viewport.clientTop;
-  if (rows.getBoundingClientRect().top > top + 0.5) return undefined;
+  if (rows.getBoundingClientRect().top > top) return undefined;
   const bottom = top + viewport.clientHeight;
   for (const row of rows.querySelectorAll<HTMLElement>("[data-reader-row]")) {
     const rect = row.getBoundingClientRect();
-    if (rect.bottom > top + 0.5 && rect.top < bottom) {
+    if (rect.bottom > top && rect.top < bottom) {
       return { id: row.dataset.readerRow!, inset: rect.top - top };
     }
   }
