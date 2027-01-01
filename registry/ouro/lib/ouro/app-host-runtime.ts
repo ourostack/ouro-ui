@@ -88,7 +88,7 @@ export class BrowserAppHost {
   private readonly jobs: BrowserJobs;
   private readonly tabs: BroadcastChannel;
   private readonly readings: BrowserDevice;
-  /** What this brain was last told of what the host reads, each in JSON. Null while there is no brain. */
+  /** What this brain was last told of what the host reads, in JSON. Null until one has its start. */
   private told: Record<(typeof READ_BY_HOST)[number], string> | null = null;
   private readonly queue: Work[] = [];
   /** What the page is still to be shown. More than one only while it shows one that calls the host. */

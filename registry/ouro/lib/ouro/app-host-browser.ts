@@ -18,7 +18,7 @@ const APP_JOB_LIMIT = 30_000;
 export const LONGEST_TIMER = 2_147_483_647;
 const MOST_RANDOM_BYTES = 1_048_576;
 const OPEN_MS = 10_000;
-/** A share says how it ended as its page goes. One that hasn't by this long after the person is back never will. */
+/** How long a browser has to say how a share ended after the person is back at the page. */
 const SHARE_SETTLE_MS = 1_000;
 
 /**
@@ -236,7 +236,11 @@ export class BrowserStore {
     });
   }
 
-  /** The names of the files in a folder, and of none in a folder inside it. */
+  /**
+   * The names of the files right in a folder.
+   *
+   * @claim "right in a folder" registry/ouro/lib/ouro/app-host-browser.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::an app's browser store > lists the files right in %o by name)
+   */
   private list(folder: string, signal: AbortSignal): Promise<string[]> {
     const start = `file:${folder === "" || folder.endsWith("/") ? folder : `${folder}/`}`;
     // Every key that begins with `start` comes before the same words with their last character, `:` or `/`, one higher.
@@ -395,7 +399,11 @@ async function openShare({ text, url, subject }: JobInputs["share"], signal: Abo
   }
 }
 
-/** The link that opens a text, or an email when it goes to an email address. Everything in it is encoded, so no words can add a field. */
+/**
+ * The link that opens a text, or an email when it goes to an email address. It's encoded, so no words in it can add a field.
+ *
+ * @claim "no words in it can add a field" registry/ouro/lib/ouro/app-host-browser.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::an app's share and compose > opens a message with no field but its own: %o)
+ */
 function composeLink({ text, to = "", subject }: JobInputs["compose"]): string {
   if (to.includes("@")) {
     // Email ends its lines with both: https://www.rfc-editor.org/rfc/rfc6068#section-5

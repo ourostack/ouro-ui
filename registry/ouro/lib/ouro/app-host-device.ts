@@ -7,12 +7,12 @@ type Readings = Pick<DeviceState, "timeZone" | "firstDayOfWeek" | "foldedShut">;
 type TimeZone = DeviceState["timeZone"];
 
 const DAY_MS = 86_400_000;
-/** What the brain is always owed around now: five years back and one ahead, each year counted as a leap year. */
+/** What core's protocol owes the brain around now, in leap years: https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/app-host.md */
 const OWED_BACK_MS = 5 * 366 * DAY_MS;
 const OWED_AHEAD_MS = 366 * DAY_MS;
 /** What it is given beyond that, so a day that passes or a clock put right needs nothing new. */
 const SPARE_MS = 366 * DAY_MS;
-/** No zone in the years around now has changed its clock twice within this long. */
+/** Short enough that a zone's clock changes once within it at most. Morocco changes before and after Ramadan, and that lasts a month. */
 const STEP_MS = 7 * DAY_MS;
 
 /**
@@ -60,7 +60,7 @@ function zoneName(): string {
   return name === undefined || name === "Etc/Unknown" ? "UTC" : name;
 }
 
-/** A browser tells a page no region of its own, only the one in a language it asks for. Without one, it's the region where most people speak the first. */
+/** A page learns the region only from a language the browser asks for. Without one, it's the region `Intl` takes for the first. */
 function firstDay(): Readings["firstDayOfWeek"] {
   const locales = [...navigator.languages, navigator.language];
   const locale = locales.find((one) => new Intl.Locale(one).region !== undefined) ?? locales[0]!;
@@ -69,7 +69,7 @@ function firstDay(): Readings["firstDayOfWeek"] {
 
 /**
  * Reads what a brain needs to know of this device and only the host can tell it: the time zone, the day a week starts on, and
- * whether a foldable is shut. `changed` is called when something may have changed while no message was under way.
+ * whether a foldable is shut. `changed` is called when something may have changed.
  *
  * @internal
  */
