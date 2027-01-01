@@ -20,6 +20,7 @@ export function deviceNow(reducedMotion: boolean): DeviceState {
 /**
  * What differs between two looks at the device, one change for each.
  *
+ * @claim "one change for each" registry/ouro/lib/ouro/app-host-device.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-device.test.ts::what an app hears about the device > is one change for each thing that differs)
  * @internal
  */
 export function deviceChanges(before: DeviceState, now: DeviceState): { change: string; value: unknown }[] {

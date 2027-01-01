@@ -2,10 +2,18 @@
 type Place = "base" | "guard";
 
 const KEY = "ouroApp";
-/** A browser answers a move within a few frames. One that goes nowhere, such as past the end, gets no answer. */
+/**
+ * A browser answers a move within a few frames. One that goes nowhere, such as past the end, gets no answer.
+ *
+ * @claim "such as past the end, gets no answer" registry/ouro/lib/ouro/app-host-back.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-back.test.ts::an app's hold on the browser's back > adds its entry again when the one it goes forward to isn't there)
+ */
 const MOVE_MS = 500;
 
-/** The one that minds back for each app, so one that ends leaves the history to the one that took its place. */
+/**
+ * The one that minds back for each app, so one that ends leaves the history to the one that took its place.
+ *
+ * @claim "leaves the history to the one that took its place" registry/ouro/lib/ouro/app-host-back.ts verify:fileLine(registry/ouro/lib/ouro/app-host-back.ts, /if \(minding\.get\(this\.name\) !== this\) return;/)
+ */
 const minding = new Map<string, AppBack>();
 
 /**
@@ -47,7 +55,11 @@ export class AppBack {
     this.settle();
   }
 
-  /** The app had a back it has no use for, so the browser takes it. */
+  /**
+   * The app had a back it has no use for, so the browser takes it.
+   *
+   * @claim "so the browser takes it" registry/ouro/lib/ouro/app-host-back.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-back.test.ts::an app's hold on the browser's back > goes back for the app when it had no use for a back after all)
+   */
   leave(): void {
     this.leaving = true;
     this.settle();

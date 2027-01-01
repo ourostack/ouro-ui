@@ -68,13 +68,21 @@ export interface OuroAppOwnProps {
   appVersion: string;
   /** What the app's own screen parts take, as for core's `screenCatalog`. Read once, when the app opens. */
   parts?: Parameters<typeof screenCatalog>[0];
-  /** A React component for each `App.` part. */
+  /**
+   * A React component for each `App.` part.
+   *
+   * @claim "A React component for each `App.` part." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > draws an app part with children and checks its events)
+   */
   components?: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> | undefined;
   /** What the app was opened for, such as a notification's address. Another one later is given to the app as it runs. */
   link?: string | null | undefined;
   /** Does the app's `action` jobs, by the action's name. */
   actions?: Record<string, JobHandler> | undefined;
-  /** Does the app's own kinds of job, each named `App.` and something. */
+  /**
+   * Does the app's own kinds of job, each named `App.` and something.
+   *
+   * @claim "each named `App.` and something" registry/ouro/lib/ouro/app-host-model.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-model.test.ts::app host model boundaries > can't do a job outside the app's own names, even one the page says it can do)
+   */
   appJobs?: Record<`App.${string}`, JobHandler> | undefined;
   /** How many milliseconds a kind of job may take, for a kind that needs another limit than the one it has. Read once, when the app opens. */
   timeLimits?: Record<string, number> | undefined;
@@ -84,7 +92,11 @@ export interface OuroAppOwnProps {
   fallback?: ((fallback: OuroAppFallback) => ReactNode) | undefined;
   /** The words, for another language. */
   labels?: OuroAppLabels | undefined;
-  /** Receives what went wrong, in words, for the app's error reports. Without it, each goes to the page's `error` event. */
+  /**
+   * Receives what went wrong, in words, for the app's error reports. Without it, each goes to the page's `error` event.
+   *
+   * @claim "Without it, each goes to the page's `error` event." registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx::OuroApp > gives a problem to the page's error event when the app takes no reports)
+   */
   onReport?: ((problem: string) => void) | undefined;
   /** Layout only. Appearance classes warn in development. */
   className?: string | undefined;
@@ -135,6 +147,7 @@ const RefusedEvents = createContext<Listeners | null>(null);
  *
  * Use a job's own failure in the shared code instead for work that began and failed.
  *
+ * @claim "an event it sent was refused" registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx::OuroApp keeps focus where a person is > tells a part that what it sent was refused)
  * @group App setup
  * @example
  * useRefusedEvent(node.id, () => setText(sent.current));
@@ -150,10 +163,18 @@ export function useRefusedEvent(id: string, onRefused: (event: string) => void):
   }, [id, listeners]);
 }
 
-/** When each app's last host has let go of its storage, so the next one doesn't find the app open in its own tab. */
+/**
+ * When each app's last host has let go of its storage, so the next one doesn't find the app open in its own tab.
+ *
+ * @claim "When each app's last host has let go of its storage" registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx::OuroApp > saves as it closes, and opens again in the same page with what it saved)
+ */
 const lettingGo = new Map<string, Promise<void>>();
 
-/** The same handlers, each looked up when it's called, so a handler sees the app's newest props. */
+/**
+ * The same handlers, each looked up when it's called, so a handler sees the app's newest props.
+ *
+ * @claim "each looked up when it's called" registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx::OuroApp > does the app's jobs with the handlers it has now)
+ */
 function newest<T extends Record<string, JobHandler>>(read: () => T | undefined): T | undefined {
   const now = read();
   return now && Object.fromEntries(Object.entries(now).map(([name, first]) => [name, (...given: Parameters<JobHandler>) => (read()?.[name] ?? first)(...given)])) as T;
@@ -166,14 +187,14 @@ interface View {
 }
 
 /**
- * Preview: runs an app whose screens and rules are written once and shared by every platform. It tells that shared code what happened,
+ * Preview: runs an app whose screens and rules are written once and shared between platforms. It tells that shared code what happened,
  * draws the screen it gives back with `OuroScreen`, and does the work it asks for: files, settings, keys, requests and the app's own jobs.
  * It keeps the app's storage in this browser, and one tab at a time writes to it.
  *
  * The Worker's file calls `serveBrain` from `@/lib/ouro/app-host-brain` with the shared code, once. A job of the app's own in `actions` or `appJobs`
  * throws `new JobFailure("offline")`, from `@/lib/ouro/app-host-browser`, to choose the reason the shared code hears.
  *
- * A notification arrives in a service worker, where no component runs. Open the page with its address as `link`.
+ * A notification arrives in a service worker, and OuroApp runs in a page. Open the page with its address as `link`.
  * A link opened in a second tab goes to the tab that has the app, as an `errand` message with the value `{ link }`.
  *
  * A page has one history, so only one OuroApp in a page can ask for the back button.
