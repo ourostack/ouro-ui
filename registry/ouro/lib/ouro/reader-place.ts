@@ -56,5 +56,5 @@ function readerRow(rows: HTMLElement, viewport: HTMLElement): RowPlace | undefin
 /** @internal Restore a row without losing a pending place when the row is not mounted yet. */
 function restoreReaderRow(rows: HTMLElement, viewport: HTMLElement, place: RowPlace): void {
   const row = [...rows.querySelectorAll<HTMLElement>("[data-reader-row]")].find((item) => item.dataset.readerRow === place.id);
-  if (row) viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop - place.inset;
+  if (row) viewport.scrollTo({ top: viewport.scrollTop + row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop - place.inset, behavior: "instant" });
 }

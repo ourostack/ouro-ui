@@ -75,11 +75,11 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
 
     const restoreText = (view: HTMLElement) => {
       const rect = readerLineRect(content, saved.current.character);
-      if (rect) view.scrollTop += rect.top - view.getBoundingClientRect().top - view.clientTop;
+      if (rect) view.scrollTo({ top: view.scrollTop + rect.top - view.getBoundingClientRect().top - view.clientTop, behavior: "instant" });
     };
     const restoreRows = (view: HTMLElement) => {
       if (saved.current.row) restoreReaderRow(rowContent, view, saved.current.row);
-      else view.scrollTop = 0;
+      else view.scrollTo({ top: 0, behavior: "instant" });
     };
     const restore = () => {
       if (layout === "single" && single) {

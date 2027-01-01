@@ -10,7 +10,7 @@ import vector from "@/registry/ouro/lib/ouro/testing/reader-place.cases.json";
 type Layout = "single" | "split" | "fit";
 type Expectation = { text?: string; rows?: string; single?: string; layout?: string; page?: string };
 
-function View({ layout, step, page = "reader", width = 520, rowsReady = true, textReady = true, keepViews = false, alias }: { layout: Layout; step: number; page?: string; width?: number; rowsReady?: boolean; textReady?: boolean; keepViews?: boolean; alias?: "text" | "rows" | undefined }) {
+function View({ layout, step, page = "reader", width = 520, rowsReady = true, textReady = true, keepViews = false, alias, behavior = "auto" }: { layout: Layout; step: number; page?: string; width?: number; rowsReady?: boolean; textReady?: boolean; keepViews?: boolean; alias?: "text" | "rows" | undefined; behavior?: "auto" | "smooth" }) {
   const singleViewport = useRef<HTMLDivElement>(null);
   const textViewport = useRef<HTMLDivElement>(null);
   const rowsViewport = useRef<HTMLDivElement>(null);
@@ -20,13 +20,13 @@ function View({ layout, step, page = "reader", width = 520, rowsReady = true, te
     textViewport: layout === "single" && alias === "text" ? singleViewport : textViewport,
     rowsViewport: layout === "single" && alias === "rows" ? singleViewport : rowsViewport, text, rows });
   useLayoutEffect(() => {
-    const view = layout === "single" ? singleViewport.current : textViewport.current;
-    if (view) view.dataset.layoutScroll = String(view.scrollTop);
-  }, [layout]);
+    const views = layout === "single" ? [singleViewport.current] : [textViewport.current, rowsViewport.current];
+    for (const view of views) if (view) view.dataset.layoutScroll = String(view.scrollTop);
+  }, [layout, page]);
   const story = `${step === 0 ? "The reader follows the river through the valley. " : "Another journey starts beside the mountain. "}`.repeat(150);
   const textContent = <div ref={text} data-text style={{ font: "16px/24px monospace" }}>{textReady ? <>{story.slice(0, 500)}<em>{story.slice(500, 1100)}</em>{story.slice(1100)}</> : story.slice(0, 600)}</div>;
   const rowContent = <div ref={rows} data-rows>{rowsReady && Array.from({ length: 60 }, (_, index) => <div key={index} data-reader-row={`row-${index + 1}`} style={{ height: 40 }}>Step {step}, row {index + 1}</div>)}</div>;
-  const scroller = { overflow: "auto", overflowAnchor: "none", scrollBehavior: "auto", height: 192, border: "2px solid transparent" } as const;
+  const scroller = { overflow: "auto", overflowAnchor: "none", scrollBehavior: behavior, height: 192, border: "2px solid transparent" } as const;
   const single = <div ref={singleViewport} data-view="single" hidden={layout !== "single"} tabIndex={0} style={{ ...scroller, width }}>{layout === "single" && <>{textContent}{rowContent}</>}</div>;
   const split = <div style={{ display: layout === "single" ? "none" : "flex", alignItems: "start" }}>
       <div ref={textViewport} data-view="text" tabIndex={0} style={{ ...scroller, width: width - 170, height: layout === "fit" ? "auto" : 64 }}>{layout !== "single" && textContent}</div>
@@ -60,14 +60,14 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function render(layout: Layout, step = 0, width?: number, rowsReady = true, textReady = true, page = "reader", keepViews = false, alias?: "text" | "rows") {
+async function render(layout: Layout, step = 0, width?: number, rowsReady = true, textReady = true, page = "reader", keepViews = false, alias?: "text" | "rows", behavior: "auto" | "smooth" = "auto") {
   if (!host) {
     host = document.createElement("div");
     host.style.paddingTop = "80px";
     document.body.append(host);
     root = createRoot(host);
   }
-  await act(() => root.render(<View layout={layout} step={step} width={width ?? 520} rowsReady={rowsReady} textReady={textReady} page={page} keepViews={keepViews} alias={alias} />));
+  await act(() => root.render(<View layout={layout} step={step} width={width ?? 520} rowsReady={rowsReady} textReady={textReady} page={page} keepViews={keepViews} alias={alias} behavior={behavior} />));
   await frames();
 }
 
@@ -698,13 +698,23 @@ describe("reader place shared views", () => {
     await check({ text: "top" }, new Map(), "single", false);
   });
 
-  it("restores during the layout commit rather than its later resize notification", async () => {
+  it.each(["auto", "smooth"] as const)("restores %s scrolling during the layout commit rather than its later resize notification", async (behavior) => {
     host = undefined!;
     await render("single");
     await scrollTo(viewport("text"), 500);
-    await render("split");
+    await render("split", 0, 520, true, true, "reader", false, undefined, behavior);
     const view = viewport("text");
     expect(Number(view.dataset.layoutScroll)).toBe(view.scrollTop);
     expect(view.scrollTop).toBeGreaterThan(0);
+    await render("split");
+    await scrollTo(viewport("rows"), rowTop("row-30", viewport("rows")));
+    await render("single", 0, 520, true, true, "reader", false, undefined, behavior);
+    const single = viewport("rows");
+    expect(Number(single.dataset.layoutScroll)).toBe(single.scrollTop);
+    await check({ single: "row-30" }, new Map(), "single", false);
+    await render("split", 0, 520, true, true, "reader", false, undefined, behavior);
+    await render("split", 0, 520, true, true, "another-reader", false, undefined, behavior);
+    expect(Number(viewport("rows").dataset.layoutScroll)).toBe(0);
+    expect(viewport("rows").scrollTop).toBe(0);
   });
 });
