@@ -406,11 +406,14 @@ describe("reader place shared views", () => {
     const NativeResizeObserver = window.ResizeObserver;
     let observedView: HTMLElement | undefined = undefined;
     let resizes = 0;
+    const notification: { run?: () => void } = {};
     vi.spyOn(window, "ResizeObserver").mockImplementation(function (callback) {
-      return new NativeResizeObserver((entries, observer) => {
-        callback(entries, observer);
+      const observer = new NativeResizeObserver((entries, instance) => {
+        callback(entries, instance);
         if (entries.some((entry) => entry.target === observedView)) resizes++;
       });
+      notification.run = () => callback([], observer);
+      return observer;
     });
     await render("split");
     const view = viewport("rows");
@@ -422,6 +425,8 @@ describe("reader place shared views", () => {
     const beforeResize = resizes;
     view.style.width = "150px";
     element('[data-reader-row="row-30"]').append(" Updated");
+    if (!notification.run) throw new Error("Missing reader resize callback");
+    notification.run();
     await expect.poll(() => resizes).toBeGreaterThan(beforeResize);
     expect(Math.abs(element('[data-reader-row="row-30"]').getBoundingClientRect().top - top(view))).toBeLessThanOrEqual(1);
     document.dispatchEvent(new PointerEvent("pointerup"));
