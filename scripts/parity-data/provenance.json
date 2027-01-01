@@ -1,10 +1,10 @@
 {
   "$comment": "Copies of core files, byte for byte, at one core release. scripts/platform-parity.mjs --pins checks them against the release's dist-manifest.json (the two claims files) and against parity.json at the tag. The Pages build replaces them with core's newest release (node scripts/platform-versions.mjs --write); never edit them.",
   "coreRepo": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.39",
-  "coreCommit": "35e44f535a06e35acc38e8316c04ba55fea2b391",
+  "coreTag": "v1.18.42",
+  "coreCommit": "144cf7c7f47557e17da303a68691a7e5d680c8c4",
   "files": {
-    "components.claims.json": "da48a112a64202408f808ad2f86a99193079a230c827f94ac37c3de5f7859856",
+    "components.claims.json": "46321072070a433e9f17c96f4e826e7b25ef7d9588e53adf8204faa284954dc8",
     "actions.claims.json": "31c13994ddcdd54abfaffb4bf203b12f873747dbdcd995f90cc73c40cedd401a",
     "parity.json": "89a2b769fb3b24bbd309d3109d5468ee2b79a9134893e25a47bd8b51dc3ba6f0"
   }
