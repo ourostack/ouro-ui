@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T08:58:31.618Z",
+  "generatedAt": "2027-01-01T09:32:36.240Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -456,7 +456,7 @@
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
-          "current": "v3.2.1653",
+          "current": "v3.2.1660",
           "latest": "v3.2.1653",
           "behind": false
         },
@@ -480,20 +480,17 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1496",
+          "current": "v1.3.1504",
           "latest": "v1.3.1504",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1145,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/1145"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ourostack.github.io",
