@@ -166,6 +166,14 @@ test("Ouro Feel's corner measure reads a dashed box with the right fallback radi
   assert.equal(wrong.status, 1, wrong.output);
 });
 
+test("Ouro Feel's corner measure reports the same corners in the same order from several pages as from one", { timeout: 300_000 }, async () => {
+  const both = (pages) => cornersOf("fixture/DashedRight", "--story", "fixture/DashedWrongRadius", "--fixtures", "--pages", pages);
+  const [one, two] = await Promise.all([both("1"), both("2")]);
+  assert.ok(one.report, one.output);
+  assert.deepEqual([...new Set(one.report.findings.map((f) => f.story))], ["fixture/DashedRight", "fixture/DashedWrongRadius"]);
+  assert.deepEqual(two.report, one.report, two.output);
+});
+
 test("Ouro Feel's corner measure sees no difference between two pictures of the same corners, so every difference it reports is paint", { timeout: 300_000 }, async () => {
   const { status, output, report } = await sweepsOnce().noise;
   assert.ok(report, output);
