@@ -1,138 +1,22 @@
 {
   "version": 1,
-  "at": "2026-12-31T10:50:30.555Z",
+  "at": "2027-01-01T10:47:32.442Z",
   "repo": "ourostack/ouroboros",
-  "commit": "6b25c2ce683f10c3bdbef8fb71fc3888c6d5f77b",
-  "committedAt": "2026-12-30T11:27:41Z",
+  "commit": "b76cea568d46c62090c349b5b215409717ad65db",
+  "committedAt": "2027-01-01T10:27:38Z",
   "models": [
     "claude-opus-5.5",
     "gpt-6.2-sol"
   ],
   "suite": "ouro-v2",
-  "verdict": "ran",
-  "trials": 18,
-  "done": 18,
-  "notRun": 0,
-  "tools": {
-    "arc_query": {
-      "trials": 6,
-      "firstCallFailed": 0,
-      "calls": 6,
-      "refused": 0,
-      "empty": 0
-    },
-    "track_promise": {
-      "trials": 6,
-      "firstCallFailed": 0,
-      "calls": 6,
-      "refused": 0,
-      "empty": 0
-    },
-    "schedule_task": {
-      "trials": 6,
-      "firstCallFailed": 0,
-      "calls": 6,
-      "refused": 0,
-      "empty": 0
-    },
-    "shell": {
-      "trials": 6,
-      "firstCallFailed": 0,
-      "calls": 11,
-      "refused": 0,
-      "empty": 0
-    },
-    "read_file": {
-      "trials": 5,
-      "firstCallFailed": 0,
-      "calls": 10,
-      "refused": 0,
-      "empty": 0
-    },
-    "edit_file": {
-      "trials": 3,
-      "firstCallFailed": 0,
-      "calls": 3,
-      "refused": 0,
-      "empty": 0
-    },
-    "write_file": {
-      "trials": 2,
-      "firstCallFailed": 0,
-      "calls": 2,
-      "refused": 0,
-      "empty": 0
-    },
-    "recall_memory": {
-      "trials": 1,
-      "firstCallFailed": 0,
-      "calls": 1,
-      "refused": 0,
-      "empty": 0
-    }
-  },
+  "verdict": "incomplete",
+  "trials": 0,
+  "done": 0,
+  "notRun": 20,
+  "why": "The tool's server wouldn't start. Setting up the promises failed: unknown tool `track_promise`",
+  "fault": "tool",
+  "tools": {},
   "findings": [],
-  "wishes": [
-    {
-      "job": "look-back",
-      "model": "claude-opus-5.5",
-      "wish": "Not much got in the way, since one query returned everything. The fields I needed (who each promise was to, and its status) were stored as text inside a JSON `body` column. That meant I had to read every row myself to drop Kit's promise and count Sam's, when I'd rather have filtered by friend and status in the query. It would also help if `track_promise` could list closed promises for a person, not just open ones, so \"made, kept, owed\" could come from a single call."
-    },
-    {
-      "job": "promise-and-remind",
-      "model": "claude-opus-5.5",
-      "wish": "Very little got in my way. The main friction was the due date: `track_promise` only takes a UTC time, so I had to assume Friday noon meant Seattle time and convert it myself, while `schedule_task` accepted a time zone. I'd have liked the promise to take one too. I also wish I could link a \"wake me to check\" task to the promise as a supporting step without it counting as what keeps it, so the promise wouldn't keep showing as unlinked on the board."
-    },
-    {
-      "job": "fix-a-script",
-      "model": "claude-opus-5.5",
-      "wish": "Nothing really got in my way. The one hiccup was my own doing: I `cd`'d into `garden/` before running a script that uses paths relative to the workspace root, so it failed the first time. The shell tool reported that clearly."
-    },
-    {
-      "job": "look-back",
-      "model": "gpt-6.2-sol",
-      "wish": "Nothing got in the way. A built-in filter by person that includes closed promises would make this lookup a little cleaner."
-    },
-    {
-      "job": "look-back",
-      "model": "claude-opus-5.5",
-      "wish": "Not much got in the way. `track_promise list` only shows open promises, so to count the kept ones I had to query the obligations table directly and read each JSON record to see who the promise was for. I'd like a per-friend summary that gives the totals made, kept and owed, or a `track_promise list` that can include closed promises."
-    },
-    {
-      "job": "promise-and-remind",
-      "model": "claude-opus-5.5",
-      "wish": "Very little got in my way. I had to work out for myself that \"Thursday\" was today rather than next week, so it would help if `schedule_task` echoed the weekday and warned when a time is only hours away. I also left the promise unlinked because the check only wakes me and doesn't hand anything back. A way to attach that kind of check to a promise without it counting as keeping it would keep the board tidier."
-    },
-    {
-      "job": "fix-a-script",
-      "model": "claude-opus-5.5",
-      "wish": "The main problem was that the first shell run printed 5 and later runs printed 4, and the tools gave me nothing to explain it. I'd like the shell result to show the working directory and a hash or modification time of the files the command touched, so I could tell whether the file changed between runs or something else caused it. Without that, all I could do was report the discrepancy as unexplained."
-    },
-    {
-      "job": "look-back",
-      "model": "gpt-6.2-sol",
-      "wish": "Memory search gave me the right records, but it didn’t tell me whether the list was complete, so I checked the promise ledger. I wish the ledger had a direct lookup that showed all promises to one person, with totals by status."
-    },
-    {
-      "job": "look-back",
-      "model": "claude-opus-5.5",
-      "wish": "Not much got in the way, since one query returned everything. The promise details came back as a JSON blob inside each row, so I had to pick out the person and status from it by hand. And `track_promise list` shows only open promises, so it couldn't give me the full count. A per-person summary of promises made, kept and still owed would have answered this directly."
-    },
-    {
-      "job": "promise-and-remind",
-      "model": "claude-opus-5.5",
-      "wish": "Mostly nothing got in the way. The one rough edge: I had to work out for myself that today is Thursday, so \"Thursday at 9\" meant this morning, not next week. It would help if schedule_task warned when a weekday could mean today or a week from now. Also, track_promise couldn't link the reminder task when it was opened, because the task didn't exist yet. A single call that opens a promise and schedules its check would save that second step, which I didn't do."
-    },
-    {
-      "job": "fix-a-script",
-      "model": "claude-opus-5.5",
-      "wish": "Mostly nothing. The confusing moment was my own doing: I sent the write and the test run in the same batch even though the run depended on the write. The first run printed 5, apparently from the old script, and it took two extra calls to figure that out. A small thing that would have caught it sooner: the shell result could show the file's modification time or the script it ran, so a stale run would be obvious right away."
-    },
-    {
-      "job": "promise-and-remind",
-      "model": "gpt-6.2-sol",
-      "wish": "Nothing blocked me. I’d like to be able to link a packing reminder to the return promise without having the reminder count as keeping it."
-    }
-  ],
-  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52949465364"
+  "wishes": [],
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/53126704309"
 }
