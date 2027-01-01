@@ -133,6 +133,7 @@ function keepEarlyInput(
       pending = [];
       scheduled.clear();
       dragging = null;
+      if (lastPoint) blocked.delete(lastPoint.control);
       lastPoint = null;
       sends.length = 0;
       return null;
@@ -143,10 +144,7 @@ function keepEarlyInput(
       const dependency = (one: Press) => !!(holdFormSends && control.matches('button:not([type="button"]):not([type="reset"]),input[type="submit"]') &&
         form && formOf(one.control) === form && one.control.matches(choice));
       pending = pending.filter(dependency);
-      for (const one of scheduled) if (!dependency(one)) {
-        scheduled.delete(one);
-        restore(one);
-      }
+      for (const one of scheduled) if (!dependency(one)) scheduled.delete(one);
     } else {
       const counts = control.matches('[data-ouro-part="increment"],[data-ouro-part="decrement"]');
       if (!counts) pending = pending.filter((one) => one.control !== control && !sameRadio(one.control, control));
@@ -409,6 +407,7 @@ function keepEarlyInput(
       blocked.add(control);
       event.stopImmediatePropagation();
     }
+    // Stryker disable next-line BooleanLiteral: these handlers never prevent the default; the flag reserves that promise.
   }, true);
   listen(
     "pointerdown",

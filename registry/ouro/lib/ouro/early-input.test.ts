@@ -246,6 +246,45 @@ describe("early-input", () => {
     expect(heard).toEqual(["press"]);
   });
 
+  it("keeps an in-flight point replay through its delayed compatibility mouseup and trailing click", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<button data-ouro-slider-control data-name="point">Point</button>');
+    const control = host.querySelector("button")!;
+    pointer(control, "pointerdown", 7, 10, 20, 0);
+    pointer(control, "pointermove", 7, 110, 220, 400);
+    pointer(control, "pointerup", 7, 110, 220, 450);
+    const delivered: string[] = [];
+    for (const type of ["pointerdown", "pointermove", "pointerup"]) control.addEventListener(type, () => delivered.push(type));
+    hydrate(control);
+    clock.frame(); clock.frame(); clock.advance(100);
+    expect(delivered).toEqual(["pointerdown", "pointermove"]);
+    control.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    control.click();
+    clock.advance(350);
+    clock.drain(window);
+    expect(delivered).toEqual(["pointerdown", "pointermove", "pointermove", "pointermove", "pointermove", "pointerup"]);
+    expect(heard).toEqual([]);
+  });
+
+  it("releases a point-marked button's native compatibility parts when its held gesture expires", () => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<button data-ouro-slider-control data-name="point">Point</button>');
+    const control = host.querySelector("button")!;
+    pointer(control, "pointerdown", 7, 10, 20, 0);
+    control.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    hydrate(control);
+    clock.advance(EARLY_PATIENCE + 1);
+    clock.frame();
+    expect(window.__ouroEarlyInput).toBe(0);
+    const delivered: string[] = [];
+    control.addEventListener("mouseup", () => delivered.push("up"));
+    control.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    control.click();
+    expect(delivered).toEqual(["up"]);
+    expect(heard).toEqual(["point"]);
+    expect(window.__ouroEarlyInput).toBe(0);
+  });
+
   it.each(["outside", "stop", "down-handler", "move-handler"])("ends a replaying gesture when interrupted by %s", (where) => {
     const clock = heldClock();
     const { host, window } = page("<div data-ouro-slider-control></div><p>Elsewhere</p>");
@@ -394,6 +433,24 @@ describe("early-input", () => {
     clock.drain(window);
     expect(heard).toEqual(holdFormSends ? ["send:early"] : ["send:server"]);
     expect(field.value).toBe("early");
+  });
+
+  it.each(["click", "requestSubmit"])("leaves a native %s send independent of retained text in another form", (kind) => {
+    const clock = heldClock();
+    const { host, heard, window } = page('<form><input/></form><form method="post"><button>Send</button></form>');
+    const field = host.querySelector("input")!;
+    const form = host.querySelectorAll("form")[1]!;
+    form.addEventListener("submit", (event) => { event.preventDefault(); heard.push("send"); });
+    field.value = "early"; field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.value = "server";
+    if (kind === "click") form.querySelector("button")!.click();
+    else form.requestSubmit();
+    expect(heard).toEqual(["send"]);
+    expect(field.value).toBe("server");
+    hydrate(field);
+    clock.drain(window);
+    expect(field.value).toBe("early");
+    expect(heard).toEqual(["send"]);
   });
 
   it.each(["button", "reset", "choice", "outside"])("does not delay a %s action behind unrelated retained text", (kind) => {
