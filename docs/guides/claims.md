@@ -18,7 +18,7 @@ Where they run:
 - The Claims workflow lints a pull request's title and body, and runs the ratchet, when the pull request opens and whenever its description is edited.[^claims-workflow] Before you open one, `pnpm claims:lint --pr --title "<title>" --body-file <file>` runs the same title and body check locally, lints the change fragments (`changes/*.md`) the branch adds or changes, which the full check reads only along with the other surfaces, and runs the workflow's ratchet and real-clock ratchet against the branch's merge base with the body it lints, so an exemption the description does not name fails before the pull request opens.[^lint-ratchets] The pre-push hook runs the same command; when it finds no open pull request to read, an exemption that only needs naming in the description gets a reminder and doesn't stop the push.[^first-push]
 - The Claim addresses workflow runs `pnpm claims:check --network` every week.[^addresses-workflow]
 
-For a pull request body, the lint skips the copied task prompt between `<!-- START COPILOT ORIGINAL PROMPT -->` and `<!-- END COPILOT ORIGINAL PROMPT -->`. An unmatched start marker does not hide the rest of the body; text outside a complete block is still checked.[^copied-prompt]
+For a pull request body, the lint skips the copied task prompt between `<!-- START COPILOT ORIGINAL PROMPT -->` and `<!-- END COPILOT ORIGINAL PROMPT -->`. When GitHub leaves the end marker out, the lint skips the quoted "Original prompt" section after the start marker instead. An unmatched start marker does not hide the rest of the body; text outside a complete block is still checked.[^copied-prompt]
 
 ## What needs a source
 
