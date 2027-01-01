@@ -13,7 +13,7 @@
 //   node site/scripts/page-css.mts           writes the generated lists
 //   node site/scripts/page-css.mts --check   fails when one is stale (site:build runs it)
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { ignoredFolders } from "../../scripts/tree.mjs";
@@ -89,7 +89,7 @@ function resolveSpecifier(specifier: string, from: string): string | undefined {
   return undefined;
 }
 
-const inside = (file: string, dir: string) => file === dir || file.startsWith(`${dir}/`);
+const inside = (file: string, dir: string) => file === dir || file.startsWith(`${dir}${sep}`);
 // A folder .gitignore ignores (a test's .tmp scratch) is never part of the source, so it cannot change the lists.
 const children = (dir: string) =>
   readdirSync(dir)
