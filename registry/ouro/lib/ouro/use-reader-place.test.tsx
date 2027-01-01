@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { useReaderPlace } from "@/registry/ouro/lib/ouro/use-reader-place";
 import { readerLineRect } from "@/registry/ouro/lib/ouro/reader-place";
@@ -48,6 +48,7 @@ let root: Root;
 let host: HTMLDivElement;
 
 afterEach(async () => {
+  vi.useRealTimers();
   if (root) await act(() => root.unmount());
   host?.remove();
 });
@@ -172,6 +173,63 @@ describe("reader place shared views", () => {
     await scrollTo(viewport("rows"), rowTop("row-30", viewport("rows")), false);
     await render("single");
     await check({ text: "middle" }, new Map([["middle", middle]]), "single", false);
+  });
+
+  it.each(["pointerup", "pointercancel", "touchend", "touchcancel", "blur"])("keeps a held scrollbar gesture armed through a pause until %s", async (release) => {
+    host = undefined!;
+    await render("split");
+    await scrollTo(viewport("text"), 500);
+    const view = viewport("rows");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    view.dispatchEvent(new Event("pointerdown"));
+    if (release.startsWith("touch")) {
+      view.dispatchEvent(new Event("touchstart"));
+      document.dispatchEvent(new Event("pointercancel"));
+    }
+    await act(() => vi.advanceTimersByTime(200));
+    await scrollTo(view, rowTop("row-30", view), false);
+    await act(() => vi.advanceTimersByTime(200));
+    (release === "blur" ? window : document).dispatchEvent(new Event(release));
+    vi.useRealTimers();
+    await render("single");
+    await check({ single: "row-30" }, new Map(), "single", false);
+  });
+
+  it("restores the first visible row when the reader pauses in a gap", async () => {
+    host = undefined!;
+    await render("split");
+    const rows = element("[data-rows]");
+    Object.assign(rows.style, { display: "flex", flexDirection: "column", gap: "16px" });
+    await frames();
+    await scrollTo(viewport("text"), 500);
+    const view = viewport("rows");
+    await scrollTo(view, rowTop("row-20", view) - 8);
+    await render("single");
+    await expect.poll(() => element('[data-reader-row="row-20"]').getBoundingClientRect().top - top(viewport("rows"))).toBeCloseTo(8, 0);
+  });
+
+  it("keeps tracking momentum after a touch is released", async () => {
+    host = undefined!;
+    await render("split");
+    const view = viewport("rows");
+    view.dispatchEvent(new Event("touchstart"));
+    await scrollTo(view, rowTop("row-20", view), false);
+    document.dispatchEvent(new Event("touchend"));
+    await scrollTo(view, rowTop("row-30", view), false);
+    await render("single");
+    await check({ single: "row-30" }, new Map(), "single", false);
+  });
+
+  it("keeps the saved row when a gap leaves no row visible", async () => {
+    host = undefined!;
+    await render("split");
+    Object.assign(element("[data-rows]").style, { display: "flex", flexDirection: "column", gap: "256px" });
+    await frames();
+    const view = viewport("rows");
+    await scrollTo(view, rowTop("row-20", view));
+    await scrollTo(view, view.scrollTop + 48);
+    await render("single");
+    await check({ single: "row-20" }, new Map(), "single", false);
   });
 
   it("preserves a character when the same panes resize and rewrap", async () => {

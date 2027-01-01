@@ -71,6 +71,7 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
     const viewports = views.filter((view): view is HTMLElement => view !== null);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
+    const held = new Set<string>();
 
     const restoreText = (view: HTMLElement) => {
       if (view.scrollHeight <= view.clientHeight) return;
@@ -95,6 +96,7 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
     const finish = (event?: Event) => {
       if (event && session.current?.viewport !== event.currentTarget) return;
       clearTimeout(timer);
+      if (held.size) return;
       const active = session.current;
       session.current = undefined;
       if (!active || !active.moved || Math.abs(active.viewport.scrollTop - active.start) < 0.5) return;
@@ -117,8 +119,19 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
         finish();
         session.current = { viewport: view, start: view.scrollTop, end: view.scrollTop, moved: false };
       }
+      if (event.type === "pointerdown") held.add("pointer");
+      if (event.type === "touchstart") held.add("touch");
       clearTimeout(timer);
       timer = setTimeout(finish, 160);
+    };
+    const release = (event: Event) => {
+      held.delete(event.type.startsWith("pointer") ? "pointer" : "touch");
+      clearTimeout(timer);
+      timer = setTimeout(finish, 160);
+    };
+    const cancel = () => {
+      held.clear();
+      finish();
     };
     const scroll = (event: Event) => {
       const active = session.current;
@@ -136,6 +149,9 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
       view.addEventListener("scroll", scroll);
       view.addEventListener("scrollend", finish);
     }
+    const document = content.ownerDocument;
+    for (const event of ["pointerup", "pointercancel", "touchend", "touchcancel"]) document.addEventListener(event, release, { passive: true });
+    window.addEventListener("blur", cancel);
     const resize = new ResizeObserver(() => {
       if (!session.current) restore();
     });
@@ -153,6 +169,8 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
       cancelAnimationFrame(frame);
       resize.disconnect();
       mutation.disconnect();
+      for (const event of ["pointerup", "pointercancel", "touchend", "touchcancel"]) document.removeEventListener(event, release);
+      window.removeEventListener("blur", cancel);
       for (const view of viewports) {
         for (const event of ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"]) view.removeEventListener(event, arm);
         view.removeEventListener("scroll", scroll);

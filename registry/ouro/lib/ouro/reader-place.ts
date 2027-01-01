@@ -42,9 +42,11 @@ function readerLine(element: HTMLElement, viewport: HTMLElement): number | undef
 /** @internal A stable row identity and its distance from the viewport's top. */
 function readerRow(rows: HTMLElement, viewport: HTMLElement): RowPlace | undefined {
   const top = viewport.getBoundingClientRect().top + viewport.clientTop;
+  if (rows.getBoundingClientRect().top > top + 0.5) return undefined;
+  const bottom = top + viewport.clientHeight;
   for (const row of rows.querySelectorAll<HTMLElement>("[data-reader-row]")) {
     const rect = row.getBoundingClientRect();
-    if (rect.bottom > top + 0.5 && rect.top <= top + 0.5) {
+    if (rect.bottom > top + 0.5 && rect.top < bottom) {
       return { id: row.dataset.readerRow!, inset: rect.top - top };
     }
   }
