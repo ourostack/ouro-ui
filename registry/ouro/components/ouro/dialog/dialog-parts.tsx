@@ -314,7 +314,6 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
       const bounds = popup.getBoundingClientRect();
       const target = focused.getBoundingClientRect();
       if (target.top < bounds.top + 4) popup.scrollTop += target.top - bounds.top - 4;
-      // Stryker disable next-line EqualityOperator: equality adds zero scroll, and there is no later branch to skip.
       else if (target.bottom > bounds.bottom - 4) popup.scrollTop += target.bottom - bounds.bottom + 4;
     };
     const update = () => {

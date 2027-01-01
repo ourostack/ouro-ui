@@ -1216,6 +1216,17 @@ describe("centered dialog", () => {
       const position = element.scrollTop;
       save.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
       expect(element.scrollTop).toBe(position);
+      // Even a zero-distance assignment can interrupt a native smooth scroll.
+      element.scrollTop -= 4;
+      element.style.scrollBehavior = "smooth";
+      await nextFrame();
+      await nextFrame();
+      const destination = Math.min(element.scrollTop + 40, element.scrollHeight - element.clientHeight);
+      expect(destination).toBeGreaterThan(element.scrollTop);
+      element.scrollTo({ top: destination, behavior: "smooth" });
+      save.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      await expect.poll(() => element.scrollTop).toBe(destination);
+      element.style.scrollBehavior = "";
       element.style.height = `${element.clientHeight - 60}px`;
       await expect.poll(() => save.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom - 4).toBe(true);
       const resizedPosition = element.scrollTop;
