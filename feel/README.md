@@ -185,6 +185,7 @@ The reference is the same engine's own `corner-shape`, not Chromium's: the safar
 node feel/corners.mts                            # Playwright's WebKit at 1x, 2x and 3x
 node feel/corners.mts --story button --scale 2   # one component's first story, at 2x
 node feel/corners.mts --engine wkwebview         # the system's WebKit, at its screen's scale
+node feel/corners.mts --pages 1                  # one story at a time; otherwise a page per core, up to four, shares them
 ```
 
 It writes `corners-report.json`, `corners-report.md` and `crops/` to `.tmp/feel/corners/`. The [Feel corners workflow](../.github/workflows/feel-corners.yml) runs it on a pull request that changes a component, the theme or `app.css`, and [the Feel workflow](../.github/workflows/feel.yml) runs it nightly in WKWebView.[^corner-ci]
