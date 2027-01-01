@@ -10,7 +10,7 @@ name: Part needs
 #   jobs:
 #     parts:
 #       uses: ourostack/ouro-ui/.github/workflows/part-needs.yml@main
-#       permissions: { contents: read, issues: write }
+#       permissions: { contents: read, issues: write, pull-requests: read }
 #       with: { kit: apple }
 #
 # On any branch but the default one it says what it would do and changes nothing. Runs don't overlap, so two can't both
@@ -36,6 +36,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: read # without it the issue list leaves out the pull requests that draw a part already
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1925,6 +1925,7 @@ test("Part needs runs every day, writes issues only from the default branch, and
   const text = workflow("part-needs.yml");
   assert.match(text, /schedule:\n {4}- cron: "\d*[1-9] \d+ \* \* \*"/);
   assert.match(text, /MODE: \$\{\{ \(github\.event_name == 'schedule' \|\| github\.ref_name == github\.event\.repository\.default_branch\) && '--file' \|\| '--say' \}\}/);
+  assert.match(text, /pull-requests: read/, "or a part an open pull request draws gets a second issue");
   for (const path of ["/scripts", "/.gitignore", "/registry/ouro/components/ouro/*/component.json", "/test/*.test.ts"]) assert.ok(text.includes(`            ${path}\n`), path);
 });
 
