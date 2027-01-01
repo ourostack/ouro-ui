@@ -248,3 +248,109 @@ test("a stage that starts late, after the hover, an animation or a timer, is sti
     });
   }
 });
+
+test("a hover's interrupted timer does not turn its next stage into the story's own ticking", async (t) => {
+  await onPage(t, async (page) => {
+    const row = page.element("row");
+    let left = 2;
+    const stage = () => { if (--left > 0) void Promise.resolve().then(() => page.set(stage, 300)); };
+    page.hover(row, { enter: () => page.set(stage, 300) });
+    page.send("pointerdown");
+    await page.wait(350);
+    page.hover(row, { enter: () => { left = 2; page.set(stage, 300); } });
+    await page.wait(350);
+    assert.equal(page.settled(), false);
+    await page.wait(350);
+    assert.equal(page.settled(), true);
+  });
+});
+
+test("a reply's two completed timers still name it when the pointer leaves before the next look", async (t) => {
+  await onPage(t, async (page) => {
+    const comment = page.element("comment");
+    const reply = page.element("reply", comment);
+    const enter = () => page.set(nothing, 300);
+    page.hover(comment, { enter });
+    await page.wait(100);
+    page.hover(undefined);
+    page.hover(reply, { enter: () => { enter(); enter(); } });
+    await page.wait(350);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["comment", "reply"]);
+  });
+});
+
+test("sequential stages of the comment's timer do not count as an extra timer of its reply", async (t) => {
+  await onPage(t, async (page) => {
+    const comment = page.element("comment");
+    const reply = page.element("reply", comment);
+    let timer;
+    const enter = () => {
+      let left = 2;
+      const stage = () => { if (--left > 0) timer = page.set(stage, 300); };
+      timer = page.set(stage, 300);
+    };
+    page.hover(comment, { enter });
+    await page.wait(100);
+    page.hover(undefined, { leave: () => page.clear(timer) });
+    page.hover(reply, { enter });
+    await page.wait(650);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["comment"]);
+  });
+});
+
+test("an animation starting after the first two frames is read before a leave or a press cancels it", async (t) => {
+  await onPage(t, async (page) => {
+    const row = page.element("row");
+    for (const interrupt of ["leave", "press"]) {
+      page.hover(row);
+      await page.wait(60);
+      page.transition(row, 1200);
+      await page.wait(16);
+      if (interrupt === "leave") page.hover(undefined);
+      else page.send("pointerdown");
+      page.animations.length = 0;
+      assert.deepEqual(page.cut(), ["row"], interrupt);
+    }
+  });
+});
+
+test("a look between stages does not excuse an unseen stage or a later short hover", async (t) => {
+  await onPage(t, async (page) => {
+    const row = page.element("row");
+    page.hover(row, { enter: () => page.transition(row, 100) });
+    await page.wait(150);
+    page.look();
+    await page.wait(60);
+    page.transition(row, 1000);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["row"]);
+    page.hover(row, { enter: () => page.transition(row, 100) });
+    await page.wait(150);
+    page.look();
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), []);
+    page.hover(row, { enter: () => page.transition(row, 100) });
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), ["row"]);
+  });
+});
+
+test("a page without late work settles at once and a completed hover needs no extra rest", async (t) => {
+  await onPage(t, async (page) => {
+    const row = page.element("row");
+    page.hover(row);
+    assert.equal(page.settled(), true);
+    await page.wait(32);
+    page.look();
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), []);
+    page.hover(row, { enter: () => page.set(nothing, 100) });
+    await page.wait(150);
+    page.look();
+    assert.equal(page.settled(), true);
+    page.hover(undefined);
+    assert.deepEqual(page.cut(), []);
+  });
+});

@@ -1828,8 +1828,8 @@ for (const engine of engines) {
              * What a press or a key may have shown is only a guess while no hover is known to show its kind: alike controls are
              * hovered for it until `ALIKE` show none. `skipped` names, from where the sweep ends, each control left out this way,
              * and says a guess once, naming only what was seen. Returns the last look and the names left out.
-             * Where no hover is known to show anything (a list whose bars all come late, or of one row), it goes back to the
-             * controls it left before something the page had set to happen did, `ALIKE` at most of each family, until `FRUITLESS` rests showed nothing.
+             * It also goes back to controls it left before something the page had set to happen did, even when another
+             * hover showed a bar already, `ALIKE` at most of each family, until `FRUITLESS` rests showed nothing.
              */
             async function visitLate(): Promise<{ last: Target[]; left: Set<string> }> {
               type Kind = { family: string; shape: string; shown: string; like: string; sure: Map<string, Set<string>>; places: string[]; said: Map<string, number> };
@@ -1976,8 +1976,7 @@ for (const engine of engines) {
                 }
               };
               const cutShort = async () => {
-                const known = new Set(kindsShown().filter((kind) => kind.places.length > 0).map(({ family }) => family));
-                return (await call<string[]>(service, "hoversCut")).filter((name) => hoveredAt.has(name) && !restedIn(name) && !known.has(shapeOf(name)));
+                return (await call<string[]>(service, "hoversCut")).filter((name) => hoveredAt.has(name) && !restedIn(name));
               };
               // A story that ticks by itself has every control noted, so what rests that show nothing cost has a limit of its own.
               const FRUITLESS = 2 * ALIKE;

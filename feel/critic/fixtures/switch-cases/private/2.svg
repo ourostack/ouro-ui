@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="640" viewBox="0 0 390 640">
+  <rect width="390" height="640" fill="#f3f4f6"/>
+  <rect x="24" y="100" width="342" height="260" rx="18" fill="white"/>
+  <g font-family="sans-serif">
+    <text x="24" y="74" font-size="26" fill="#20242c" font-weight="bold">Rides</text>
+    <text x="44" y="140" font-size="17" fill="#20242c">Tomorrow, 8:05</text>
+    <text x="44" y="162" font-size="13" fill="#5c6370">Sam drives. Mill Lane, then school.</text>
+    <text x="44" y="222" font-size="17" fill="#20242c">Thursday, 8:05</text>
+    <text x="44" y="244" font-size="13" fill="#5c6370">Ines drives. Mill Lane, then school.</text>
+    <text x="44" y="304" font-size="17" fill="#20242c">Friday, 8:10</text>
+    <text x="44" y="326" font-size="13" fill="#5c6370">You drive. Three stops, then school.</text>
+  </g>
+</svg>
