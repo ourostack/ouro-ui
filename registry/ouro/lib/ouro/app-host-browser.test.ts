@@ -186,6 +186,15 @@ describe("an app's browser store", () => {
     expect(await store.inbox()).toEqual([]);
   });
 
+  it("can be closed while it opens, though the opening then fails", async () => {
+    const { request } = heldOpening();
+    const store = openStore(appName());
+    const failed = expect(store.inbox()).rejects.toThrow("no room");
+    store.close();
+    request.onerror!(new Event("error"));
+    await failed;
+  });
+
   it("says why its store didn't open, and leaves no timer behind either way", async () => {
     fakeTimers();
     const { request } = heldOpening();

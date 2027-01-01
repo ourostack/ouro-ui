@@ -430,6 +430,23 @@ describe("a browser app host that is ended early", () => {
     expect(next.got[1]).toMatchObject({ result: { ok: true, value: 3 } });
   });
 
+  it("says why an errand couldn't be taken out after the end, and lets go of its lock", async () => {
+    const name = appName();
+    const store = new BrowserStore(name);
+    await store.append({ id: "errand", value: { link: LINK } });
+    store.close();
+    const perform = holdStore("perform");
+    const { host, reports } = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 2 });
+    await host.open();
+    await expect.poll(() => perform.wait).toHaveLength(1);
+    vi.spyOn(BrowserStore.prototype, "remove").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
+    const ending = host.dispose();
+    perform.goOn();
+    await ending;
+    expect(reports()).toEqual(["QuotaExceededError: full"]);
+    expect(await locksOf(name)).toEqual([0, 0]);
+  });
+
   it("makes a save that was still waiting for its turn", async () => {
     const name = appName();
     let answer!: (reply: NormalReply) => void;
@@ -941,6 +958,40 @@ describe("a browser app host, in detail", () => {
     await expect.poll(() => over, { timeout: 5_000 }).toBe(true);
   });
 
+  it("hears nothing from a brain it has replaced, or after the end", async () => {
+    const name = appName();
+    const made: { emit: (event: Event) => void; sent: string[] }[] = [];
+    const { host, words, reports } = tab(name, () => {
+      const listeners: [string, (event: Event) => void][] = [];
+      const sent: string[] = [];
+      made.push({ sent, emit: (event) => { listeners.filter(([type]) => type === event.type).forEach(([, listener]) => listener(event)); } });
+      return {
+        addEventListener: (type: string, listener: (event: Event) => void) => { listeners.push([type, listener]); },
+        postMessage: (packet: { json: string }) => { sent.push((JSON.parse(packet.json) as { type: string }).type); },
+        terminate: () => {},
+      } as unknown as ReturnType<BrowserAppHostOptions["brain"]>;
+    }, true);
+    const reply = (say: string) => new MessageEvent("message", { data: { json: JSON.stringify({ v: 2, say }), bytes: [] } });
+    await host.open();
+    await expect.poll(() => made.map(({ sent }) => sent)).toEqual([["start"]]);
+    made[0]!.emit(new Event("messageerror"));
+    await expect.poll(() => made.map(({ sent }) => sent)).toEqual([["start"], ["start"]]);
+    made[1]!.emit(reply("new"));
+    // While the next message still waits for the store, a late reply would be reported as one too many.
+    const inbox = holdStore("inbox");
+    otherTab(name).post("inbox");
+    await expect.poll(() => inbox.wait).toHaveLength(1);
+    host.device({ change: "network", value: "offline" });
+    const late = () => [reply("late"), new Event("error")];
+    for (const event of late()) made[0]!.emit(event);
+    inbox.goOn();
+    await host.dispose();
+    for (const event of late()) made[1]!.emit(event);
+    expect(words()).toEqual(["new"]);
+    expect(reports()).toEqual(["the brain stopped: messageerror"]);
+    expect(made).toHaveLength(2);
+  });
+
   it("starts another brain when one doesn't take a message, and says why", async () => {
     let made = 0;
     const { host, got, reports } = tab(appName(), () => {
@@ -988,6 +1039,23 @@ describe("a browser app host, in detail", () => {
     inbox.goOn();
     await expect.poll(() => got).toHaveLength(2);
     expect(waiting().map((delay) => delay > 0 && delay <= 1_000)).toEqual([true]);
+  });
+
+  it("counts no time for a message that hasn't gone when its clock goes off", async () => {
+    const name = appName();
+    const { waiting, fire } = timers();
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2, wakeAt: Number(message.now) + 30_000 } : new Promise(() => {}));
+    await host.open();
+    await expect.poll(() => waiting().map((delay) => delay > 20_000)).toEqual([true]);
+    const inbox = holdStore("inbox");
+    otherTab(name).post("inbox");
+    await expect.poll(() => inbox.wait).toHaveLength(1);
+    host.device({ change: "network", value: "offline" });
+    fire(waiting()[0]!);
+    expect(host["model"].active).toMatchObject({ type: "device" });
+    expect(host["model"].activeMilliseconds).toBe(0);
+    expect(waiting().map((delay) => delay > 20_000)).toEqual([true]);
+    expect(types(got)).toEqual(["start"]);
   });
 
   it("doesn't give an errand again that was done while it looked in the inbox", async () => {
@@ -1053,6 +1121,24 @@ describe("a browser app host, in detail", () => {
     await allHeard(name);
     // One that gives way goes to the end of the line for the lock.
     expect(asking.mock.calls).toHaveLength(givesWay ? 1 : 0);
+  });
+
+  it("doesn't ask for the lock when a later tap came before it could", async () => {
+    const name = appName();
+    void navigator.locks.request(`ouro-app:${name}`, () => new Promise<void>((resolve) => { holds.push(resolve); }));
+    await expect.poll(() => locksOf(name)).toEqual([1, 0]);
+    const { host } = tab(name, nothing);
+    const append = holdStore("append");
+    await host.open({ link: "https://example.test/slow" });
+    await expect.poll(() => append.wait).toHaveLength(1);
+    const other = otherTab(name);
+    host.carryOn();
+    other.post({ at: Date.now() + 60_000, by: "z" });
+    await allHeard(name);
+    append.goOn();
+    await expect.poll(() => host["working"]).toBe(false);
+    await allHeard(name);
+    expect(other.heard.filter((data) => data !== "heard")).toEqual(["inbox"]);
   });
 
   it("asks after every tap it has heard of, though this device's clock is behind", async () => {
