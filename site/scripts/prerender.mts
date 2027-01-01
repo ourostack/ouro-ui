@@ -182,6 +182,8 @@ async function docsAssets(path: string): Promise<string[]> {
   return [`<link rel="stylesheet" crossorigin href="/${sheet.file}" />`, ...(inline ? [`<style>${inline}</style>`] : []), ...pageAssets("docs")];
 }
 
+const fragmentFocus = await compactScript(fragmentFocusScript());
+
 async function page(route: Route, path: string, canonical: boolean): Promise<string> {
   const html = await render(path);
   const head = (await Promise.all(headTags(route, canonical, showsMono(html)).map(async (tag) =>
@@ -193,7 +195,7 @@ async function page(route: Route, path: string, canonical: boolean): Promise<str
   return template
     .replace("<!--head-->", () => head)
     .replace("</head>", () => `  ${assets}\n  </head>`)
-    .replace("<!--fragment-focus-->", () => `<script>${fragmentFocusScript()}</script>`)
+    .replace("<!--fragment-focus-->", () => `<script>${fragmentFocus}</script>`)
     .replace("<!--app-->", () => html);
 }
 
