@@ -235,20 +235,21 @@ async function picture({ opened, service, info }: CornerPage, name: EngineName, 
 async function sweep(name: EngineName, requested: number, modes: CornerMode[], only?: Set<string>) {
   const first = await openPage(name, requested);
   const { info, opened } = first;
-  const firsts = storiesToMeasure(info.stories, readKnown(resolve(values.known)), name, alsoMeasured, !!values.all);
+  const firsts = storiesToMeasure(info.stories, budgets, name, alsoMeasured, !!values.all);
   // --story takes a story (`button/Playground`) or a component's stories file (`button`).
   const named = values.story?.length ? info.stories.filter((story) => values.story!.some((part) => story === part || (firsts.includes(story) && story.split("/")[0] === part))) : firsts;
   const chosen = named.filter((_, i) => i % shardCount === shardIndex - 1);
-  mkdirSync(join(work, "shots"), { recursive: true });
   const used = info.native ? modes : modes.filter((mode) => mode !== "fallback");
   // Kept by the story's place, so the report reads the same however the pages shared the stories.
   const pictured: [string, Shot][][] = [];
-  let next = 0, failed = false;
+  const pages: CornerPage[] = [];
+  let next = 0, failure: { error: unknown } | undefined;
   const takeStories = async (opening: CornerPage | Promise<CornerPage>) => {
     try {
       const page = await opening;
+      pages.push(page);
       try {
-        while (next < chosen.length && !failed) {
+        while (next < chosen.length && !failure) {
           const at = next++;
           pictured[at] = await picture(page, name, chosen[at]!, used, only);
         }
@@ -256,14 +257,14 @@ async function sweep(name: EngineName, requested: number, modes: CornerMode[], o
         await page.close();
       }
     } catch (error) {
-      failed = true;
-      throw error;
+      // The first failure ends the run: closing the services rejects what the other pages wait for, so they close too.
+      failure ??= { error };
+      for (const page of pages) page.service.close();
     }
   };
   const others = Math.max(0, Math.min(pageCount, chosen.length) - 1);
-  const ended = await Promise.allSettled([takeStories(first), ...Array.from({ length: others }, () => takeStories(openPage(name, requested)))]);
-  const failure = ended.find((end) => end.status === "rejected");
-  if (failure) throw failure.reason;
+  await Promise.all([takeStories(first), ...Array.from({ length: others }, () => takeStories(openPage(name, requested)))]);
+  if (failure) throw (failure as { error: unknown }).error;
   return { shots: new Map(pictured.flat()), native: info.native, scale: info.dpr, engineVersion: opened.engineVersion, os: opened.os };
 }
 
@@ -294,6 +295,8 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
   }
 }
 
+const budgets = readKnown(resolve(values.known));
+mkdirSync(join(work, "shots"), { recursive: true });
 const probe = await buildAll();
 const findings: CornerFinding[] = [];
 /** The stories whose corners were compared, by scale. */
