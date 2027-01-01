@@ -165,24 +165,31 @@ export async function readSite(addresses: string[], out: string, { most = 60, ti
           if (given.has(address)) throw new Error("it is a file, not a page");
           continue;
         }
+        const read = () => page.evaluate(() => {
+          for (const fold of document.querySelectorAll("details")) fold.open = true;
+          return { title: document.title, words: document.body.innerText.trim(), links: Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"), (a) => a.href) };
+        });
+        // A page that sends its reader on by itself is read where they end up.
+        const sentOn = await page.locator('meta[http-equiv="refresh" i]').count().catch(() => 1);
+        if (sentOn) await page.waitForURL((url) => plain(url.href) !== plain(answer?.url() ?? address), { timeout: 5000 }).catch(() => {});
+        const { title, words, links } = await read().catch(async () => {
+          await page.waitForLoadState("load", { timeout: timeoutMs });
+          return read();
+        });
+        const at = plain(page.url());
+        if (given.has(address)) hosts.add(new URL(at).host);
+        if (landed.has(at) || !hosts.has(new URL(at).host)) continue;
         // An error page's words are the server's, not the site's.
         if (answer && answer.status() >= 400) {
           if (given.has(address)) throw new Error(`it answered ${answer.status()}`);
           left.push(`${address} (it answered ${answer.status()})`);
           continue;
         }
-        const at = plain(page.url());
-        if (given.has(address)) hosts.add(new URL(at).host);
-        if (landed.has(at) || !hosts.has(new URL(at).host)) continue;
         landed.add(at);
-        const { words, links } = await page.evaluate(() => {
-          for (const fold of document.querySelectorAll("details")) fold.open = true;
-          return { words: document.body.innerText.trim(), links: Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"), (a) => a.href) };
-        });
         const id = `w${pages.length + 1}`;
         const file = join(out, `${id}.txt`);
         writeFileSync(file, `${at}\n\n${words}\n`);
-        pages.push({ id, address: at, title: await page.title(), words, file });
+        pages.push({ id, address: at, title, words, file });
         for (const to of links) {
           if (!/^https?:/.test(to) || !URL.canParse(to) || !hosts.has(new URL(to).host) || ASSET.test(new URL(to).pathname)) continue;
           if (!found.includes(plain(to))) found.push(plain(to));

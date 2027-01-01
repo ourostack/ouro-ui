@@ -92,6 +92,7 @@ jobs:
     continue-on-error: true
     outputs:
       token: ${{ steps.ask.outputs.token }}
+      report: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -142,6 +143,7 @@ jobs:
             echo "Incomplete: no report was produced (exit ${result:-0})." >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         with:
           name: feel-pages-report
           path: report/pages-*
@@ -157,10 +159,11 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        id: report
+        # By its number, so a file the pull request's own code saved under that name is never posted.
+        if: needs.read.outputs.report != ''
         continue-on-error: true
         with:
-          name: feel-pages-report
+          artifact-ids: ${{ needs.read.outputs.report }}
           path: report
       - name: Write or bring up to date one comment
         env:
@@ -175,18 +178,18 @@ jobs:
           marker='<!-- ouro-feel-pages -->'
           mine=$(gh api --paginate "$COMMENTS" --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
           if [ -f report/pages-report.json ] && [ -f report/pages-comment.md ]; then
-            # Nothing new, in a run that read everything, needs no comment unless an earlier one has to be put right.
-            if [ -z "$mine" ] && [ "$(jq '.incomplete or any(.findings[]; .before | not)' report/pages-report.json)" = false ]; then
+            # A run with no news needs no comment unless an earlier one has to be put right.
+            if [ -z "$mine" ] && [ "$(jq .news report/pages-report.json)" = false ]; then
               exit 0
             fi
             cat report/pages-comment.md > said.md
             [ ! -f report/pages-note.md ] || { echo; cat report/pages-note.md; } >> said.md
           elif [ "$SAVED" != true ]; then
-            echo "**This change's words weren't read:** the site didn't build or serve, or one of its addresses didn't open." > said.md
+            echo "**This change's words weren't read:** they couldn't be saved. The run shows which step stopped, such as building the site or opening it." > said.md
           elif [ "$TOKEN" = missing ]; then
             echo "**This change's words weren't read:** the run has no model token." > said.md
           else
-            echo "**This change's words weren't read:** the model gave no report." > said.md
+            echo "**This change's words weren't read:** the reading didn't finish. The run shows which step stopped." > said.md
           fi
           # GitHub refuses a comment of more than 65,536 characters.
           jq -Rrs --arg marker "$marker" --arg run "$RUN" '"\($marker)\nFrom Ouro Feel, about this pull request\u0027s words. It blocks nothing. [The run](\($run))\n\n" + .[:60000]' said.md > comment.md

@@ -955,17 +955,29 @@ test("the command that reads only a website's words says what it found, and neve
   const old = path.join(out, 'before.json');
   const since = async (before, answers, left = []) => {
     fs.writeFileSync(old, JSON.stringify({ pages: before.map((w, i) => sitePage(i + 1, w)), left }));
-    const code = await pagesMain([words, '--before', old, '--out', out], answers ? async () => JSON.stringify(answers.shift()) : never, never);
-    return { code, summary: fs.readFileSync(path.join(out, 'pages-summary.md'), 'utf8') };
+    const asked = [];
+    const code = await pagesMain([words, '--before', old, '--out', out], answers ? async ({ prompt }) => (asked.push(prompt), JSON.stringify(answers.shift())) : never, never);
+    return { code, asked, news: JSON.parse(fs.readFileSync(path.join(out, 'pages-report.json'), 'utf8')).news, summary: fs.readFileSync(path.join(out, 'pages-summary.md'), 'utf8') };
   };
-  const again = () => [[facts, fault], [{ report: 1, stands: true, why: 'w' }]];
-  assert.match((await since(['It costs 4.', 'Free.'], again())).summary, /Already there before this change:\n\n- \*\*The price/);
-  assert.match((await since(['Free. Adults pay, see prices.', 'It costs 4.'], again())).summary, /on a page this change touches[^\n]*\n\n- \*\*The price/, 'taking out the sentence that made two pages agree is not an old fault');
-  assert.doesNotMatch((await since(['Free.', 'It costs 3.'], again())).summary, /Already there|were there before/);
+  const again = (explained = false) => [[facts, fault], [{ report: 1, stands: true, why: 'w', explained }]];
+  const known = await since(['It costs 4.', 'Free. Bring a towel.'], again());
+  assert.equal(known.news, false);
+  assert.match(known.summary, /Already there before this change:\n\n- \*\*The price/);
+  const exposed = await since(['Free.', 'It costs 4.', 'New.\nFree is for children.'], again(true));
+  assert.equal(exposed.news, true);
+  assert.match(exposed.asked[1], /have been taken out[^]*- "Free is for children\."[^]*"explained"/);
+  assert.match((await since(['Free.', 'It costs 4.', `New.\n${'Long gone. '.repeat(2000)}`], again())).summary, /seems to take out/, 'more removed lines than fit are never called harmless');
+  assert.match(exposed.summary, /seems to take out[^\n]*\n\n- \*\*The price/, 'taking out the sentence that made two pages agree is not an old fault');
+  assert.doesNotMatch((await since(['Free.', 'It costs 3.'], again())).summary, /Already there|seems to take out/);
   assert.match((await since(['Free.'], again(), ['http://made.up/2'])).summary, /counts as new: http:\/\/made\.up\/2/);
   const same = await since(['It costs 4.', 'New.', 'Free.']);
   assert.equal(same.code, 0);
   assert.match(same.summary, /weren't read again/);
+  fs.writeFileSync(words, JSON.stringify({ pages: [sitePage(1, 'Free.')], left: ['http://made.up/dead'] }));
+  const dead = await since(['Free.'], null, ['http://made.up/dead']);
+  assert.deepEqual([dead.code, dead.news], [3, false], 'a page that was unread before is still named, and is no news');
+  assert.doesNotMatch(dead.summary, /counts as new/);
+  assert.equal((await since(['Free.'], null)).news, true);
   fs.writeFileSync(words, '{"pages": [{}], "left": []}');
   assert.equal(await pagesMain([words, '--out', out], never, never), 2);
 });
@@ -984,10 +996,12 @@ test("what a site says and what a model says reach a pull request's comment as p
 
 test("the critic run as a command reads a website's words too, with folded answers opened and hidden ones left out", async () => {
   let lost = '';
-  const pages = { get '/'() { return `<title>Home</title><a href="/two">Two</a><a href="/three">Three</a>${lost}<details><summary>Price?</summary>It is free.</details><p hidden>Secret</p>`; }, '/two': '<title>Two</title>It costs 4.', '/three': '<title>Three</title>Three' };
+  const pages = { get '/'() { return `<title>Home</title><a href="/two">Two</a><a href="/three">Three</a>${lost}<details><summary>Price?</summary>It is free.</details><p hidden>Secret</p>`; }, '/two': '<title>Two</title>It costs 4.', '/three': '<title>Three</title>Three', '/landed': '<title>Landed</title>Landed' };
   const server = http.createServer((req, res) => {
     if (req.url === '/file') return res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment' }).end('x');
     if (req.url === '/app') return res.writeHead(302, { location: 'made-up-app://open' }).end();
+    if (req.url === '/away') return res.writeHead(302, { location: `http://localhost:${server.address().port}/elsewhere` }).end();
+    if (req.url === '/on') return res.writeHead(200, { 'content-type': 'text/html' }).end('<meta http-equiv="refresh" content="0;url=/landed">Wait');
     res.writeHead(pages[req.url] ? 200 : 404, { 'content-type': 'text/html' }).end(pages[req.url] ?? 'x');
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
@@ -1004,9 +1018,9 @@ test("the critic run as a command reads a website's words too, with folded answe
     const [code] = await once(child, 'exit');
     assert.equal(code, 0);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'critic-report.json'), 'utf8')).words.map((w) => w.file), ['words/w1.txt', 'words/w2.txt', 'words/w3.txt']);
-    lost = '<a href="/gone">Gone</a><a href="/file">File</a><a href="/app">App</a>';
+    lost = '<a href="/gone">Gone</a><a href="/file">File</a><a href="/app">App</a><a href="/away">Away</a><a href="/on">On</a>';
     const again = await readSite([`${at}/`], path.join(scratchDir('critic-words-gone-'), 'words'));
-    assert.equal(again.pages.length, 3);
+    assert.deepEqual(again.pages.map((p) => p.title), ['Home', 'Two', 'Three', 'Landed'], 'a page that sends its reader on is read where they end up');
     assert.deepEqual(again.left, [`${at}/gone (it answered 404)`], "an error page's words are not the site's, and a download or a link that opens an app is no page");
     await assert.rejects(readSite([`${at}/gone`], path.join(scratchDir('critic-words-error-'), 'words')), /could not open .*it answered 404/);
   } finally {
