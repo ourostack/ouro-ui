@@ -1186,17 +1186,24 @@ describe("centered dialog", () => {
       });
       await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
       expect(getComputedStyle(element).overflowY).toBe("auto");
-      expect(getComputedStyle(element).overscrollBehavior).toBe("contain");
+      if (CSS.supports("overscroll-behavior", "contain")) {
+        expect(getComputedStyle(element).overscrollBehavior).toBe("contain");
+      }
 
       const review = page.getByRole("button", { name: "Review details" }).element();
       const save = page.getByRole("button", { name: "Save changes" }).element();
       save.focus({ preventScroll: true });
       element.scrollTop = element.scrollHeight;
       review.focus({ preventScroll: true });
-      expect(review.getBoundingClientRect().top).toBeGreaterThanOrEqual(element.getBoundingClientRect().top);
+      expect(review.getBoundingClientRect().top).toBeCloseTo(element.getBoundingClientRect().top + 4, 0);
       element.scrollTop = 0;
       save.focus({ preventScroll: true });
-      expect(save.getBoundingClientRect().bottom).toBeLessThanOrEqual(element.getBoundingClientRect().bottom);
+      expect(save.getBoundingClientRect().bottom).toBeCloseTo(element.getBoundingClientRect().bottom - 4, 0);
+      const position = element.scrollTop;
+      save.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      expect(element.scrollTop).toBe(position);
+      element.focus({ preventScroll: true });
+      expect(element.scrollTop).toBe(position);
     } finally {
       document.documentElement.style.fontSize = "";
     }
@@ -1229,6 +1236,60 @@ describe("centered dialog", () => {
     await nextFrame();
     expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
     expect(getComputedStyle(element).overflowY).toBe("visible");
+  });
+
+  it("rechecks scrolling after an existing body child changes size without changing its text", async () => {
+    await page.viewport(800, 320);
+    const element = await openUncontrolled({
+      presentation: "dialog",
+      children: <div data-recipe-details="" style={{ height: 20 }}>Recipe details</div>,
+    });
+    element.style.height = "288px";
+    element.querySelector<HTMLElement>("[data-ouro-dialog-header]")!.style.height = "200px";
+    await nextFrame();
+    await nextFrame();
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    const details = element.querySelector<HTMLElement>("[data-recipe-details]")!;
+    details.style.height = "300px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    details.style.height = "20px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+  });
+
+  it("restores the same popup and body when whole-popup scrolling is disabled", async () => {
+    await page.viewport(800, 320);
+    const parts = (enabled: boolean) => (
+      <DialogRoot open>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogViewport>
+            <DialogPopupUnchecked size="md" scrollFallback={enabled}>
+              <div data-ouro-dialog-header="" style={{ height: 240, flexShrink: 0 }}>
+                <DialogTitle>Review recipe</DialogTitle>
+              </div>
+              <DialogContent><Button>Review details</Button></DialogContent>
+              <DialogFooter><Button>Save changes</Button></DialogFooter>
+            </DialogPopupUnchecked>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>
+    );
+    const { rerender } = await render(parts(true));
+    await settled();
+    const element = popup()!;
+    const body = element.querySelector<HTMLElement>("[data-slot=dialog-body]")!;
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    expect(body.style.flex).toBe("0 0 auto");
+    await rerender(parts(false));
+    expect(popup()).toBe(element);
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    expect(element.style.overflowY).toBe("");
+    expect(body.style.flex).toBe("");
+    element.scrollTop = 0;
+    element.querySelector<HTMLButtonElement>("button")!.focus({ preventScroll: true });
+    await nextFrame();
+    expect(element.scrollTop).toBe(0);
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
   });
 
   it("marks the popup and backdrop with data-ouro, and the portal isolates its stacking", async () => {
