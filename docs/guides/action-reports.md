@@ -47,6 +47,17 @@ When your answer says no in another way, pass `worked`:
 reportAction("recipe-save", () => save(recipe), { worked: (answer) => answer.saved });
 ```
 
+When your function returns an [Ouro Action](agent-native.md)'s outcome, its state decides:[^states]
+
+| State | Reported as |
+| --- | --- |
+| `done` | `worked` |
+| `failed`, `refused`, `uncertain` | `failed` |
+| `queued`, `planned`, `needs-human` | No report yet, because the result is still to come.[^states] |
+| `cancelled`, `declined` | `cancelled`. Outcomes from other Ouro UI kits can say this. |
+
+`failed` means "not known to have worked". An `uncertain` action may have happened, so read the outcome itself before you try again. To report a queued action once it ends, [start it in the press and finish it later](#when-the-result-arrives-somewhere-else). If you pass `worked`, it decides instead.[^states-worked]
+
 A form that hands back what is wrong, as [EditSheet](../EditSheet.md) does, answers with nothing or an empty object when it saved. Count that as worked:
 
 ```ts
@@ -106,6 +117,8 @@ This doesn't cover how fast the app opens or whether it freezes. For how soon th
 [^waiting]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > sends nothing for an action that has not finished verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > sends nothing for an action that has not finished)
 [^web-vitals]: https://github.com/GoogleChrome/web-vitals#send-the-results-to-an-analytics-endpoint verify:urlOk(https://github.com/GoogleChrome/web-vitals#send-the-results-to-an-analytics-endpoint)
 [^outcome]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s)
+[^states]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > reads an Ouro Action's outcome by its state: %s; https://github.com/ourostack/ouro-ui-core/blob/802221be98cf3cadffc8166b032913254157e2e6/standard/hx/action-reports.md verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > reads an Ouro Action's outcome by its state: %s)
+[^states-worked]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > lets the app's worked decide for an Ouro Action's outcome too verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > lets the app's worked decide for an Ouro Action's outcome too)
 [^once]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > counts only the first finish verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > counts only the first finish)
 [^quiet]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > nothing leaves an app that plugged nothing in verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > nothing leaves an app that plugged nothing in)
 [^unhandled]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > leaves a rejection nobody handles for the page's error reporting, once verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > leaves a rejection nobody handles for the page's error reporting, once)
