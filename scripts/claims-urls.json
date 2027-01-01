@@ -667,6 +667,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/blob/43343929a4083c062aed453badf5e02394aad912/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://github.com/ourostack/ouro-ui-core/blob/9f6a0aa65c3e74b2d6b3287bc621c8cd12f66d52/standard/ax/surfaces/apple.md#how-each-claim-is-checked": {
     "status": 200,
     "checked": "2026-12-14"
@@ -887,10 +891,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/f7845d5b75937ebdaf2ece5b2ae6e3ff8f386184/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://github.com/ourostack/ouro-ui/actions/runs/48989913683/job/150682098584": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1099,10 +1099,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.28.1": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://github.com/ourostack/ouro-ui/releases/tag/v0.2.0": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1275,10 +1271,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/f7845d5b75937ebdaf2ece5b2ae6e3ff8f386184/core-provenance.json": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://github.com/shadcn-ui/ui/blob/3502dbcde11d1eaf967a47ac375744dc336641f3/packages/registry/src/utils/updaters/update-dependencies.ts#L177-L206": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1298,6 +1290,10 @@
   "https://html.spec.whatwg.org/multipage/input.html#checkbox-state-(type=checkbox)": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.28.2": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://html.spec.whatwg.org/multipage/semantics-other.html#selector-hover": {
     "status": 200,
@@ -1510,6 +1506,10 @@
   "https://www.w3.org/TR/WCAG22/#timing-adjustable": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/43343929a4083c062aed453badf5e02394aad912/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://www.w3.org/TR/css-transitions-1/#starting": {
     "status": 200,
