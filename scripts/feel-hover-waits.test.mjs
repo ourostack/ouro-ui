@@ -253,7 +253,7 @@ test("a hover's interrupted timer does not turn its next stage into the story's 
   await onPage(t, async (page) => {
     const row = page.element("row");
     let left = 2;
-    const stage = () => { if (--left > 0) page.set(stage, 300); };
+    const stage = () => { if (--left > 0) void Promise.resolve().then(() => page.set(stage, 300)); };
     page.hover(row, { enter: () => page.set(stage, 300) });
     page.send("pointerdown");
     await page.wait(350);

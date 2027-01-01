@@ -29,13 +29,13 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   const sets = new Map<string, Map<string, number>>();
   // What the page set with the pointer on no control, or since a press or a key, as a story that ticks by itself does.
   const unasked = new Set<string>();
+  const asked = new Set<string>();
   // The animations already noted.
   let read = new WeakSet<Animation>();
   const timers = new Map<number, { hover: Hover; wait: Wait }>();
   // The controls the pointer is on, outermost first: it stays on a row when it goes to a button inside it.
   let on: Hover[] = [];
   let following = false;
-  let runningHoverTimer = false;
 
   const leave = (hovers: Hover[]) => {
     for (const { name, outer, waits, counts } of hovers) {
@@ -83,10 +83,11 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     if (typeof handler !== "function" || !following || (timeout ?? 0) > HOVER_MS) return setTimer(handler, timeout, ...args);
     const made = `${timeout} ${handler}`;
     if (!hover) {
-      // A timer continuing an interrupted hover is not the story's independent ticking.
-      if (!runningHoverTimer) unasked.add(made);
+      // The same timer can continue an interrupted hover from an effect, after its callback returned.
+      if (!asked.has(made)) unasked.add(made);
       return setTimer(handler, timeout, ...args);
     }
+    asked.add(made);
     let ran = false;
     let ended = false;
     const wait: Wait = { made, ran: () => ran, ended: () => ended };
@@ -101,13 +102,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
         hover.ran.add(made);
         ended = true;
       });
-      const wasRunning = runningHoverTimer;
-      runningHoverTimer = true;
-      try {
-        handler.apply(this, given);
-      } finally {
-        runningHoverTimer = wasRunning;
-      }
+      handler.apply(this, given);
     }, timeout, ...args);
     timers.set(id, { hover, wait });
     return id;
@@ -149,6 +144,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
       cut.clear();
       sets.clear();
       unasked.clear();
+      asked.clear();
       read = new WeakSet();
       on = [];
       following = true;
