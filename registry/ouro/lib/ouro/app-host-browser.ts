@@ -251,7 +251,7 @@ export class BrowserStore {
     const record: KeyRecord = { iv, bytes: await crypto.subtle.encrypt(this.cipher(key, iv), master, bytes as Uint8Array<ArrayBuffer>) };
     return this.save(signal, (data) => {
       data.put(record, `key:${key}`);
-      if (!saved) data.put(master, "master");
+      data.put(master, "master");
     });
   }
 

@@ -34,10 +34,13 @@ const isAsk = (data: unknown): data is Ask => {
   const { at, by } = (data ?? {}) as Partial<Ask>;
   return Number.isFinite(at) && typeof by === "string";
 };
-const isBefore = (one: Ask, other: Ask): boolean => one.at < other.at || (one.at === other.at && one.by < other.by);
+const isBefore = (one: Ask, other: Ask): boolean => one.at < other.at || (one.at === other.at
+  // Stryker disable next-line EqualityOperator: two tabs never have the same id
+  && one.by < other.by);
 const appended = (work: Work): Entry | null => work.type === "inbox" && work.action === "append" ? work.entry as Entry : null;
 
-const isDeletion = (work: Work): boolean => work.type === "inbox" && work.action === "delete";
+/** Only the inbox's work deletes anything. */
+const isDeletion = (work: Work): boolean => "action" in work && work.action === "delete";
 
 /**
  * What a `BrowserAppHost` needs from its app.
@@ -153,9 +156,8 @@ export class BrowserAppHost {
       const start = this.start(link);
       const common = { type: "open", platform: "web", start, inBack } as const;
       if (await ticket.granted) {
-        if (this.ended) return;
         const store = await this.holding(this.store.read(this.options.appVersion));
-        this.opened({ ...common, now: Date.now(), lock: "acquired", store, ...(link === null ? {} : { keepAs }) });
+        this.opened({ ...common, now: Date.now(), lock: "acquired", store, keepAs });
       } else {
         await this.release();
         this.opened({ ...common, now: Date.now(), lock: "busy", ...(link === null ? {} : { errand: { id: keepAs, value: { link } } }) });
@@ -166,8 +168,7 @@ export class BrowserAppHost {
   }
 
   private opened(input: Input): void {
-    if (this.ended) return;
-    const early = this.early ?? [];
+    const early = this.early!;
     this.early = null;
     this.apply(input);
     // It has reported what is wrong with the link or the device, and would never let go of the lock.
@@ -229,7 +230,6 @@ export class BrowserAppHost {
   /** Ends the app without telling it. A save that is running keeps the lock until it lands, or until another tab has waited long enough. A `finish` job goes on without the lock. And a link the brain hasn't answered is kept in the inbox. */
   dispose(): Promise<void> {
     this.ended ??= (async () => {
-      clearTimeout(this.busyTimer);
       clearTimeout(this.clockTimer);
       clearTimeout(this.keepTimer);
       const left = this.queue.splice(0);
@@ -275,7 +275,7 @@ export class BrowserAppHost {
   private letGoInTime(): void {
     if (this.takeoverDue === null) return;
     clearTimeout(this.letGoTimer);
-    this.letGoTimer = setTimeout(() => void this.jobs.stopSaves(), Math.max(0, this.takeoverDue - performance.now()));
+    this.letGoTimer = setTimeout(() => void this.jobs.stopSaves(), this.takeoverDue - performance.now());
   }
 
   /** Marks work that needs the lock, so the lock isn't let go before it ends. */
@@ -326,7 +326,6 @@ export class BrowserAppHost {
   }
 
   private add(...work: Work[]): void {
-    if (this.ended) return;
     const now: Effect[] = [];
     // What follows a release waits for it: "open in another tab" is only true once that tab can have the lock.
     let waits = this.queue.some((one) => !IN_TURN.includes(one.type));
@@ -375,8 +374,7 @@ export class BrowserAppHost {
   }
 
   private tellIdle(): void {
-    if (this.working || this.model.lock !== "released" || !["stopped", "fallback"].includes(this.model.phase)) return;
-    this.idle.forEach((tell) => tell());
+    if (["stopped", "fallback"].includes(this.model.phase)) this.idle.forEach((tell) => tell());
   }
 
   private report(reason: string): void {
@@ -403,7 +401,7 @@ export class BrowserAppHost {
 
   private perform(work: Work): Promise<void> | void {
     switch (work.type) {
-      case "lock": return work.action === "release" ? this.release() : this.ask(work.action === "acquire");
+      case "lock": return work.action === "release" ? this.release() : this.ask();
       case "lock-came": return this.lockCame((work as unknown as { ticket: LockTicket }).ticket);
       case "look-in-inbox": return this.lookInInbox();
       case "keep-again": return this.keepAgain().finally(() => this.keepLater());
@@ -426,14 +424,14 @@ export class BrowserAppHost {
     return this.jobs.cancel(id, generation);
   }
 
-  private ask(saysBusy: boolean): void {
+  private ask(): void {
     if (this.ticket) return;
     const ticket = this.ticket = new LockTicket(this.options.name);
     ticket.granted.then(
-      (granted) => { if (granted) this.add({ type: "lock-came", ticket }); },
+      () => this.add({ type: "lock-came", ticket }),
       (error: unknown) => this.fail(error),
     );
-    if (saysBusy) this.busyTimer ??= setTimeout(() => {
+    this.busyTimer ??= setTimeout(() => {
       this.busyTimer = undefined;
       this.apply({ type: "lock-busy", now: Date.now() });
     }, BUSY_MS);
@@ -457,11 +455,8 @@ export class BrowserAppHost {
   private async release(): Promise<void> {
     const ticket = this.ticket;
     this.ticket = null;
-    // A request made again at once still waits on the same tab, so its second goes on.
-    if (this.queue[0]?.type !== "lock") {
-      clearTimeout(this.busyTimer);
-      this.busyTimer = undefined;
-    }
+    clearTimeout(this.busyTimer);
+    this.busyTimer = undefined;
     if (ticket) this.releasing = ticket.release();
     await this.releasing;
   }

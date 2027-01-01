@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BrowserJobs, BrowserStore, JobFailure, LockTicket, LONGEST_TIMER } from "./app-host-browser";
+import { BrowserJobs, BrowserStore, inWords, JobFailure, LockTicket, LONGEST_TIMER } from "./app-host-browser";
 import type { Job, JobInputs } from "./app-host-core";
 
 type Answers = ConstructorParameters<typeof BrowserJobs>[0]["answer"];
@@ -115,6 +115,12 @@ describe("an app's browser store", () => {
     const sealed = raw.get("key:token") as { bytes: ArrayBuffer };
     expect(new TextDecoder().decode(sealed.bytes)).not.toContain("secret");
     expect((raw.get("master") as CryptoKey).extractable).toBe(false);
+  });
+
+  it("still reads a key after another one was written", async () => {
+    const store = openStore(appName());
+    for (const [key, byte] of [["one", 1], ["two", 2]] as const) await store.perform(job("key-write", { key, bytes: new Uint8Array([byte]) }), live);
+    for (const [key, byte] of [["one", 1], ["two", 2]] as const) expect(await store.perform(job("key-read", { key }), live)).toEqual(new Uint8Array([byte]));
   });
 
   it("keeps the last of two keys written at once", async () => {
@@ -384,6 +390,8 @@ describe("an app's jobs", () => {
     expect(bytes.subarray(65_536).some((byte) => byte !== 0)).toBe(true);
     jobs.start(job("random", { count: 2 ** 20 + 1 }, "b"), 1);
     await expect.poll(() => answers[1]).toEqual(["b", 1, { ok: false, error: "refused" }]);
+    jobs.start(job("random", { count: 2 ** 20 }, "c"), 1);
+    await expect.poll(() => answers[2]).toMatchObject(["c", 1, { ok: true }]);
   });
 
   it("tells the brain only the reasons core lists, and reports an app's own mistake", async () => {
@@ -577,6 +585,31 @@ describe("an app's jobs", () => {
     expect(answers).toEqual([]);
     await jobs.cancel("a", 1);
     expect(asked[1]!.signal.aborted).toBe(true);
+  });
+
+  it("waits for its saves, or stops them, and leaves its other jobs alone", async () => {
+    const signals: Record<string, AbortSignal> = {};
+    const { jobs, store } = setUp({ actions: { go: (_input, signal) => { signals.action = signal; return new Promise(() => {}); } } });
+    const ends: Record<string, () => void> = {};
+    vi.spyOn(store, "perform").mockImplementation((one, signal) => new Promise((resolve) => { signals[one.id] = signal; ends[one.id] = () => resolve(null); }));
+    jobs.start(job("action", { name: "go", input: null }, "go"), 1);
+    jobs.start({ ...write("list", 1), id: "lands" }, 1);
+    await expect.poll(() => Object.keys(signals)).toHaveLength(2);
+    let saved = false;
+    const saving = jobs.saved().then(() => { saved = true; });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(saved).toBe(false);
+    ends.lands!();
+    await saving;
+    jobs.start({ ...write("list", 2), id: "stopped" }, 1);
+    await expect.poll(() => signals.stopped).toBeDefined();
+    await jobs.stopSaves();
+    expect(signals.stopped!.aborted).toBe(true);
+    expect(signals.action!.aborted).toBe(false);
+  });
+
+  it("has words for an error that has none", () => {
+    expect(inWords(Object.create(null))).toBe("an error that can't be put in words");
   });
 
   it("lets a save and a finish job end, and stops the rest", async () => {
