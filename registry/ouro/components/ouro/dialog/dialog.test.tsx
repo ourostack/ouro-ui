@@ -1258,12 +1258,16 @@ describe("centered dialog", () => {
 
   it("restores the same popup and body when whole-popup scrolling is disabled", async () => {
     await page.viewport(800, 320);
+    const observeResize = vi.spyOn(ResizeObserver.prototype, "observe");
+    const disconnectResize = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    const observeMutations = vi.spyOn(MutationObserver.prototype, "observe");
+    const disconnectMutations = vi.spyOn(MutationObserver.prototype, "disconnect");
     const parts = (enabled: boolean) => (
       <DialogRoot open>
         <DialogPortal>
           <DialogBackdrop />
           <DialogViewport>
-            <DialogPopupUnchecked size="md" scrollFallback={enabled}>
+            <DialogPopupUnchecked size="md" scrollFallback={enabled} style={{ overflowY: "scroll" }}>
               <div data-ouro-dialog-header="" style={{ height: 240, flexShrink: 0 }}>
                 <DialogTitle>Review recipe</DialogTitle>
               </div>
@@ -1280,16 +1284,47 @@ describe("centered dialog", () => {
     const body = element.querySelector<HTMLElement>("[data-slot=dialog-body]")!;
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
     expect(body.style.flex).toBe("0 0 auto");
+    const resize = observeResize.mock.contexts[observeResize.mock.calls.findLastIndex(([target]) => target === body)];
+    const mutations = observeMutations.mock.contexts[observeMutations.mock.calls.findLastIndex(([target, options]) => target === element && options?.childList)];
+    expect(resize).toBeDefined();
+    expect(mutations).toBeDefined();
+    const resizeStops = disconnectResize.mock.contexts.filter((observer) => observer === resize).length;
+    const mutationStops = disconnectMutations.mock.contexts.filter((observer) => observer === mutations).length;
     await rerender(parts(false));
     expect(popup()).toBe(element);
     expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
-    expect(element.style.overflowY).toBe("");
+    expect(element.style.overflowY).toBe("scroll");
     expect(body.style.flex).toBe("");
+    expect(disconnectResize.mock.contexts.filter((observer) => observer === resize).length).toBeGreaterThan(resizeStops);
+    expect(disconnectMutations.mock.contexts.filter((observer) => observer === mutations).length).toBeGreaterThan(mutationStops);
     element.scrollTop = 0;
     element.querySelector<HTMLButtonElement>("button")!.focus({ preventScroll: true });
     await nextFrame();
     expect(element.scrollTop).toBe(0);
     expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+  });
+
+  it("leaves a parts-only popup's scrolling to its composed content", async () => {
+    await page.viewport(800, 320);
+    await render(
+      <DialogRoot open>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogViewport>
+            <DialogPopup size="md">
+              <div data-ouro-dialog-header="" style={{ height: 240, flexShrink: 0 }}>
+                <DialogTitle>Review recipe</DialogTitle>
+              </div>
+              <DialogContent><div style={{ height: 400 }}>Recipe details</div></DialogContent>
+              <DialogFooter><Button>Save changes</Button></DialogFooter>
+            </DialogPopup>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>,
+    );
+    await settled();
+    expect(popup()!.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    expect(getComputedStyle(popup()!).overflowY).toBe("visible");
   });
 
   it("marks the popup and backdrop with data-ouro, and the portal isolates its stacking", async () => {
