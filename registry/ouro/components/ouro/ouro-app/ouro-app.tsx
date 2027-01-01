@@ -341,7 +341,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   // After the one above, so what the app asks for is where focus ends.
   useLayoutEffect(() => {
     if (!focus) return;
-    const at = root.current!.querySelector<HTMLElement>(`[data-ouro-screen-node="${CSS.escape(focus.id)}"]`);
+    const at = root.current!.querySelector<HTMLElement>(`[data-ouro-screen-id="${CSS.escape(focus.id)}"]`);
     if (at) focusOn(at.hasAttribute("data-ouro-screen-slot") ? [...at.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? at.querySelector<HTMLElement>('[data-slot="ouro-screen-part"] > *') : at);
   }, [focus]);
 

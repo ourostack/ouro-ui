@@ -664,9 +664,9 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
   [id, parts]);
   /* istanbul ignore next @preserve -- the server has no document (one that fakes it leaves the parts to the browser); the Next install test reads this HTML */
   // Stryker disable next-line ConditionalExpression,StringLiteral,ArithmeticOperator: tests run in a browser; the Next install test reads the server's HTML.
-  if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-node={id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
+  if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-id={id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
   // The server's HTML for the part stays in the slot while React hydrates, until the part takes its place.
-  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-node={id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
+  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-id={id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
 }
 
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
@@ -687,7 +687,7 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   },
   // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
   [id, parts]);
-  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} data-ouro-screen-id={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 function loseButton(parts: Parts, id: string): void {
@@ -705,7 +705,7 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
   const label = p["@label"] as string | undefined;
   const children = () => node.children.map((child) => draw(child, pen));
   const key = node.id;
-  const at = { "data-ouro-screen-node": node.id };
+  const at = { "data-ouro-screen-id": node.id };
   switch (node.component) {
     case "Card": {
       const [first, ...rest] = node.children;

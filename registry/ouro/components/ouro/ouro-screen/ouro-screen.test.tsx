@@ -2208,6 +2208,28 @@ describe("OuroScreen checks events against what is in use now", () => {
     await expect.poll(() => events.mock.calls.map(([event]) => event.id)).toEqual(["wheel", "delete", "delete"]);
   });
 
+  it("tells the app of an event it refused, and only of that one", async () => {
+    const tree = node("root", "Stack", {}, [node("wheel", "App.Wheel", { label: "Wheel" }), button()]);
+    const [events, refused] = [vi.fn<OuroScreenProps["onEvent"]>(() => tree), vi.fn()];
+    const components = { "App.Wheel": ({ emit }: OuroScreenPartProps) => <button data-test-harness data-spin onClick={() => emit("spin")}>Spin</button> };
+    const { host } = await mount(<OuroScreen {...props(tree, events)} catalog={spinning(["stop"])} components={components} onRefused={refused} />);
+    await act(async () => { find(host, "[data-spin]").click(); find(host, "[data-ouro-screen-node]").click(); });
+    await expect.poll(() => events.mock.calls.map(([event]) => event.id)).toEqual(["delete"]);
+    expect(refused.mock.calls).toEqual([[{ id: "wheel", event: "spin" }]]);
+  });
+
+  it("has every node's id in the page, so an app can find the one it means", async () => {
+    const all = [
+      node("card", "Card", {}, [node("heading", "Heading", { text: "Title" })]), node("row", "Stack", { direction: "horizontal" }, [button()]),
+      node("text", "Text", { text: "Words" }), node("image", "Image", { url: "data:,", description: "Lemon" }), node("badge", "Badge", { text: "New" }),
+      node("list", "List", { items: ["One"] }), node("steps", "List", { items: ["One"], ordered: true }), node("details", "DescriptionList", { items: [{ term: "Time", detail: "Noon" }] }),
+      node("line", "Separator"), node("alert", "Alert", { title: "Saved" }), node("wheel", "App.Wheel", { label: "Wheel" }),
+    ];
+    const { host } = await mount(<OuroScreen {...props(node("root", "Stack", {}, all))} catalog={spinning([])} components={{ "App.Wheel": () => <span>Wheel</span> }} />);
+    expect([...host.querySelectorAll("[data-ouro-screen-id]")].map((element) => element.getAttribute("data-ouro-screen-id")).sort())
+      .toEqual(["root", "delete", "heading", ...all.map(({ id }) => id)].sort());
+  });
+
   it("draws a good tree after a first one with problems", async () => {
     const report = vi.fn();
     const { host, root } = await mount(<OuroScreen {...props(button({ unexpected: true }))} onProblems={report} />);
