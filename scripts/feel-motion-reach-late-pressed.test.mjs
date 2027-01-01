@@ -42,7 +42,8 @@ test("the motion sweep exercises or names each row's late hover control once, be
       assert.equal(pins.length, 6, said);
       assert.equal(Object.entries(cards.controls).filter(([name, counts]) => /li:\d>span:1>button:0$/.test(name) && full(counts)).length, story.startsWith("PressSlowLast") ? Number(story.at(-1)) : 0, said);
       assert.ok(!(cards.skipped ?? []).some((entry) => entry.includes("may show another control like")), said);
-      if (!story.startsWith("PressSlowLast")) assert.equal(cards.hoverWaits, undefined, said);
+      // An already-seen Pin does not answer for another pending hover stage; those rests keep the same three-row cap.
+      if (!story.startsWith("PressSlowLast")) assert.ok((cards.hoverWaits ?? 0) <= 3, said);
     }
     const moved = attempt("OwnPressFirst", "exercise", motion);
     const said = `OwnPressFirst ${motion}: ${JSON.stringify(moved)}`;

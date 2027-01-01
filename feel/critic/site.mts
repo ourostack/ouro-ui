@@ -24,6 +24,15 @@ export interface SiteLook {
   dark: boolean;
 }
 
+/** A page's words, as a laptop shows them, with what it folds away opened. */
+export interface SitePage {
+  id: string;
+  address: string;
+  title: string;
+  words: string;
+  file: string;
+}
+
 /** Each page is cut into columns this tall, side by side, so its text stays large enough to read. */
 const COLUMN = 1600;
 const COLUMNS = { phone: 5, laptop: 2 };
@@ -130,4 +139,71 @@ export async function lookAtSite(addresses: string[], out: string, { most = 12, 
     await Promise.all(open.map((b) => b.close()));
   }
   return { pictures, left, dark };
+}
+
+/** Reads the words of every page linked from `addresses` on the same hosts, nearest first, up to `most` pages. */
+export async function readSite(addresses: string[], out: string, { most = 60, timeoutMs = 60000 } = {}): Promise<{ pages: SitePage[]; left: string[] }> {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  const hosts = new Set(addresses.map((a) => new URL(a).host));
+  const given = new Set(addresses.map(plain));
+  const found = [...given];
+  const landed = new Set<string>();
+  const pages: SitePage[] = [];
+  const left: string[] = [];
+  const browser = await launchBrowser(chromium);
+  try {
+    for (const address of found) {
+      if (pages.length === most) {
+        left.push(address);
+        continue;
+      }
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+      try {
+        const answer = await page.goto(address, { timeout: timeoutMs });
+        if (answer && !(answer.headers()["content-type"] ?? "text/html").includes("html")) {
+          if (given.has(address)) throw new Error("it is a file, not a page");
+          continue;
+        }
+        const read = () => page.evaluate(() => {
+          for (const fold of document.querySelectorAll("details")) fold.open = true;
+          return { title: document.title, words: document.body.innerText.trim(), links: Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href]"), (a) => a.href) };
+        });
+        // A page that sends its reader on by itself is read where they end up.
+        const sentOn = await page.locator('meta[http-equiv="refresh" i]').count().catch(() => 1);
+        if (sentOn) await page.waitForURL((url) => plain(url.href) !== plain(answer?.url() ?? address), { timeout: 5000 }).catch(() => {});
+        const { title, words, links } = await read().catch(async () => {
+          await page.waitForLoadState("load", { timeout: timeoutMs });
+          return read();
+        });
+        const at = plain(page.url());
+        if (given.has(address)) hosts.add(new URL(at).host);
+        if (landed.has(at) || !hosts.has(new URL(at).host)) continue;
+        // An error page's words are the server's, not the site's.
+        if (answer && answer.status() >= 400) {
+          if (given.has(address)) throw new Error(`it answered ${answer.status()}`);
+          left.push(`${address} (it answered ${answer.status()})`);
+          continue;
+        }
+        landed.add(at);
+        const id = `w${pages.length + 1}`;
+        const file = join(out, `${id}.txt`);
+        writeFileSync(file, `${at}\n\n${words}\n`);
+        pages.push({ id, address: at, title, words, file });
+        for (const to of links) {
+          if (!/^https?:/.test(to) || !URL.canParse(to) || !hosts.has(new URL(to).host) || ASSET.test(new URL(to).pathname)) continue;
+          if (!found.includes(plain(to))) found.push(plain(to));
+        }
+      } catch (error) {
+        if (given.has(address)) throw new Error(`could not open ${address}: ${(error as Error).message.split("\n")[0]}`, { cause: error });
+        // A link that downloads a file or opens an app leads to no page, so no words are missing.
+        if (!/Download is starting|ERR_ABORTED/.test((error as Error).message)) left.push(address);
+      } finally {
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  return { pages, left };
 }

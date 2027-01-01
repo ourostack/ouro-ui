@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="640" viewBox="0 0 390 640">
+  <rect width="390" height="640" fill="#f3f4f6"/>
+  <rect x="24" y="100" width="342" height="290" rx="18" fill="white"/>
+  <g font-family="sans-serif">
+    <text x="24" y="74" font-size="26" fill="#20242c" font-weight="bold">Settings</text>
+    <text x="44" y="140" font-size="17" fill="#20242c">Tell me when my ride changes</text>
+    <text x="44" y="162" font-size="13" fill="#5c6370">A new time, driver or stop.</text>
+    <rect x="306" y="126" width="46" height="28" rx="14" fill="#1f7a5c"/><circle cx="338" cy="140" r="11" fill="white"/>
+    <text x="44" y="212" font-size="17" fill="#20242c">Put rides in my calendar</text>
+    <text x="44" y="234" font-size="13" fill="#5c6370">They show beside your own plans.</text>
+    <rect x="306" y="198" width="46" height="28" rx="14" fill="#c4c8cf"/><circle cx="320" cy="212" r="11" fill="white"/>
+    <text x="44" y="284" font-size="17" fill="#20242c">Dark map</text>
+    <text x="44" y="306" font-size="13" fill="#5c6370">Easier to look at before sunrise.</text>
+    <rect x="306" y="270" width="46" height="28" rx="14" fill="#c4c8cf"/><circle cx="320" cy="284" r="11" fill="white"/>
+    <text x="44" y="356" font-size="17" fill="#b3261e">Leave this school run</text>
+  </g>
+</svg>
