@@ -24,7 +24,8 @@ export interface ProbeService {
   hello(): Promise<{ userAgent: string }>;
   /** Sends a command to the page and resolves with its reply. */
   send(command: Command): Promise<Reply>;
-  close(): void;
+  /** Stops serving, and rejects what is still waiting with `why`. */
+  close(why?: string): void;
 }
 
 /** The request's JSON body, or `undefined` when it is not JSON. */
@@ -137,10 +138,10 @@ export function serveWithProbe(root: string, probe: string): Promise<ProbeServic
           deliver();
           return reply;
         },
-        close() {
+        close(why = "Ouro Feel's probe service is closed.") {
           if (closed) return;
           closed = true;
-          const error = new Error("Ouro Feel's probe service is closed.");
+          const error = new Error(why);
           for (const waiter of hellos.splice(0)) waiter.reject(error);
           for (const waiter of replies.values()) waiter.reject(error);
           replies.clear();

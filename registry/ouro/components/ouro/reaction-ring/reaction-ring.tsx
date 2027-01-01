@@ -62,6 +62,7 @@ function nextControl(trigger: HTMLButtonElement): HTMLElement | null {
 export function ReactionRing({ label, closeLabel = "Close", open = false, disabled = false, centre, reactions, onPress }: ReactionRingProps): JSX.Element {
   useDevWarnings("ReactionRing", undefined);
   const [shown, setShown] = useState(() => open && !disabled);
+  // Stryker disable next-line BooleanLiteral: an open ring is measured before it is painted.
   const [placement, setPlacement] = useState<Placement>({ panel: true, left: 0, top: 0, triggerLeft: 0, triggerTop: 0, fontSize: 16 });
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -87,7 +88,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
     let top = 0;
     let panel = reactions.length > 10;
     if (!panel && height >= disc && Math.max(start, end) >= disc + gap) {
-      const right = end === start ? !rtl : end > start;
+      const right = rtl ? end > start : end >= start;
       left = right ? rect.right + gap : rect.left - gap - disc;
       top = Math.max(0, Math.min(height - disc, rect.top + rect.height / 2 - disc / 2));
     } else if (!panel && width >= disc && Math.max(above, below) >= disc + gap) {
@@ -167,7 +168,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
               : "pointer-events-auto fixed box-border size-[14em] rounded-full border border-solid border-border bg-popover text-popover-foreground shadow-(--shadow-lg)"}
             style={placement.panel ? undefined : { left: placement.left, top: placement.top }}
           >
-            {!placement.panel && <div data-slot="reaction-ring-centre" aria-hidden="true" inert className="pointer-events-none absolute left-1/2 top-1/2 flex size-[2.75em] -translate-1/2 items-center justify-center">{centre}</div>}
+            {!placement.panel && <div data-slot="reaction-ring-centre" aria-hidden="true" inert className="pointer-events-none absolute left-1/2 top-1/2 flex size-[2.75em] -translate-1/2 items-center justify-center whitespace-nowrap">{centre}</div>}
             {reactions.map((reaction, index) => {
               const point = place(index, reactions.length);
               return (

@@ -160,7 +160,12 @@ const isStoreJob = (job: JobRecord, protocol: AppHostProtocol): boolean => proto
 const finished = (host: AppHostModel): boolean => ["closing", "stopped", "fallback"].includes(host.phase);
 const closing = (host: AppHostModel): boolean =>
   [host.active, ...host.queue].some((item) => said(item, "state") === "closing");
-const callEntry = (call: CallMessage | { change: "link"; value: string }, id: string, tries = 0): InboxEntry => ({
+/**
+ * A link or a push, as the inbox holds it.
+ *
+ * @internal
+ */
+export const callEntry = (call: CallMessage | { change: "link"; value: string }, id: string, tries = 0): InboxEntry => ({
   id, value: { [call.change]: call.value }, ...(tries > 0 ? { tries } : {}),
 });
 function keepCallOnArrival(
@@ -357,6 +362,23 @@ function clearWaitingEvents(host: AppHostModel, effects: Effect[]): void {
     }
   }
   host.queue = host.queue.filter((item) => !isQueuedEvent(item));
+}
+
+/**
+ * What the app was opened for, and the links and pushes its brain hasn't answered. A web host that ends with the lock
+ * puts these in the inbox.
+ *
+ * Use the `closing` message instead when the brain should hear of it.
+ *
+ * @internal
+ */
+export function unansweredCalls(host: AppHostModel): InboxEntry[] {
+  const { openedWith, activeCall, queue } = host;
+  const calls = [...(activeCall ? [activeCall] : []), ...queue.filter(isQueuedCall)];
+  return [
+    ...(openedWith ? [callEntry({ change: "link", value: openedWith.link }, openedWith.keepAs, openedWith.tries)] : []),
+    ...calls.map((call) => callEntry(call.message, call.keepAs)),
+  ];
 }
 
 function preserveWaitingCalls(host: AppHostModel, effects: Effect[]): void {

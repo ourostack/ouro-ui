@@ -83,6 +83,7 @@ describe("ReactionRing", () => {
   it("closes with its close button and does not reopen when the open prop changes", async () => {
     const rerender = await render(<ReactionRing label="React" reactions={items} open />);
     await page.getByRole("button", { name: "Close" }).click();
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
     await rerender(<ReactionRing label="React" reactions={items} open={false} />);
     await rerender(<ReactionRing label="React" reactions={items} open />);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -169,8 +170,7 @@ describe("ReactionRing", () => {
       ({ trigger, disc } = bounds());
       expect(disc.left).toBe(trigger.right + 8);
       document.documentElement.dir = "rtl";
-      await page.viewport(901, 700);
-      await page.viewport(900, 700);
+      await move(428, 300);
       ({ trigger, disc } = bounds());
       expect(disc.right).toBe(trigger.left - 8);
 
@@ -185,6 +185,35 @@ describe("ReactionRing", () => {
     } finally {
       document.documentElement.dir = previous;
     }
+  });
+
+  it("puts the disc where it just fits, level with the button and inside the window, and a panel where it doesn't", async () => {
+    // [window width, window height, button left, button top], and the disc's left and top, or null for the panel.
+    const cases: [number, number, number, number, [number, number] | null][] = [
+      [900, 700, 20, 300, [72, 210]],
+      [900, 700, 20, 10, [72, 0]],
+      [900, 700, 20, 640, [72, 476]],
+      [900, 224, 20, 90, [72, 0]],
+      [900, 223, 20, 90, null],
+      [296, 700, 20, 300, [72, 210]],
+      [295, 700, 20, 300, [0, 352]],
+      [270, 700, 220, 300, [46, 352]],
+      [300, 700, 128, 328, [38, 380]],
+      [224, 276, 90, 0, [0, 52]],
+      [224, 275, 90, 0, null],
+      [223, 700, 90, 300, null],
+    ];
+    const view = (left: number, top: number) => <div style={{ position: "fixed", left, top }}><ReactionRing label="React" reactions={items} open /></div>;
+    const rerender = await render(view(0, 0));
+    const shown = [];
+    for (const [width, height, left, top] of cases) {
+      await page.viewport(width, height);
+      await rerender(view(left, top));
+      await act(async () => window.dispatchEvent(new Event("resize")));
+      const disc = document.querySelector('[data-presentation="disc"]')?.getBoundingClientRect();
+      shown.push([width, height, left, top, disc ? [disc.left, disc.top] : null]);
+    }
+    expect(shown).toEqual(cases);
   });
 
   it("centres the artwork and fallback panel in a right-to-left page", async () => {

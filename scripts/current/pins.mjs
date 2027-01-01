@@ -249,8 +249,9 @@ export function findPins(path, text) {
     // Ouro UI for Apple, Windows and Android: what each vendors from core, file by file, with its hash (#7224).
     const data = JSON.parse(text);
     if (typeof data.coreTag === "string" && data.files && typeof data.files === "object") {
-      const tags = [data.coreTag, ...provenanceEntries(data).map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag));
-      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: [...new Set(tags)] });
+      const entries = provenanceEntries(data);
+      const tags = (items) => [...new Set([data.coreTag, ...items.map((entry) => entry.tag)].filter((tag) => !COMMIT.test(tag)))];
+      pins.push({ kind: "core-provenance", file: path, follows: "core", current: data.coreTag, tags: tags(entries.filter((entry) => !hostCases(entry, data))), allTags: tags(entries), hostCases: entries.filter((entry) => hostCases(entry, data)).map(({ path: file, tag }) => ({ file, tag, ...(COMMIT.test(tag) ? { commit: tag } : {}) })) });
     }
   } else if (base === "upstream-sources.lock.json") {
     for (const source of JSON.parse(text).sources ?? []) {
@@ -302,11 +303,18 @@ export const isAppleCommit = (pin) => ["swiftpm", "swiftpm-resolved", "xcodegen"
 /**
  * Whether a pin is behind the release it follows. A vendored commit is behind unless it is the release's commit, and a
  * Desk lock says itself (`behind`), since a pin moved by hand can be past the release Ouro Current moves it to. A
- * core-provenance.json is behind while any tag in it is. A commit pin of Ouro UI for Apple says itself too: it is behind
- * once the release has that commit, since an older release would take the change it was pinned for back out. A NuGet or
- * Gradle pin is behind only a later release, since the one its registry serves can be older than the pin.
+ * core-provenance.json is behind while any tag other than a separately pinned host case is. A commit pin of Ouro UI for
+ * Apple says itself too: it is behind once the release has that commit, since an older release would take the change it was
+ * pinned for back out. A NuGet or Gradle pin is behind only a later release, since the one its registry serves can be older
+ * than the pin.
  */
 export const isBehind = (pin, release) => (pin.kind === "desk-lock" || isAppleCommit(pin) ? Boolean(pin.behind) : pin.kind === "core-provenance" ? pin.tags.some((tag) => bare(tag) !== bare(release.tag)) : pin.kind === "vendor-lock" ? pin.commit !== release.sha : ["nuget", "gradle"].includes(pin.kind) ? isBefore(pin.current, release.tag) : bare(pin.current) !== bare(release.tag));
+
+/**
+ * The host cases a record that is otherwise on the release still holds at an older tag. They don't make the pin behind,
+ * since a new pull request could not move them, so the run and the public page name them instead.
+ */
+export const laggingHostCases = (pin, release) => (pin.hostCases && !isBehind(pin, release) ? pin.hostCases.filter(({ tag }) => bare(tag) !== bare(release.tag)) : []);
 
 // ---- Updaters: each takes the pin, the file's text, the release, and `ctx` (tarballs, assets, the consumer's files) ----
 
@@ -1416,8 +1424,9 @@ async function updateVendorLock(pin, text, release, ctx) {
   // the old side is the commit the lock had.
   const checking = !asset && source.files.some((file) => CHECK_SOURCE.test(file.sourcePath));
   const brought = checking ? newCheckRules(await ctx.tarball(pin.follows, pin.commit), await ctx.tarball(pin.follows, release.tag), pin.current, release) : { rules: [], notes: [] };
-  // A vendored file that now imports a file beside it (`xray.ts` importing `./xray.kit.mts`) needs that file too: it is
-  // vendored beside it, and so is what it imports in turn.
+  // A vendored file that now imports a file beside it (`xray.ts` importing `./xray.kit.mts`) needs that file too, and
+  // so does one that opens a file beside it (`processes.mts` running `job.ps1`): it is vendored beside it, and so is what
+  // it imports or opens in turn.
   const added = asset ? [] : followImports(source.files, files, read);
   const axFix = asset || !ctx.consumerFile ? { files: {}, notes: [] } : await axImportFix(async (path) => (await ctx.consumerFile(path)) ?? undefined, source.files, files);
   Object.assign(files, axFix.files);
@@ -1435,7 +1444,7 @@ async function updateVendorLock(pin, text, release, ctx) {
   files[pin.file] = edited !== null && same(edited) ? edited : `${JSON.stringify(lock, null, 2)}\n`;
   const notes = [];
   if (moves.length) notes.push(`Follows the files ${REPOS[pin.follows]} renamed: ${moves.map((move) => `\`${move.from}\` is now \`${move.to}\``).join(", ")}${Object.keys(followed).length ? `, and so do the imports in ${list(Object.keys(followed))}` : ""}.`);
-  if (added.length) notes.push(`Vendors what the updated files now import: ${list(added.map((file) => file.generatedPath))}.`);
+  if (added.length) notes.push(`Vendors what the updated files now import or open: ${list(added.map((file) => file.generatedPath))}.`);
   notes.push(...axFix.notes);
   // The entry added above resolves the vendored files' `#ouro-ax/*`; otherwise the pull request says what is missing.
   if (Object.keys(axFix.files).length === 0) notes.push(...(await unresolvedAxImports(source.files, files, ctx)));
@@ -1482,6 +1491,19 @@ const relativeImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\
 
 /** The registry's own imports a module names: `from "@/registry/ouro/lib/ouro/x"`. */
 const registryImports = (text) => [...text.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']@\/(registry\/ouro\/[^"']+)["']/g)].map((match) => match[1]);
+
+/**
+ * The files in its own folder that a module opens by name: `join(HERE, "job.ps1")`, where `HERE` is the module's folder,
+ * `new URL("./job.ps1", import.meta.url)`, and the hooks in `register("./hooks.ts", import.meta.url)`. One in a folder above is left out: it can be the repository's own.
+ */
+const filesOpenedBeside = (text) => {
+  const folder = String.raw`(?:\w+\.)?dirname\(\s*(?:\w+\.)?fileURLToPath\(\s*import\.meta\.url\s*\)\s*\)|import\.meta\.dirname`;
+  const names = [...text.matchAll(new RegExp(String.raw`\b(?:const|let|var)\s+(\w+)\s*=\s*(?:${folder})\s*(?:[;\n]|$)`, "g"))].map((match) => match[1]);
+  const joins = new RegExp(String.raw`\b(?:join|resolve)\(\s*(?:${[folder, ...names.map((name) => String.raw`\b${name}\b`)].join("|")})((?:\s*,\s*(?:"[^"\n]+"|'[^'\n]+'))+)\s*,?\s*\)`, "g");
+  const joined = [...text.matchAll(joins)].map((match) => posix.join(...[...match[1].matchAll(/["']([^"']+)["']/g)].map((part) => part[1])));
+  const urls = [...text.matchAll(/\b(?:new URL|register)\(\s*["']([^"']+)["']\s*,\s*import\.meta\.url\s*,?\s*\)/g)].map((match) => posix.normalize(match[1]));
+  return [...joined, ...urls].filter((path) => !/^(?:\.\.?(?:\/|$)|\/|\w+:)/.test(path)).map((path) => `./${path}`);
+};
 
 /** Ouro AX's package import, and the registry folder it names. */
 const AX_IMPORT = "#ouro-ax/";
@@ -1533,10 +1555,10 @@ const insertAt = (entries, sourcePath) => {
 };
 
 /**
- * Adds to a lock source each file a vendored module imports by a relative path that the source does not list yet,
- * from the same commit, at the same place relative to its importer. An Ouro HX file imports others as `@/registry/ouro/...`,
- * which only a vendored copy of the registry's own folders can resolve, so a source that keeps them gets those files too.
- * Returns the entries added, in the lock's order.
+ * Adds to a lock source each file a vendored module imports by a relative path, or opens in its own folder by name,
+ * and that the source does not list yet, from the same commit, at the same place relative to its importer. An Ouro HX
+ * file imports others as `@/registry/ouro/...`, which only a vendored copy of the registry's own folders can resolve, so
+ * a source that keeps them gets those files too. Returns the entries added, in the lock's order.
  */
 function followImports(entries, files, read) {
   const listed = new Set(entries.map((entry) => entry.sourcePath));
@@ -1546,7 +1568,8 @@ function followImports(entries, files, read) {
     const entry = queue.shift();
     const bytes = files[entry.generatedPath];
     if (!bytes || !/\.[cm]?[jt]sx?$/.test(entry.sourcePath)) continue;
-    for (const spec of relativeImports(bytes.toString("utf8"))) {
+    const module = bytes.toString("utf8");
+    for (const spec of [...relativeImports(module), ...filesOpenedBeside(module)]) {
       // `#ouro-ax/x.ts` is Ouro AX's own `registry/ouro/ax/x.ts`, vendored beside the source's other Ouro AX files.
       const ax = spec.startsWith(AX_IMPORT) ? axFolderOf(entries) : null;
       if (spec.startsWith(AX_IMPORT) && !ax) continue;
@@ -1644,6 +1667,12 @@ function provenanceEntries(data) {
   return entries;
 }
 
+function hostCases(entry, data) {
+  if (posix.basename(entry.path) !== "app-host.cases.json") return false;
+  return entry.section === "assets" || entry.section === "tree" ||
+    (typeof data.files[entry.path] === "object" && Boolean(data.files[entry.path].coreTag));
+}
+
 const inDist = (from) => from.startsWith("dist/");
 
 /**
@@ -1684,10 +1713,9 @@ function changedBeyondVersion(before, after, oldTag, newTag) {
 }
 
 /**
- * core-provenance.json, in Ouro UI for Apple's, Windows' and Android's shapes: every file it records moves to the
- * release together, since each kit's check compares them all with core. The files under dist/ come from the release's
- * dist asset, and the others from core's source tree at the tag. One edited here, or that the release no longer has,
- * holds the whole record back and is named.
+ * core-provenance.json, in Ouro UI for Apple's, Windows' and Android's shapes. Files move together except changed host
+ * cases that have their own tag. Files under dist/ come from the release asset, and others from the source tree.
+ * One edited here, or that the release no longer has, holds the whole record back and is named.
  */
 async function updateCoreProvenance(pin, text, release, ctx) {
   const data = JSON.parse(text);
@@ -1738,10 +1766,15 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const files = {};
   const changed = [];
   const stamped = [];
+  const deferred = [];
   const hashes = new Map();
   for (const entry of [...next, ...added]) {
     const bytes = inDist(entry.source) ? got.get(inDistAsset(entry.source)) : tree.get(entry.source);
     if (!bytes || (inDist(entry.source) && sha256(bytes) !== shipped[entry.source])) throw new Error(`${pin.file}: ${entry.source} in ${asset} is not the file its dist-manifest.json lists`);
+    if (entry.before && hostCases(entry, data) && !entry.before.equals(bytes)) {
+      deferred.push(entry);
+      continue;
+    }
     hashes.set(entry.path, sha256(bytes));
     if (entry.before?.equals(bytes)) continue;
     files[entry.path] = bytes;
@@ -1751,17 +1784,21 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   }
   for (const entry of dropped) files[entry.path] = null;
 
+  // A commit has no tag's shape to keep.
+  const moveTag = (old) => (COMMIT.test(old) ? release.tag : like(old, release.tag));
   const section = (name, old) => {
     const out = {};
     for (const [path, value] of Object.entries(old)) {
       // Its commit is written on it, since the section it may take it from moves to the release.
-      const stays = waiting.find((entry) => entry.section === name && entry.path === path);
+      const stays = [...waiting, ...deferred].find((entry) => entry.section === name && entry.path === path);
       if (stays) out[path] = typeof value === "string" ? value : { ...value, coreTag: stays.tag };
       else if (hashes.has(path)) {
         if (typeof value === "string") out[path] = hashes.get(path);
         else {
           const { coreTag, ...rest } = value;
-          out[path] = { ...(name === "assets" ? { coreTag: like(coreTag, release.tag) } : {}), ...rest, sha256: hashes.get(path) };
+          // Host cases keep a tag of their own, or the next change to them could not stay behind.
+          const own = name === "assets" || hostCases({ section: name, path }, data) && coreTag;
+          out[path] = { ...(own ? { coreTag: moveTag(coreTag) } : {}), ...rest, sha256: hashes.get(path) };
         }
       }
       for (const entry of added) {
@@ -1775,7 +1812,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   const moved = { ...data, coreTag: like(data.coreTag, release.tag) };
   if ("coreCommit" in data) moved.coreCommit = release.sha;
   moved.files = section("files", data.files);
-  if (data.tree) moved.tree = { ...data.tree, coreTag: like(data.tree.coreTag, release.tag), files: section("tree", data.tree.files) };
+  if (data.tree) moved.tree = { ...data.tree, coreTag: moveTag(data.tree.coreTag), files: section("tree", data.tree.files) };
   if (data.assets) moved.assets = section("assets", data.assets);
   files[pin.file] = `${JSON.stringify(moved, null, 2)}\n`;
 
@@ -1786,6 +1823,7 @@ async function updateCoreProvenance(pin, text, release, ctx) {
   if (added.length) notes.push(`${some(added.map((entry) => entry.path), "is", "are")} new in the release, in a folder this repository keeps whole.`);
   if (dropped.length) notes.push(`${some(dropped.map((entry) => entry.path), "goes", "go")}, since the release no longer has ${dropped.length === 1 ? "it" : "them"}.`);
   if (waiting.length) notes.push(`${some(waiting.map((entry) => entry.path), "stays", "stay")} at the core commit ${waiting.length === 1 ? "it is" : "they are"} pinned to, which the release does not have yet.`);
+  for (const entry of deferred) notes.push(`Leaves \`${entry.path}\` at \`${entry.tag}\`: core \`${release.tag}\` has newer app host cases. Update the host to pass them, then vendor the cases and update their provenance together.`);
   return { files, notes };
 }
 

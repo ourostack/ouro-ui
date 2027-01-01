@@ -1,12 +1,13 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type MouseEvent, type ReactNode } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
+import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
 import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
@@ -84,9 +85,11 @@ export interface OuroScreenProps {
 
 const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md", large: "lg" };
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
+/** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
+const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.ReactionRing", "Screen.Reaction"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.ReactionRing", "Screen.Reaction"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -667,9 +670,9 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
   return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
 }
 
-/** Keeps focus by id when a control moves, or hands it on when it leaves. */
-function useScreenControlFocus(id: string, parts: Parts) {
-  return useCallback((element: HTMLElement | null) => {
+/** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
+function useKeptFocus(id: string, parts: Parts): (element: HTMLElement | null) => () => void {
+  return useCallback((element) => {
     // React calls a ref that returns a cleanup only with the element.
     const button = element!;
     if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
@@ -683,16 +686,16 @@ function useScreenControlFocus(id: string, parts: Parts) {
 }
 
 function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
-  const keepFocus = useScreenControlFocus(id, pen.parts);
   // Not `disabled`, which would take focus from the person whose press turned the button off.
   const off = p.disabled === true;
   // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
   const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
+  const keepFocus = useKeptFocus(id, pen.parts);
   return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 function ScreenReaction({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
-  const keepFocus = useScreenControlFocus(id, pen.parts);
+  const keepFocus = useKeptFocus(id, pen.parts);
   return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
 }
 
@@ -701,11 +704,31 @@ function loseButton(parts: Parts, id: string): void {
   forgetAfterCommit(parts);
 }
 
+/** A row: its media and actions are the children those props name, and the rest are its content, in the tree's order. */
+function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  const actions = (p.actions ?? []) as string[];
+  const show = (child: ComposedNode) => draw(child, pen);
+  const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
+  const press = (event: MouseEvent) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
+  const row = {
+    title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
+    description: p.description as string | undefined,
+    variant: p.variant as ItemProps["variant"],
+    size: p.size as ItemProps["size"],
+    mediaSize: p.mediaSize as ItemProps["mediaSize"],
+    media: children.filter((child) => child.id === p.media).map(show)[0],
+    content: content.length > 0 && <Stack gap="sm" className={columnClass}>{content.map(show)}</Stack>,
+    actions: actions.length > 0 && actions.map((action) => show(children.find((child) => child.id === action)!)),
+  };
+  return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
+}
+
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
   if (node.component === "Screen.ReactionRing") {
     const p = node.props;
     const centre = node.children.find((child) => child.id === p.centre);
-    const reactions = node.children.filter((child) => child.component === "Screen.Reaction").map((child) => ({
+    const reactions = node.children.filter((child) => child !== centre).map((child) => ({
       id: child.id,
       label: (child.props["@label"] ?? child.props.label) as string,
       emoji: child.props.emoji as string,
@@ -727,12 +750,12 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     case "Card": {
       const [first, ...rest] = node.children;
       const media = first?.component === "Image" ? draw(first, pen) : undefined;
-      return <Card key={key} aria-label={label} media={media}><Stack gap="md">{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
+      return <Card key={key} aria-label={label} media={media}><Stack gap="md" className={columnClass}>{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
     }
     case "Stack":
       return p.direction === "horizontal"
         ? <Row key={key} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
-        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]}>{children()}</Stack>;
+        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
       return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
@@ -754,6 +777,8 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <Alert key={key} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Item":
+      return <ScreenItem key={key} node={node} label={label} pen={pen} />;
     case "Screen.Reaction":
       return <ScreenReaction key={key} node={node} label={label} pen={pen} />;
     default: {

@@ -569,7 +569,7 @@ const ungatedHover = (text) =>
       text.split(/[\s"'`]+/).filter((token) => {
         const parts = token.split(":");
         const at = parts.findIndex((part) => /^(group-|peer-)?hover(\/.+)?$/.test(part));
-        return at !== -1 && !!parts[at + 1] && !parts.slice(0, at).includes("pointer-fine");
+        return at !== -1 && parts.slice(at + 1).some(Boolean) && !parts.slice(0, at).includes("pointer-fine");
       }),
     ),
   ];
@@ -585,6 +585,8 @@ test("ungatedHover finds a hover variant with no pointer-fine before it", () => 
     "hover:[color:var(--accent)]",
     "hover:bg-[color:var(--accent)]",
   ]);
+  // An object's key (core's fillColors returns one) is no class.
+  assert.deepEqual(ungatedHover("return { fill, hover: shade(fill, 8) };"), []);
   assert.deepEqual(ungatedHover('"not-data-disabled:pointer-fine:hover:before:opacity-8 data-hovering:opacity-100 hover"'), []);
   assert.deepEqual(ungatedHover("interface Colors { hover: string; } const colors = { hover: value };"), []);
 });

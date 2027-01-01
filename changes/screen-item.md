@@ -1,0 +1,1 @@
+- Added: an app's screen can draw `Screen.Item` with media, content and actions; its row and controls send their own presses ([test](registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx "verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen > draws an item with independent content and action presses in reading order)")).

@@ -131,7 +131,7 @@ export const engines = ["chromium", "webkit"];
  * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine.
  */
 export const storiesPerShard = 65;
-export const fullShards = 12;
+export const fullShards = 18;
 
 /**
  * Files every story reads, or that decide what the gate checks: a change to one sweeps every story, whatever

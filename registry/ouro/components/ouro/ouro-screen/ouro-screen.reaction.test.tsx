@@ -59,6 +59,55 @@ describe("OuroScreen reactions", () => {
     expect(report).not.toHaveBeenCalled();
   });
 
+  it("opens the ring and presses a reaction once by pointer, by keyboard and as a screen reader does", async () => {
+    const tree = node("ring", "Screen.ReactionRing", { label: "React" }, [reaction("like", "Like")]);
+    const events: ScreenEventMessage[] = [];
+    const report = vi.fn();
+    await mount(<OuroScreen catalog={screenCatalog()} tree={tree} onProblems={report} onEvent={(event) => { events.push(event); return tree; }} />);
+    const ring = page.getByRole("button", { name: "React" });
+    const like = page.getByRole("button", { name: "Like" });
+    const shut = async () => {
+      await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+      await expect.element(ring).toHaveFocus();
+    };
+    await userEvent.click(ring);
+    await userEvent.click(like);
+    await shut();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(like).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await shut();
+    // A screen reader's press is a click with no pointer and no key before it.
+    await act(async () => (ring.element() as HTMLButtonElement).click());
+    await expect.element(like).toHaveFocus();
+    await act(async () => (like.element() as HTMLButtonElement).click());
+    await shut();
+    expect(events).toEqual(["pointer", "keyboard", "assistive-technology"].map((origin) => ({ id: "like", event: "press", origin })));
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("shows the named art in the middle, and each reaction as the tree gives it", async () => {
+    await page.viewport(900, 700);
+    try {
+      const tree = node("ring", "Screen.ReactionRing", { label: "React", centre: "pals", open: true }, [
+        node("pals", "Text", { text: "Two pals" }),
+        reaction("like", "Like", { mine: true }),
+        reaction("love", "Love", { disabled: true }),
+      ]);
+      const report = vi.fn();
+      await mount(<OuroScreen catalog={screenCatalog()} tree={tree} onProblems={report} onEvent={() => tree} />);
+      await expect.poll(() => document.querySelector('[data-slot="reaction-ring-centre"]')?.textContent).toBe("Two pals");
+      const shown = [...document.querySelectorAll<HTMLButtonElement>('[data-ouro="reaction"]')];
+      expect(shown.map((button) => [button.getAttribute("aria-label"), button.getAttribute("aria-pressed"), button.disabled])).toEqual([
+        ["Like", "true", false],
+        ["Love", "false", true],
+      ]);
+      expect(report).not.toHaveBeenCalled();
+    } finally {
+      await page.viewport(414, 896);
+    }
+  });
+
   it("sends only the chosen reaction, and a new tree does not reopen the ring", async () => {
     const tree = (mine = false) => node("ring", "Screen.ReactionRing", { label: "React", closeLabel: "Done", open: true }, [
       reaction("like", "Like", { mine }),

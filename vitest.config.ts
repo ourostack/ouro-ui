@@ -6,6 +6,7 @@ import type { BrowserCommand } from "vitest/node";
 import { fileURLToPath } from "node:url";
 import { writeMatrices } from "./scripts/control-matrix.mts";
 import { MotionReporter } from "./scripts/motion-reporter.mts";
+import { UnusedControlsReporter } from "./scripts/unused-controls-reporter.mts";
 import { shardArgument, TimedSequencer, TimingsReporter } from "./scripts/vitest-shards.mts";
 import { CoverageMaps, sharedInstrumenter } from "./scripts/shared-instrumenter.mts";
 import { WarmStories } from "./test/warm-stories.ts";
@@ -160,6 +161,7 @@ export default defineConfig({
       new CoverageMaps(),
       ...(browserShard ? [new WarmStories()] : []),
       ...(themes || conformance ? [] : [new MotionReporter()]),
+      ...(conformance ? [new UnusedControlsReporter()] : []),
       ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [headroom, new QuarantineReporter([headroom])] : [])] : []),
     ],
     coverage: {
@@ -273,7 +275,9 @@ export default defineConfig({
               test: {
                 name: "conformance",
                 expect: { poll: { timeout: 10_000 } },
-                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts"],
+                // The mouse is parked before each test, as in the other mouse projects: left where the last one pressed, it showed the
+                // next story a button that is there only while hovered, gone once the check moved the mouse (Message/ChatTimes).
+                setupFiles: [css, "./registry/ouro/lib/ouro/testing/setup.ts", "./registry/ouro/lib/ouro/testing/pointer-setup.ts"],
                 include: [`${conformanceTests}/*.test.{ts,tsx}`],
                 browser: {
                   enabled: true,

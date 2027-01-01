@@ -49,8 +49,8 @@ import itemGroupSpec from "./fixtures/hx-components/item-group.spec.json";
 import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
 import progressSpec from "./fixtures/hx-components/progress.spec.json";
 import reactionBarSpec from "./fixtures/hx-components/reaction-bar.spec.json";
-import reactionSpec from "./fixtures/hx-reactions/reaction.spec.json";
-import reactionRingSpec from "./fixtures/hx-reactions/reaction-ring.spec.json";
+import reactionSpec from "./fixtures/hx-components/reaction.spec.json";
+import reactionRingSpec from "./fixtures/hx-components/reaction-ring.spec.json";
 import segmentedControlSpec from "./fixtures/hx-components/segmented-control.spec.json";
 import selectSpec from "./fixtures/hx-components/select.spec.json";
 import separatorSpec from "./fixtures/hx-components/separator.spec.json";
@@ -81,7 +81,7 @@ interface Case {
   id: string;
   props: Record<string, unknown>;
   slots?: Record<string, string>;
-  agent: { name?: string };
+  agent: { role?: string; name?: string };
   focusOrder?: Stop[];
 }
 interface Spec {
@@ -141,7 +141,13 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
     </Badge>
   ),
   card: (c) => (
-    <Card title={String(c.props.title)} description={String(c.props.description)} action={<Button variant="soft">{c.slots!.action}</Button>}>
+    <Card
+      title={String(c.props.title)}
+      description={c.props.description as string | undefined}
+      variant={c.props.variant as "outline" | "plain" | undefined}
+      size={c.props.size as "md" | "sm" | undefined}
+      action={c.slots!.action && <Button variant="soft">{c.slots!.action}</Button>}
+    >
       <a href="#content" data-slot="content">{c.slots!.content}</a>
     </Card>
   ),
@@ -191,15 +197,23 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       <FieldControl />
     </Field>
   ),
-  item: (c) => (
-    <Item
-      title={String(c.props.title)}
-      description={String(c.props.description)}
-      mediaSize={c.props.mediaSize as "icon"}
-      actions={c.slots?.actions ? <Badge>{c.slots.actions}</Badge> : undefined}
-      {...(c.id === "pressable-with-badge" ? { onSelect: () => {} } : {})}
-    />
-  ),
+  item: (c) => {
+    // A slot core's focus order names holds a control; any other holds words.
+    const part = (slot: "content" | "actions") => {
+      const words = c.slots?.[slot];
+      return words && (c.focusOrder!.some((stop) => stop.slot === slot) ? <button type="button" data-slot={slot}>{words}</button> : <Badge>{words}</Badge>);
+    };
+    return (
+      <Item
+        title={String(c.props.title)}
+        description={String(c.props.description)}
+        mediaSize={c.props.mediaSize as "icon"}
+        content={part("content")}
+        actions={part("actions")}
+        {...(c.agent.role === "button" ? { onSelect: () => {} } : {})}
+      />
+    );
+  },
   "item-group": (c) => (
     <ItemGroup label={String(c.props.label)} empty={c.props.empty as string | undefined}>
       {c.slots?.items ? c.slots.items.split(", ").map((title) => <Item key={title} title={title} />) : undefined}

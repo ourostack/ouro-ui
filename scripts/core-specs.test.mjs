@@ -66,17 +66,6 @@ test("a core release that changes Turn updates its test fixture and pin", async 
   assert.equal(pin.files["test/fixtures/turn/turn.cases.json"].sha256, sha256(files.get("test/fixtures/turn/turn.cases.json")));
 });
 
-test("a core release that changes a reaction spec updates its separately pinned fixture", async () => {
-  const path = "test/fixtures/hx-reactions/reaction-ring.spec.json";
-  const { files, problems, unread } = await take({ "dist/hx/components/reaction-ring.spec.json": '{"new":1}\n' });
-  assert.deepEqual(problems, []);
-  assert.deepEqual(unread, []);
-  assert.equal(files.get(path).toString(), '{"new":1}\n');
-  const pin = JSON.parse(files.get("test/fixtures/hx-reactions/core.json"));
-  assert.equal(pin.coreTag, "v9.0.0");
-  assert.equal(pin.files[path].sha256, sha256(files.get(path)));
-});
-
 test("a copy edited here, or one the core release no longer has, stops every file and is named", async () => {
   const edited = await take({ [FROM]: "{}" }, (path) => (path === SPEC ? Buffer.from("edited") : committed(path)));
   assert.equal(edited.files.size, 0);

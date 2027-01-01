@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { execFile, spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, NEW_APP, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
+import { armDependabot, BRANCH, body, createSources, GIT_OBJECT_SETTLE, keepCurrent, keepRepo, main, parseEarlyRepositories, privateReason, publicView, repositoryWindowOffset, title, windowStart } from "./current.mjs";
 import { checkRulesSection, seedKnown } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, ouroPackages, takes } from "./pins.mjs";
@@ -302,7 +302,7 @@ test("Ouro HX moves a dependency and its npm lock with the installed item, keepi
   assert.deepEqual(resolved.packages[""].dependencies, updated.dependencies);
   assert.equal(updated.version, "1.0.1");
   assert.equal(resolved.version, updated.version);
-  assert.equal(result.pr.autoMerge, true);
+  assert.equal(result.pr.note, "it lands once every check has passed");
 });
 
 test("Ouro HX checks the app's pnpm importer, not another copy of the package, and verifies the new resolution", async () => {
@@ -329,13 +329,14 @@ test("Ouro HX checks the app's pnpm importer, not another copy of the package, a
   assert.equal(repo.fileAt(BRANCH, "web/pnpm-lock.yaml"), lock("1.10.0"));
   assert.equal(JSON.parse(repo.fileAt(BRANCH, "web/package.json")).devDependencies["@base-ui/react"], "^1.10.0");
   assert.equal(repo.fileAt(BRANCH, "package.json"), "{}");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   const again = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => {} });
   assert.equal(again.pr.autoMerge, false);
   assert.equal(repo.pulls[0].auto_merge, null);
   assert.equal(repo.fileAt(BRANCH, "web/package.json"), JSON.stringify(manifest));
   assert.equal(repo.fileAt(BRANCH, "web/pnpm-lock.yaml"), lock("1.9.0"));
   assert.match(repo.pulls[0].body, /pnpm add -D @base-ui\/react@\^1\.10\.0/);
-  assert.doesNotMatch(repo.pulls[0].body, /merges itself/);
+  assert.doesNotMatch(repo.pulls[0].body, /Ouro Current merges this pull request/);
   assert.deepEqual(lintMarkdown(repo.pulls[0].body, { file: "pull request body" }), []);
 });
 
@@ -346,7 +347,7 @@ test("Ouro HX leaves a compatible locked package alone and names the repair when
     const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => { throw Object.assign(new Error("private log"), { code: 1 }); } });
     assert.equal(repo.fileAt(BRANCH, "package-lock.json"), lock(version));
     assert.equal(JSON.parse(repo.fileAt(BRANCH, "package.json")).dependencies["@base-ui/react"], "^1.9.0");
-    assert.equal(result.pr.autoMerge, version === "1.11.0");
+    assert.equal(result.pr.note, version === "1.11.0" ? "it lands once every check has passed" : "package update needed");
     assert.doesNotMatch(repo.pulls[0].body, /private log|recharts/);
     if (version === "1.9.0") assert.match(repo.pulls[0].body, /npm install @base-ui\/react@\^1\.10\.0/);
     else assert.doesNotMatch(repo.pulls[0].body, /@base-ui/);
@@ -386,7 +387,7 @@ test("Ouro HX checks the minimum of installed test tooling without downgrading a
       "package-lock.json": JSON.stringify({ packages: { "node_modules/@base-ui/react": { version: "1.10.0" }, "node_modules/vitest": { version } } }),
     }, "", { devDependencies: ["vitest"], meta: { requires: { vitest: ">=4.1.11" } } });
     const result = await keepRepo(repo.gh, "o/r", RELEASES, { tarball, exec: async () => {} });
-    assert.equal(result.pr.autoMerge, version === "5.0.0");
+    assert.equal(result.pr.note, version === "5.0.0" ? "it lands once every check has passed" : "package update needed");
     if (version === "4.0.0") assert.match(repo.pulls[0].body, /npm install -D vitest@\^4\.1\.11/);
   }
 });
@@ -1436,6 +1437,36 @@ test("a vendored file that now imports a file beside it brings that file, and wh
   assert.deepEqual(update.notes.flatMap((note) => lintMarkdown(`- ${note}`, { file: "pull request body" })), []);
 });
 
+test("a vendored file that now opens a file in its own folder by name brings that file, and one from a folder above stays out", async () => {
+  // As housesitter vendors the census: `processes.mts`, newly imported, runs the `job.ps1` beside it.
+  const text = `${JSON.stringify({ schemaVersion: 1, sources: [{ id: "census", repository: "ourostack/ouro-ui", commit: "old", files: [
+    { sourcePath: "scripts/ouro-census/census.mts", generatedPath: "ax/scripts/ouro-census/census.mts", sha256: "a" },
+  ] }] }, null, 2)}\n`;
+  const tarball = new Map(Object.entries({
+    "package.json": "{}\n",
+    "scripts/ouro-census/census.mts": 'import { run } from "./processes.mts";\nconst shapes = new URL("./data/shapes.json", import.meta.url);\nconst own = new URL("../../package.json", import.meta.url);\nregister("./hooks.ts", import.meta.url);\n',
+    "scripts/ouro-census/processes.mts": 'const HERE = dirname(fileURLToPath(import.meta.url));\nconst env = { JOB: join(HERE, "job.ps1"), SHARED: join(HERE, "walkers", "shared.txt"), ROOT: join(HERE, "..", "..", "package.json"), GONE: join(HERE, "gone.txt") };\n// join(tmp, "unopened.txt")\n',
+    "scripts/ouro-census/hooks.ts": 'const UP = import.meta.dirname + "/..";\nconst own = join(UP, "unopened.txt");\n',
+    "scripts/ouro-census/job.ps1": "job\n",
+    "scripts/ouro-census/unopened.txt": "unopened\n",
+    "scripts/ouro-census/walkers/shared.txt": "shared\n",
+    "scripts/ouro-census/data/shapes.json": "[]\n",
+  }).map(([k, v]) => [k, Buffer.from(v)]));
+  const pin = { kind: "vendor-lock", file: "ax/upstream-sources.lock.json", follows: "web", source: "census" };
+  const update = await UPDATERS["vendor-lock"](pin, text, RELEASES.web, { tarball: async () => tarball });
+  assert.equal(update.files["ax/scripts/ouro-census/job.ps1"]?.toString(), "job\n");
+  assert.deepEqual(JSON.parse(update.files[pin.file]).sources[0].files.map((file) => file.generatedPath), [
+    "ax/scripts/ouro-census/census.mts",
+    "ax/scripts/ouro-census/data/shapes.json",
+    "ax/scripts/ouro-census/hooks.ts",
+    "ax/scripts/ouro-census/job.ps1",
+    "ax/scripts/ouro-census/processes.mts",
+    "ax/scripts/ouro-census/walkers/shared.txt",
+  ]);
+  assert.ok(update.notes.some((note) => note.includes("`ax/scripts/ouro-census/job.ps1`")));
+  assert.deepEqual(update.notes.flatMap((note) => lintMarkdown(`- ${note}`, { file: "pull request body" })), []);
+});
+
 test("vendored Ouro AX files that import each other as #ouro-ax/ bring what they import, and the package's imports entry points at the vendored folder", async () => {
   const lockFor = (dir) => `${JSON.stringify({ schemaVersion: 1, sources: [{ id: "ax", repository: "ourostack/ouro-ui", commit: "old", files: [
     { sourcePath: "registry/ouro/ax/ax-claims.ts", generatedPath: `${dir}ax-claims.ts`, sha256: "a" },
@@ -1694,6 +1725,138 @@ test("a kit's core-provenance.json and its files stay, and are named, when one w
   const gone = await moveKit(record, { "vendor/a.mts": "a1", "vendor/b.mts": "b1" }, kitCore({ "a.mts": "a2" }, {}));
   assert.deepEqual([gone.files, gone.held], [{}, true]);
   assert.match(gone.notes[0], /the release no longer ships `vendor\/b\.mts`/);
+});
+
+test("host cases with their own provenance stay with the host while the other core files move", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const other = "Resources/engine.mts";
+  const record = {
+    coreTag: "v0.13.0",
+    files: {},
+    assets: {
+      [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") },
+      [other]: { coreTag: "v0.13.0", asset: "engine.mts", sha256: sha256("old engine") },
+    },
+  };
+  const files = { [cases]: "old cases", [other]: "old engine" };
+  const core = kitCore({ "hx/app-host.cases.json": "new cases", "hx/engine.mts": "new engine" }, {});
+  const update = await moveKit(record, files, core);
+  assert.equal(update.files[cases], undefined);
+  assert.deepEqual(update.record.assets[cases], record.assets[cases]);
+  assert.equal(update.files[other].toString(), "new engine");
+  assert.equal(update.record.assets[other].coreTag, RELEASES.core.tag);
+  assert.match(update.notes.join(" "), /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*`v0\.15\.0`.*Update the host/);
+  assert.equal(isBehind(findPins("core-provenance.json", json(update.record))[0], RELEASES.core), false);
+
+  const again = await moveKit(update.record, { ...files, [other]: "new engine" }, core);
+  assert.equal(again.files[cases], undefined);
+  assert.deepEqual(again.record.assets[cases], record.assets[cases]);
+  assert.match(again.notes.join(" "), /newer app host cases/);
+
+  const laterRelease = { ...RELEASES.core, tag: "v0.16.0" };
+  const laterCore = kitCore({ "hx/app-host.cases.json": "later cases", "hx/engine.mts": "later engine" }, {});
+  const [laterPin] = findPins("core-provenance.json", json(update.record));
+  const later = await UPDATERS[laterPin.kind](laterPin, json(update.record), laterRelease, { ...laterCore, ...kitFiles({ ...files, [other]: "new engine" }) });
+  assert.equal(later.files[cases], undefined);
+  assert.equal(later.files[other].toString(), "later engine");
+  assert.deepEqual(JSON.parse(later.files["core-provenance.json"]).assets[cases], record.assets[cases]);
+  assert.match(later.notes.join(" "), /`v0\.16\.0`.*Update the host/);
+
+  const same = await moveKit(record, files, kitCore({ "hx/app-host.cases.json": "old cases", "hx/engine.mts": "new engine" }, {}));
+  assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
+  assert.equal(same.files[cases], undefined);
+  assert.ok(!same.notes.some((note) => note.includes("newer app host cases")));
+
+  const edited = await moveKit(record, { ...files, [cases]: "edited" }, core);
+  assert.equal(edited.held, true);
+  assert.deepEqual(edited.files, {});
+});
+
+test("host cases in a single-tag provenance record retain the kit's existing update behavior", async () => {
+  const path = "vendor/core/app-host.cases.json";
+  const record = { coreTag: "v0.13.0", files: { [path]: pinned("dist/hx/app-host.cases.json", "old cases") } };
+  const update = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(update.files[path].toString(), "new cases");
+  assert.equal(update.record.files[path].sha256, sha256("new cases"));
+});
+
+test("host cases with an explicit file tag can stay behind in a files section", async () => {
+  const path = "vendor/core/app-host.cases.json";
+  const record = { coreTag: "v0.13.0", files: { [path]: pinned("dist/hx/app-host.cases.json", "old cases", { coreTag: "v0.13.0" }) } };
+  const update = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(update.files[path], undefined);
+  assert.deepEqual(update.record.files[path], record.files[path]);
+
+  // Unchanged cases move with their own tag, so a later change can still stay behind.
+  const same = await moveKit(record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
+  assert.equal(same.record.files[path].coreTag, RELEASES.core.tag);
+  const later = await moveKit(same.record, { [path]: "old cases" }, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+  assert.equal(later.files[path], undefined);
+  assert.deepEqual(later.record.files[path], same.record.files[path]);
+});
+
+test("Current's pull request names deferred host cases and still updates the other core files", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const engine = "Resources/engine.mts";
+  const record = {
+    coreTag: "v0.13.0",
+    files: {},
+    assets: {
+      [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") },
+      [engine]: { coreTag: "v0.13.0", asset: "engine.mts", sha256: sha256("old engine") },
+    },
+  };
+  const repo = fakeRepo({ "core-provenance.json": json(record), [cases]: "old cases", [engine]: "old engine" }, { name: "ourostack/ouro-ui-apple" });
+  const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, kitCore({ "hx/app-host.cases.json": "new cases", "hx/engine.mts": "new engine" }, {}));
+  assert.equal(result.state, "pr");
+  assert.equal(repo.fileAt(BRANCH, cases), "old cases");
+  assert.equal(repo.fileAt(BRANCH, engine), "new engine");
+  assert.deepEqual(JSON.parse(repo.fileAt(BRANCH, "core-provenance.json")).assets[cases], record.assets[cases]);
+  assert.match(repo.pulls[0].body, /Leaves `Tests\/Host\/app-host\.cases\.json` at `v0\.13\.0`.*Update the host/);
+});
+
+test("once the update merges, a run still says which host cases are behind, and opens no pull request for them", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const record = (tag) => ({ coreTag: "v0.15.0", files: {}, assets: { [cases]: { coreTag: tag, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
+  const run = async (tag) => {
+    const repo = fakeRepo({ "core-provenance.json": json(record(tag)), [cases]: "old cases" }, { name: "ourostack/ouro-ui-apple" });
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, kitCore({ "hx/app-host.cases.json": "new cases" }, {}));
+    assert.equal(result.state, "current");
+    assert.equal(repo.pulls.length, 0);
+    return { result, pin: publicView({ generatedAt: "", releases: {}, installations: 1, repos: [result] }).repos[0].pins[0] };
+  };
+  const lagging = await run("v0.13.0");
+  assert.match(lagging.result.reason, /`Tests\/Host\/app-host\.cases\.json` is still at `v0\.13\.0` while the rest is at `v0\.15\.0`/);
+  assert.deepEqual(lagging.pin.hostCases, [{ file: cases, tag: "v0.13.0" }]);
+  assert.equal(lagging.pin.behind, false);
+  const level = await run("v0.15.0");
+  assert.equal(level.result.reason, undefined);
+  assert.equal("hostCases" in level.pin, false);
+});
+
+test("host cases pinned at a core commit are named by their build only once the release has that commit, and move to a real release tag", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const record = (coreTag) => ({ coreTag, files: {}, assets: { [cases]: { coreTag: COMMIT, asset: "app-host.cases.json", sha256: sha256("old cases") } } });
+  const run = async (holds) => {
+    const repo = fakeRepo({ "core-provenance.json": json(record("v0.15.0")), [cases]: "old cases" }, { name: "ourostack/ouro-ui-apple" });
+    const result = await keepRepo(repo.gh, "ourostack/ouro-ui-apple", RELEASES, { ...kitCore({ "hx/app-host.cases.json": "new cases" }, {}), releaseHolds: holds, buildName: async () => "the 4 Dec build" });
+    assert.equal(result.state, "current");
+    return result;
+  };
+  const held = await run(async () => true);
+  assert.match(held.reason, /app-host\.cases\.json` is still at the 4 Dec build while the rest is at `v0\.15\.0`/);
+  assert.deepEqual(held.pins[0].hostCases, [{ file: cases, tag: "the 4 Dec build" }]);
+  const gone = async () => {
+    throw Object.assign(new Error("Not Found"), { status: 404 });
+  };
+  for (const lacks of [async () => false, gone]) {
+    const ahead = await run(lacks);
+    assert.equal(ahead.reason, undefined);
+    assert.equal("hostCases" in ahead.pins[0], false);
+  }
+
+  const same = await moveKit(record("v0.13.0"), { [cases]: "old cases" }, kitCore({ "hx/app-host.cases.json": "old cases" }, {}));
+  assert.equal(same.record.assets[cases].coreTag, RELEASES.core.tag);
 });
 
 test("a file a kit pins at a core commit moves to a release only once the release has that commit", async () => {
@@ -2076,6 +2239,13 @@ test("a core provenance record with a file ahead of the window waits rather than
   const result = await keepRepo(repo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
   assert.equal(result.state, "scheduled");
   assert.equal(repo.pulls.length, 0);
+
+  const cases = "Resources/app-host.cases.json";
+  const hostRecord = { coreTag: "v0.13.1", files: {}, assets: { [cases]: { coreTag: "v0.15.0", asset: "app-host.cases.json", sha256: sha256("new cases") } } };
+  const hostRepo = fakeRepo({ "core-provenance.json": json(hostRecord), [cases]: "new cases" });
+  const hostResult = await keepRepo(hostRepo.gh, "o/r", RELEASES, sources, { now: () => new Date(boundary.getTime() + 60 * 60_000) });
+  assert.equal(hostResult.state, "scheduled");
+  assert.equal(hostRepo.pulls.length, 0);
 });
 
 test("web pins coalesce stable releases at staggered windows, preserve an early update, and bypass a failed check", async () => {
@@ -2302,10 +2472,9 @@ test("commit-only web locks keep their update and follow-up work when core also 
     const sources = { ...webSources(history), webCompare: async (base, head) => ({ status: base === head ? "identical" : "diverged", ahead_by: base === head ? 0 : 10 }), assetFile: async () => Buffer.from("css v2") };
     const first = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
     assert.equal(first.pr.pushed, true);
-    repo.pulls[0].autoMerge = null;
     const second = await keepRepo(repo.gh, "o/r", releases, sources, { now: () => at });
     assert.equal(second.pr.pushed, false);
-    assert.equal(repo.pulls[0].autoMerge, "SQUASH", "normal follow-up rearms the update");
+    assert.equal(second.pr.note, "it lands once every check has passed", "the update still goes on by itself");
     assert.equal(JSON.parse(repo.fileAt(BRANCH, webFile)).sources[0].commit, history[1].sha);
     if (withCore) assert.equal(JSON.parse(repo.fileAt(BRANCH, coreFile)).tag, RELEASES.core.tag);
   }
@@ -2869,6 +3038,18 @@ test("an open update is closed only when it brings nothing the default branch la
   assert.deepEqual(repo.comments, [`${everything} Ouro UI core v0.15.0 comes in a new one at the next update window. ${note}`]);
 });
 
+test("a run that waits for a registry still names the host cases that are behind", async () => {
+  const cases = "Tests/Host/app-host.cases.json";
+  const { file, text } = NATIVE.windows;
+  const record = { coreTag: "v0.15.0", files: {}, assets: { [cases]: { coreTag: "v0.13.0", asset: "app-host.cases.json", sha256: sha256("old cases") } } };
+  const repo = fakeRepo({ [file]: text("0.12.0"), "core-provenance.json": json(record), [cases]: "old cases" });
+  const { served } = createSources({}, { fetchImpl: fakeRegistries(servedAt("0.12.0")).fetchImpl });
+  const result = await keepRepo(repo.gh, "o/r", nativeReleases("v0.13.0"), { ...kitCore({ "hx/app-host.cases.json": "new cases" }, {}), served });
+  assert.equal(result.state, "skipped");
+  assert.match(result.reason, /isn't on nuget\.org yet, so its pins wait for the next run\. `Tests\/Host\/app-host\.cases\.json` is still at `v0\.13\.0`/);
+  assert.equal(repo.pulls.length, 0);
+});
+
 const appleDependency = (requirement) => `.package(url: "https://github.com/ourostack/ouro-ui-apple.git", ${requirement}),`;
 /** A Package.resolved with the app shell at one of two revisions, "1" taking only 0.6.x of Ouro UI for Apple and "2" any later 0.x. */
 const resolvedWithShell = (shell, state = { revision: "a".repeat(40), version: "0.6.0" }) => JSON.stringify({ pins: [
@@ -2910,7 +3091,7 @@ test("a run that moves nothing names the pull request it leaves open", async () 
     assert.equal(kept.state, "skipped", what);
     assert.match(kept.reason, why, what);
     assert.equal(repo.pulls[0].state, "open", what);
-    assert.deepEqual(kept.pr, { number: 1, url: opened.pr.url, title: opened.pr.title, autoMerge: true, note: "left as it is", pushed: false }, what);
+    assert.deepEqual(kept.pr, { number: 1, url: opened.pr.url, title: opened.pr.title, autoMerge: false, note: "left as it is", pushed: false }, what);
     if (!files["Package.swift"]) continue;
 
     // The default branch takes what the update brings and gains an older pin, which the hold keeps where it is.
@@ -3105,7 +3286,8 @@ test("one pull request per repository: opened once, left alone when nothing chan
   const first = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(first.state, "pr");
   assert.equal(first.pr.title, "Update to Ouro UI for Apple v0.9.0");
-  assert.equal(first.pr.autoMerge, true);
+  assert.deepEqual([first.pr.autoMerge, first.pr.note], [false, "it lands once every check has passed"]);
+  assert.ok(!repo.calls.some((call) => call.startsWith("arm ")), "land.mjs lands it, once every check has passed (#7772)");
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.9.0"));
   assert.equal(repo.fileAt("main", "Package.swift"), SWIFT, "the default branch is never written");
   const pushes = repo.calls.filter((call) => call.startsWith("POST repos/o/r/git/commits")).length;
@@ -3311,18 +3493,17 @@ test("an update pull request in a merge queue is left as it is, not failed, and 
   assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
 });
 
-test("a push to an update pull request with auto-merge on turns it off first and on again after, so a merge queue cannot take the pull request before its checks start", async () => {
+test("a push to an update pull request with auto-merge on turns it off first and leaves it off, so nothing takes the pull request before its new checks have passed", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
   const before = repo.refs.get(BRANCH);
-  assert.ok(repo.pulls[0].auto_merge, "the first run turns auto-merge on");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   const newer = { ...RELEASES, apple: { ...RELEASES.apple, tag: "v0.10.0", sha: "f".repeat(40) } };
   const start = repo.calls.length;
   const again = await keepRepo(repo.gh, "o/r", newer, {});
-  assert.equal(again.pr.autoMerge, true);
-  const after = repo.refs.get(BRANCH);
+  assert.deepEqual([again.pr.autoMerge, again.pr.note], [false, "it lands once every check has passed"]);
   const steps = repo.calls.slice(start).filter((call) => /^(disarm|arm) |^PATCH repos\/o\/r\/git\/refs/.test(call));
-  assert.deepEqual(steps, [`disarm 1 at ${before}`, `PATCH repos/o/r/git/refs/heads/${BRANCH}`, `arm 1 at ${after}`]);
+  assert.deepEqual(steps, [`disarm 1 at ${before}`, `PATCH repos/o/r/git/refs/heads/${BRANCH}`]);
   // Nothing to push: auto-merge is left as it is.
   const quiet = repo.calls.length;
   await keepRepo(repo.gh, "o/r", newer, {});
@@ -3334,7 +3515,7 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
   for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "mona" } }, { reason: "manual", actor: { login: "mona" } }]) {
     const repo = fakeRepo({ "Package.swift": SWIFT });
     await keepRepo(repo.gh, "o/r", RELEASES, {});
-    assert.match(repo.pulls[0].body, /merges itself when they pass/);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request when they pass, including/);
     Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
     const start = repo.calls.length;
     for (const [releases, pushed] of [[RELEASES, false], [newer, true], [newer, false]]) {
@@ -3346,17 +3527,9 @@ test("an update pull request whose auto-merge somebody turned off stays off, thr
     assert.deepEqual(repo.calls.slice(start).filter((call) => call.startsWith("arm ")), []);
     // Turned back on: the next release goes round as before.
     repo.pulls[0].auto_merge = { merge_method: "squash" };
-    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
-    assert.match(repo.pulls[0].body, /merges itself when they pass/);
-  }
-});
-
-test("an update pull request gets auto-merge back when Ouro Current itself turned it off, or GitHub did (#7213)", async () => {
-  for (const turnedOff of [{ reasonCode: "manually_disabled", actor: { login: "ouro-current" } }, { reasonCode: "merge_error", actor: { login: "mona" } }]) {
-    const repo = fakeRepo({ "Package.swift": SWIFT });
-    await keepRepo(repo.gh, "o/r", RELEASES, {});
-    Object.assign(repo.pulls[0], { auto_merge: null, turnedOff });
-    assert.equal((await keepRepo(repo.gh, "o/r", RELEASES, {})).pr.autoMerge, true);
+    const { pr } = await keepRepo(repo.gh, "o/r", RELEASES, {});
+    assert.deepEqual([pr.autoMerge, pr.note, pr.pushed], [false, "it lands once every check has passed", true]);
+    assert.match(repo.pulls[0].body, /Ouro Current merges this pull request when they pass, including/);
   }
 });
 
@@ -3446,18 +3619,18 @@ test("an update refused because main's workflows changed under it is built again
     const kept = await keepRepo(gh, "o/r", newer, {});
     assert.equal(kept.state, "pr");
     assert.equal(kept.pr.pushed, true);
-    assert.equal(kept.pr.autoMerge, true, "auto-merge is on again after the second push");
+    assert.equal(kept.pr.note, "it lands once every check has passed");
     assert.equal(writes.length, 2);
     assert.equal(repo.fileAt(BRANCH, CHECKS), "name: New\n");
     assert.equal(repo.fileAt(BRANCH, "Package.swift"), SWIFT.replace("0.6.0", "0.10.0"));
     assert.equal(repo.pulls.length, 1);
-    assert.ok(repo.pulls[0].autoMerge);
   }
 });
 
-test("a refused update whose pull request someone else then pushed to leaves their commit there, with auto-merge on", async () => {
+test("a refused update whose pull request someone else then pushed to leaves their commit there", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT, ".github/workflows/checks.yml": "name: Old\n" });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   let theirs;
   const { gh, writes } = refusingOldWorkflows(repo, () => {
     repo.setMain({ ".github/workflows/checks.yml": "name: New\n", "fix.txt": "theirs" });
@@ -3470,7 +3643,6 @@ test("a refused update whose pull request someone else then pushed to leaves the
   assert.equal(writes.length, 1);
   assert.equal(repo.refs.get(BRANCH), theirs);
   assert.equal(repo.calls.filter((call) => call.startsWith("disarm ")).length, 1);
-  assert.ok(repo.pulls[0].autoMerge, "auto-merge, turned off before the refused push, is on again");
 });
 
 test("a refused update fails the repository when main has not moved, or moves under every try", async () => {
@@ -3528,13 +3700,6 @@ test("a repository that caught up on its own has its stale pull request closed",
   assert.equal(repo.pulls[0].state, "closed");
 });
 
-test("auto-merge falls back to a merge method the repository allows", async () => {
-  const repo = fakeRepo({ "Package.swift": SWIFT }, { mergeMethods: ["MERGE"] });
-  const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
-  assert.equal(result.pr.autoMerge, true);
-  assert.equal(repo.pulls[0].autoMerge, "MERGE");
-});
-
 test("a repository that names a review team gets its update with auto-merge off and that team asked to review (#2296)", async () => {
   const rules = JSON.stringify({ review: { team: "design-system" } });
   const repo = fakeRepo({ "Package.swift": SWIFT, ".github/ouro-current.json": rules });
@@ -3563,12 +3728,12 @@ test("a repository that names a review team gets its update with auto-merge off 
 test("a repository that adds a review team has its armed update pull request disarmed, and not armed again (#2296)", async () => {
   const repo = fakeRepo({ "Package.swift": SWIFT });
   await keepRepo(repo.gh, "o/r", RELEASES, {});
-  assert.ok(repo.pulls[0].auto_merge, "armed while the repository asks for no review");
+  repo.pulls[0].auto_merge = { merge_method: "squash" };
   repo.setMain({ ".github/ouro-current.json": JSON.stringify({ review: { team: "o/design-system" } }) });
   const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
   assert.equal(result.pr.autoMerge, false);
   assert.equal(repo.pulls[0].auto_merge, null);
-  assert.equal(repo.calls.filter((call) => call.startsWith("arm ")).length, 1);
+  assert.equal(repo.calls.filter((call) => call.startsWith("arm ")).length, 0);
   assert.deepEqual(repo.pulls[0].requested_teams, [{ slug: "design-system" }]);
 });
 
@@ -3733,7 +3898,7 @@ test("Dependabot's pull requests labelled merge-when-green get auto-merge, and n
   ];
   assert.deepEqual(await armDependabot(gh, "o/r"), expected);
   assert.deepEqual(armed.map(({ id }) => id), ["PR1", "PR8"]);
-  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "" });
+  assert.deepEqual(armed[0], { id: "PR1", method: "SQUASH", headline: "Bump 1 (#1)", body: "", head: null });
   rules = { text: JSON.stringify({ review: { team: "design" } }) };
   assert.deepEqual(await armDependabot(gh, "o/r"), [], "a repository that names a review team decides for itself");
   assert.deepEqual(await armDependabot({ graphql: () => assert.fail("ourostack has its own job") }, "ourostack/desk"), []);
@@ -3781,15 +3946,6 @@ test("--with-token opens the update with GH_TOKEN, only for the repositories nam
   await assert.rejects(main(["--with-token"], {}), /--with-token needs --only/);
   await assert.rejects(main(["--with-token", "--only", "org/app", "--dry-run"], { GH_TOKEN: "t" }), /is not --dry-run/);
   await assert.rejects(main(["--with-token", "--only", "org/app"], {}), /--with-token needs GH_TOKEN/);
-});
-
-test("auto-merge names the merge commit itself, so GitHub adds no Co-authored-by trailer for the bot", async () => {
-  const repo = fakeRepo({ "Package.swift": SWIFT });
-  const result = await keepRepo(repo.gh, "o/r", RELEASES, {});
-  const { headline, body } = repo.pulls[0].mergeCommit;
-  assert.equal(headline, `${result.pr.title} (#${result.pr.number})`);
-  assert.equal(body, "Ouro Current: Package.swift 0.6.0 to v0.9.0.");
-  assert.doesNotMatch(`${headline}\n${body}`, /co-authored-by|\[bot\]/i);
 });
 
 test("an Ouro check rule an update brings in has the findings the pull request's checks reported recorded as known, the run after, and kept while the next checks run", async () => {
@@ -4618,4 +4774,11 @@ test("ciCensus reads the newest census a commit's runs uploaded, and none when n
   assert.equal(await sources.ciCensus(client, "o/r", "abc"), null);
   const failing = { get: async () => { throw Object.assign(new Error("no"), { status: 403 }); } };
   assert.equal(await createSources(failing).ciCensus(failing, "o/r", "abc"), null);
+});
+
+test("a private repository's failure never names it, in a clone address or at the end of a sentence", () => {
+  for (const said of ["Could not read https://github.com/acme/secret-app.git", "No access to acme/secret-app.", "secret-app is archived", "Moved to secret-app.git."]) {
+    const reason = privateReason(new Error(`PUT repos/acme/secret-app/pulls/1/merge: 403 ${JSON.stringify({ message: said })}`), "acme/secret-app");
+    assert.doesNotMatch(reason, /secret-app|acme/, said);
+  }
 });
