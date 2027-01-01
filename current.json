@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T06:41:50.441Z",
+  "generatedAt": "2027-01-01T07:03:45.958Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,7 +33,7 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -43,7 +43,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 795,
+        "url": "https://github.com/arimendelow/mendelow.me/pull/795"
+      }
     },
     {
       "repo": "ourostack/anyhoo",
