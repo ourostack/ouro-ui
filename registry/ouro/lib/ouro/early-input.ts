@@ -396,19 +396,23 @@ function keepEarlyInput(
     soon();
   };
   const parts = ["pointerdown", "mousedown", "touchstart", "pointerup", "mouseup", "touchend"];
-  for (const type of parts) listen(type, (event) => {
-    if (replayingPress) return;
-    const target = targetOf(event);
-    const control = target?.closest(controls);
-    if (!control || !valid(control) || nativeSend(control as HTMLElement)) return;
-    if (keepPoints && control.matches(points) && (type === "pointerdown" || type === "pointerup")) return;
-    if (type === "pointerdown") generation = Symbol();
-    if (blocked.has(control) || !fiber(control) || dragging?.control === control) {
-      blocked.add(control);
-      event.stopImmediatePropagation();
-    }
+  for (const type of parts) listen(
+    type,
+    (event) => {
+      if (replayingPress) return;
+      const target = targetOf(event);
+      const control = target?.closest(controls);
+      if (!control || !valid(control) || nativeSend(control as HTMLElement)) return;
+      if (keepPoints && control.matches(points) && (type === "pointerdown" || type === "pointerup")) return;
+      if (type === "pointerdown") generation = Symbol();
+      if (blocked.has(control) || !fiber(control) || dragging?.control === control) {
+        blocked.add(control);
+        event.stopImmediatePropagation();
+      }
+    },
     // Stryker disable next-line BooleanLiteral: these handlers never prevent the default; the flag reserves that promise.
-  }, true);
+    true,
+  );
   listen(
     "pointerdown",
     (raw) => {
