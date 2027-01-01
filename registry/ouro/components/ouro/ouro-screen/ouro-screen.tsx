@@ -83,6 +83,8 @@ export interface OuroScreenProps {
 
 const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md", large: "lg" };
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
+/** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
+const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
 const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item"]);
@@ -709,7 +711,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
     size: p.size as ItemProps["size"],
     mediaSize: p.mediaSize as ItemProps["mediaSize"],
     media: children.filter((child) => child.id === p.media).map(show)[0],
-    content: content.length > 0 && <Stack gap="sm" className="*:data-[slot=badge]:w-fit">{content.map(show)}</Stack>,
+    content: content.length > 0 && <Stack gap="sm" className={columnClass}>{content.map(show)}</Stack>,
     actions: actions.length > 0 && actions.map((action) => show(children.find((child) => child.id === action)!)),
   };
   return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
@@ -729,12 +731,12 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     case "Card": {
       const [first, ...rest] = node.children;
       const media = first?.component === "Image" ? draw(first, pen) : undefined;
-      return <Card key={key} aria-label={label} media={media}><Stack gap="md">{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
+      return <Card key={key} aria-label={label} media={media}><Stack gap="md" className={columnClass}>{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
     }
     case "Stack":
       return p.direction === "horizontal"
         ? <Row key={key} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
-        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]}>{children()}</Stack>;
+        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
       return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
