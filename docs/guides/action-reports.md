@@ -102,7 +102,7 @@ This doesn't cover how fast the app opens or whether it freezes. For how soon th
 - **Borrow:** OpenTelemetry records an experiment as [a flag's key and the variant a person got](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/feature-flags/feature-flags-events.md), which became `experiment` and `version`.
 
 [^rule]: registry/ouro/lib/ouro/action-reports.ts verify:fileLine(registry/ouro/lib/ouro/action-reports.ts, /const NAME = .*1,40.*d.3/)
-[^action-id]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > takes an Ouro Action's id as a name verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > takes an Ouro Action's id as a name)
+[^action-id]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > takes an Ouro Action's id, or a name with a small number: %s verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > takes an Ouro Action's id, or a name with a small number: %s)
 [^waiting]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > sends nothing for an action that has not finished verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > sends nothing for an action that has not finished)
 [^web-vitals]: https://github.com/GoogleChrome/web-vitals#send-the-results-to-an-analytics-endpoint verify:urlOk(https://github.com/GoogleChrome/web-vitals#send-the-results-to-an-analytics-endpoint)
 [^outcome]: test:registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s verify:testExists(registry/ouro/lib/ouro/action-reports.test.ts::action reports > says how an action ended: %s)
