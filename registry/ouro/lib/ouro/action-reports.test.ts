@@ -3,7 +3,7 @@ import { onActionReport, reportAction, startActionReport, type ActionReport } fr
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 
 // A warning is printed once per page, so the test that reads them all reads the calls.
-vi.mock("@/registry/ouro/lib/ouro/dev", { spy: true });
+vi.mock(import("@/registry/ouro/lib/ouro/dev"), { spy: true });
 
 describe("action reports", () => {
   let stops: (() => void)[] = [];
