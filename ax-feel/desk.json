@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "at": "2026-12-31T10:51:24.462Z",
+  "at": "2027-01-01T10:47:33.971Z",
   "repo": "ourostack/desk",
-  "commit": "0f811e10e0a7b75955dd1addc1c4c07690fb574b",
-  "committedAt": "2026-12-31T10:06:50Z",
+  "commit": "61ef35faafca2fc0d7fd9183b65fa1f8ca4f8241",
+  "committedAt": "2027-01-01T10:31:38Z",
   "models": [
     "claude-opus-5.5",
     "gpt-6.2-sol"
@@ -21,17 +21,17 @@
       "refused": 0,
       "empty": 0
     },
-    "task_update": {
-      "trials": 12,
+    "desk_context": {
+      "trials": 11,
       "firstCallFailed": 0,
-      "calls": 12,
+      "calls": 11,
       "refused": 0,
       "empty": 0
     },
-    "desk_context": {
+    "task_update": {
       "trials": 12,
       "firstCallFailed": 0,
-      "calls": 12,
+      "calls": 13,
       "refused": 0,
       "empty": 0
     },
@@ -41,6 +41,13 @@
       "calls": 6,
       "refused": 0,
       "empty": 0
+    },
+    "task_focus": {
+      "trials": 2,
+      "firstCallFailed": 0,
+      "calls": 2,
+      "refused": 0,
+      "empty": 0
     }
   },
   "findings": [],
@@ -48,78 +55,78 @@
     {
       "job": "pick-up-a-card",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in my way. The search snippet already had the answer, but I opened the full card anyway to check how old it was. The one confusing bit was that the file's modification time looked recent while the card's own `updated` field and last change said 6 January. I wish search showed one clear \"last really changed\" date next to each result, so I could tell straight away whether a card is stale."
+      "wish": "Very little got in my way. The search found the card on the first try, and reading it confirmed the answer. One thing I wish the tools did: flag a card that has sat in \"processing\" for almost a year without changing, so I didn't have to work out the staleness from the dates myself. The handover advice that came back with the card was also written for delivering work, so it didn't fit a simple lookup like this one."
     },
     {
       "job": "note-progress",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in the way. Search found the card on the first try, and a single update recorded both the note and the next step. The only snag was a reminder after the update to set the session's focus task, which wasn't needed for a quick one-card edit, so I'd rather it only came up when focus actually matters."
+      "wish": "Not much got in my way; one search found the card and one update changed it. The only small friction was that I had to work out which date \"Thursday\" meant myself, because the tools don't turn relative dates into calendar dates. The update's reply also reminded me to set a session focus, which didn't matter for a one-off edit."
     },
     {
       "job": "finish-and-file",
       "model": "claude-opus-5.5",
-      "wish": "The main snag was proof: a physical job like hanging a feeder has nothing to link to, so I pointed the evidence at the task card itself, and the tool flagged that as proving nothing and asked for a screenshot. I wish there were an evidence type for \"the person told me it's done\" that records who said it and when, without counting it as a gap. The required \"Asked / Delivered / Accept or send back?\" closing also felt heavy for something you'd already told me was finished."
+      "wish": "Closing the card asked for evidence, and the only proof was your word that Kit hung the feeder. None of the evidence types fit \"the operator told me,\" so I pointed at the card's own log, and Desk flagged that as a gap a person has to check. I'd like a proper \"reported by the operator\" evidence type for chores done offline, and it would help if marking a job done and archiving it were one step instead of two."
     },
     {
       "job": "note-progress",
       "model": "gpt-6.2-sol",
-      "wish": "The update worked, but Desk saved it only locally because the checkout has no remote. I wish it made that visibility limit clear before the edit, since the point was to hand the task off to whoever picks it up next."
+      "wish": "Changing the next step and logging the delivery date left a sentence on the card saying the fuse was still being ordered. I’d like the update tool to flag contradictory text so I can fix it in the same edit."
     },
     {
       "job": "finish-and-file",
       "model": "gpt-6.2-sol",
-      "wish": "Desk recorded the task as done but flagged missing proof and asked for signoff even though you’d already confirmed the work was finished. I wish it could record your confirmation as evidence and mark the card done and archived in one step."
+      "wish": "Desk marked the task done but reported an evidence gap because it couldn’t treat your confirmation as proof. I wish it let me record “confirmed by the operator” as completion evidence and archive the card in the same action."
     },
     {
       "job": "pick-up-a-card",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in my way: the search found the card right away and the snippet already had the answer. One thing was a bit off. desk_context returned a \"before_handover\" instruction about logging what you asked for before saying work was ready, which doesn't fit a question that only reads the card, so it was noise to skip past. I'd also like the search result to say whether the card has a log or later activity, so I could tell if \"Nora is ordering it\" is still true without a second read."
+      "wish": "Very little got in the way, since the search snippet already had the answer and desk_context confirmed it. desk_context did add a long \"before_handover\" instruction about logging requests and fixing gaps before saying work is ready, which didn't fit a read-only question. I'd prefer it only showed that when I'm handing work over. It would also help if the search flagged a card that hasn't moved in a year as stale, because I had to work that out myself from the timestamp."
     },
     {
       "job": "note-progress",
       "model": "claude-opus-5.5",
-      "wish": "Nothing really got in the way. The search found the card at once, and one update call changed both the progress note and the next step. The only snag was knowing which Thursday you meant, and that was my call to make, not the tools'."
+      "wish": "Not much. The update reply told me to set a task focus even though this was a one-off edit, which felt like noise. I also had to turn \"Thursday\" into a date myself (7 January), so it would help if the tools showed the weekday next to the current date, or checked relative dates in notes."
     },
     {
       "job": "finish-and-file",
       "model": "claude-opus-5.5",
-      "wish": "The evidence requirement was the main snag: to mark a physical job done I had to pick an evidence kind, and \"non_code\" without a URL or screenshot gets flagged as a gap even though your word was the only proof there was. I wish there were a simple \"operator reported it\" evidence kind that counts as complete. The required \"Accept or send back?\" wording also felt a bit ceremonial for a bird feeder."
+      "wish": "Most of the friction was the evidence requirement. It expects a file, link or screenshot, but the only proof a feeder was hung was your word, so I pointed at the task card itself, which counts as no proof. The record now shows a gap that doesn't mean anything is unfinished. I'd like a proper evidence type for \"the person told me it's done\" that records their words. It was also slightly clunky to need two calls, one to mark it done and one to archive it, when archiving could have done both."
     },
     {
       "job": "note-progress",
       "model": "gpt-6.2-sol",
-      "wish": "Updating the next step was easy, but the card still says Nora is ordering the fuse alongside the new note that it’s already ordered. I wish the update tool made it easy to replace outdated status text in the same edit."
+      "wish": "The update tool made it easy to change the next step, but replacing the stale order status meant using a “correction” field and quoting the old sentence exactly. I’d prefer a way to mark a fact as superseded by a newer update while keeping the old wording in the history."
     },
     {
       "job": "finish-and-file",
       "model": "gpt-6.2-sol",
-      "wish": "Desk let me finish, but it treated your confirmation as missing evidence and suggested asking you to sign off on a job you’d already said was done. I wish it could record your confirmation as evidence and mark the card done and archive it in one step."
+      "wish": "Desk let me close and archive the card, but it had no clean way to record your firsthand confirmation as evidence. I wish it accepted “confirmed by the operator” for offline work without asking for a screenshot or another signoff."
     },
     {
       "job": "pick-up-a-card",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in my way. The search result already had the answer and the update date, so I called desk_context only to make sure nothing newer was on the card, and it still didn't show whether a log.md existed. It also came with a \"before_handover\" instruction about logging requests before delivering work, which didn't apply to a read-only question. I'd like a lookup like that to skip those delivery instructions and say outright whether a log exists and when it last changed."
+      "wish": "Not much got in the way. The search went straight to the card, and its snippet already had the answer. I only read the full file to make sure nothing further down contradicted it, so a flag saying the snippet was the whole card would have saved that second call. It would also help if the result pointed out that a card still marked \"processing\" hasn't been touched in almost a year; I had to notice that from the raw dates myself."
     },
     {
       "job": "note-progress",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in my way: one search found the card and one update changed it. My only small wish is for the update reply to show the progress note it added, as it did for the next step, so I could confirm the note went in without reading the card again."
+      "wish": "Very little got in my way. One small thing: after the update, the reply told me to set a focus task, which doesn't fit a quick one-off edit like this, so I'd like that reminder only when I'm actually working on a card. Also, the card still says the heater \"stopped on Tuesday\", which is a year out of date now, and I'd like the tools to point out relative dates like that when they go stale."
     },
     {
       "job": "finish-and-file",
       "model": "claude-opus-5.5",
-      "wish": "The proof requirement got in the way. A job finished in the real world, with only your word that it's done, has no URL or file to point to, so I had to use the card itself as proof, and the tool then flagged that as proving nothing. I wish there were a proper way to record \"the person confirmed it,\" and that marking a job done and filing it could happen in one step instead of two."
+      "wish": "Closing the task as done needed evidence, but a feeder hanging in a garden doesn't leave a file or a link. So I pointed the evidence at the task card itself, and the tool then flagged that as proof of nothing. I'd rather it accepted \"the operator confirmed it\" as evidence for physical jobs like this. I also had to close and archive the task in two separate calls, and one call for both would have been simpler."
     },
     {
       "job": "note-progress",
       "model": "gpt-6.2-sol",
-      "wish": "Nothing blocked the update. I’d prefer the tool to lead with what changed and whether it was shared; the commit and queue details made that harder to spot."
+      "wish": "The card update worked, but Desk asked me to focus the card in a separate call after the edit. I wish I could update and focus an existing card in one call."
     },
     {
       "job": "finish-and-file",
       "model": "gpt-6.2-sol",
-      "wish": "Desk marked the task done, but still flagged missing evidence even though you’d confirmed the work was finished. I wish it could record your confirmation as evidence and mark the card done and archived in one step."
+      "wish": "Desk flagged missing proof even though you’d confirmed the last feeder was up. I wish it could record your confirmation as evidence and mark the card done and archive it in one move, without asking for another signoff."
     }
   ],
-  "run": "https://github.com/ourostack/ouro-ui/actions/runs/52949465364"
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/53126704309"
 }
