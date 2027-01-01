@@ -5,8 +5,8 @@ export const HOVER_MS = 1500;
 
 /** Something the page set to happen while the pointer was on a control: whether it has begun to, whether it has with two frames since for the page to draw it, and what set it. */
 type Wait = { ran: () => boolean; ended: () => boolean; made: string };
-/** `outer` names the controls around this one that the pointer came into in the same move; `fresh` is a hover under two frames old; `saw` one the page was looked at in once all it had set had ended. */
-type Hover = { name: string; element: Element; since: number; outer: string[]; waits: Set<Wait>; ran: Set<string>; fresh: boolean; saw: boolean };
+/** `outer` names the controls around this one that the pointer came into in the same move. */
+type Hover = { name: string; element: Element; since: number; outer: string[]; waits: Set<Wait>; counts: Map<string, number>; ran: Set<string> };
 
 /**
  * Notes each control the pointer left, or a press or key interrupted, while something the page had set to happen since the
@@ -27,8 +27,6 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   const cut = new Map<string, { made: Map<string, number>; outer: string[] }[]>();
   // What each control set when the pointer came into it alone, with the most of each still to come at once.
   const sets = new Map<string, Map<string, number>>();
-  // The controls whose every wait was seen to end once with the pointer there.
-  const seen = new Set<string>();
   // What the page set with the pointer on no control, or since a press or a key, as a story that ticks by itself does.
   const unasked = new Set<string>();
   // The animations already noted.
@@ -37,25 +35,22 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   // The controls the pointer is on, outermost first: it stays on a row when it goes to a button inside it.
   let on: Hover[] = [];
   let following = false;
+  let runningHoverTimer = false;
 
   const leave = (hovers: Hover[]) => {
-    for (const { name, outer, waits } of hovers) {
-      if (waits.size > 0 && !seen.has(name)) cut.set(name, [...(cut.get(name) ?? []), { made: new Map([...waits].map(({ made }) => [made, toCome(waits, made)])), outer }]);
+    for (const { name, outer, waits, counts } of hovers) {
+      if (waits.size > 0) cut.set(name, [...(cut.get(name) ?? []), { made: new Map([...waits].map(({ made }) => [made, counts.get(made)!])), outer }]);
     }
     on = on.filter((hover) => !hovers.includes(hover));
   };
-  /** How many set the same way are still to come: one at least, as it is asked only of one the page wasn't looked at since. */
-  const toCome = (waits: Set<Wait>, made: string) => Math.max(1, [...waits].filter((wait) => wait.made === made && !wait.ran()).length);
   const add = (hover: Hover, wait: Wait) => {
     hover.waits.add(wait);
-    // A stage the page set only after it was looked at: this hover wasn't seen to its end after all.
-    if (hover.saw && !unasked.has(wait.made)) {
-      hover.saw = false;
-      seen.delete(hover.name);
-    }
+    // Keep simultaneous waits counted until a look sees their result, without counting sequential stages twice.
+    const pending = Math.max(1, [...hover.waits].filter((other) => other.made === wait.made && !other.ran()).length);
+    hover.counts.set(wait.made, Math.max(hover.counts.get(wait.made) ?? 0, pending));
     if (hover.outer.length > 0) return;
     const own = sets.get(hover.name) ?? new Map<string, number>();
-    sets.set(hover.name, own.set(wait.made, Math.max(own.get(wait.made) ?? 0, toCome(hover.waits, wait.made))));
+    sets.set(hover.name, own.set(wait.made, Math.max(own.get(wait.made) ?? 0, pending)));
   };
   /** Notes each delayed animation that began since the pointer came into a control, as the innermost such control's. */
   const readAnimations = () => {
@@ -76,11 +71,10 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   };
   /** Reads the delayed animations two frames in: by the time the pointer leaves, CSS has already cancelled them. */
   const enter = async (element: Element, name: string, outer: string[]) => {
-    const hover: Hover = { name, element, since: Number(document.timeline.currentTime ?? 0), outer, waits: new Set(), ran: new Set(), fresh: true, saw: false };
+    const hover: Hover = { name, element, since: Number(document.timeline.currentTime ?? 0), outer, waits: new Set(), counts: new Map(), ran: new Set() };
     on.push(hover);
     await frame();
     await frame();
-    hover.fresh = false;
     readAnimations();
   };
 
@@ -89,7 +83,8 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     if (typeof handler !== "function" || !following || (timeout ?? 0) > HOVER_MS) return setTimer(handler, timeout, ...args);
     const made = `${timeout} ${handler}`;
     if (!hover) {
-      unasked.add(made);
+      // A timer continuing an interrupted hover is not the story's independent ticking.
+      if (!runningHoverTimer) unasked.add(made);
       return setTimer(handler, timeout, ...args);
     }
     let ran = false;
@@ -106,7 +101,13 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
         hover.ran.add(made);
         ended = true;
       });
-      handler.apply(this, given);
+      const wasRunning = runningHoverTimer;
+      runningHoverTimer = true;
+      try {
+        handler.apply(this, given);
+      } finally {
+        runningHoverTimer = wasRunning;
+      }
     }, timeout, ...args);
     timers.set(id, { hover, wait });
     return id;
@@ -119,6 +120,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   }) as typeof window.clearTimeout;
 
   const move = (to: EventTarget | null) => {
+    readAnimations();
     let element = to instanceof Element ? to : null;
     while (element && nameOf(element) === undefined) element = element.parentElement;
     leave(on.filter((hover) => !element || !hover.element.contains(element)));
@@ -136,7 +138,7 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
   window.addEventListener("pointerover", (event) => { if (following && event.isTrusted) move(event.target); }, true);
   for (const type of ["pointerdown", "keydown"]) {
     window.addEventListener(type, () => {
-      if (on.some(({ fresh }) => fresh)) readAnimations();
+      readAnimations();
       leave(on);
     }, true);
   }
@@ -146,7 +148,6 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
     start() {
       cut.clear();
       sets.clear();
-      seen.clear();
       unasked.clear();
       read = new WeakSet();
       on = [];
@@ -162,9 +163,8 @@ export function followHoverWaits({ nameOf, setTimer, clearTimer, frame }: {
         const { name, waits } = hover;
         if (waits.size === 0) continue;
         for (const wait of waits) if (wait.ended()) waits.delete(wait);
+        for (const made of hover.counts.keys()) if (![...waits].some((wait) => wait.made === made)) hover.counts.delete(made);
         if (waits.size > 0) continue;
-        hover.saw = true;
-        seen.add(name);
         cut.delete(name);
       }
     },

@@ -1494,7 +1494,7 @@ function QuietLateRows({ by, rows = 3, ticks = false }: { by: "effect" | "css" |
  * CSS that also fades it in (`fade`). With `card`, each row shows a link in the body instead, there while the pointer is on the row or the link; with `inside`, each row holds
  * a button the pointer may come in through, and only the row sets a timer.
  */
-function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside"; rows: number }) {
+function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside" | "mixed"; rows: number }) {
   const [over, setOver] = useState<number | null>(null);
   const [meant, setMeant] = useState<number | null>(null);
   const [shown, setShown] = useState<number | null>(null);
@@ -1516,6 +1516,7 @@ function LateRows({ kind, rows }: { kind: "staged" | "fade" | "card" | "inside";
         <li key={row} tabIndex={0} className={kind === "fade" ? "late-fade" : undefined} onPointerEnter={() => setOver(row)} onPointerLeave={leave} style={{ height: 60, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           Row {row}
           {kind === "inside" && <button type="button">Open {row}</button>}
+          {kind === "mixed" && over === row && <button type="button">Quick</button>}
           {(kind === "fade" || (shown === row && kind !== "card")) && <button type="button">More</button>}
           {shown === row && kind === "card" && createPortal(<div id="late-card" style={{ position: "fixed", insetInlineEnd: 0, bottom: 0 }}><a href="#late">About {row}</a></div>, document.body)}
         </li>
@@ -4080,6 +4081,7 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/LateStagedStrict": () => <StrictMode><LateRows kind="staged" rows={1} /></StrictMode>,
   "feel-reach-fixture/LateFade": () => <LateRows kind="fade" rows={3} />,
   "feel-reach-fixture/LateCardOne": () => <LateRows kind="card" rows={1} />,
+  "feel-reach-fixture/LateMixed": () => <LateRows kind="mixed" rows={3} />,
   "feel-reach-fixture/LateInside": () => <LateRows kind="inside" rows={5} />,
   "feel-reach-fixture/LateCssRows": () => <LateCssRows />,
   "feel-reach-fixture/LateAnimated": () => <LateTwoStages animated />,
