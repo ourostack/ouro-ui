@@ -339,10 +339,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/6460800096482dabced25ebf1440ccee24280f3b/core-provenance.json": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://github.com/BuilderIO/agent-native/blob/b4920576a8dc2c6889dde389e9565cba5fe5c996/packages/core/docs/content/actions-package-why.mdx": {
     "status": 200,
     "checked": "2026-12-28"
@@ -538,6 +534,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L26": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/6633b9b13e3246e4b476ae785b08e2f567c26ae2/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-01"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/dfdcc158b659e6448beec6a290fa161911e04d93/README.md#L32": {
     "status": 200,
@@ -1007,6 +1007,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/6633b9b13e3246e4b476ae785b08e2f567c26ae2/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://github.com/ourostack/ouro-ui/issues/118": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1034,10 +1038,6 @@
   "https://github.com/ourostack/ouro-ui/issues/2085": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/6460800096482dabced25ebf1440ccee24280f3b/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2027-01-01"
   },
   "https://github.com/ourostack/ouro-ui/issues/2294": {
     "status": 200,
@@ -1359,6 +1359,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.28.0": {
+    "status": 200,
+    "checked": "2027-01-01"
+  },
   "https://tailwindcss.com/docs/max-width": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1506,10 +1510,6 @@
   "https://www.w3.org/TR/WCAG22/#timing-adjustable": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.27.1": {
-    "status": 200,
-    "checked": "2027-01-01"
   },
   "https://www.w3.org/TR/css-transitions-1/#starting": {
     "status": 200,
