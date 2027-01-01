@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T10:00:24.650Z",
+  "generatedAt": "2027-01-01T10:31:04.456Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.27.1",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.27.1"
+      "tag": "v0.28.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.28.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -134,7 +134,7 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -144,7 +144,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 43,
+        "url": "https://github.com/ourostack/drift/pull/43"
+      }
     },
     {
       "repo": "ourostack/drift-remote",
@@ -302,14 +305,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.27.1",
+          "latest": "v0.28.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.27.1",
+          "latest": "v0.28.0",
           "behind": true
         }
       ],
@@ -437,7 +440,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "engine/apps/apple/Package.swift",
@@ -450,8 +453,8 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.27.1",
-          "latest": "v0.27.1",
-          "behind": false
+          "latest": "v0.28.0",
+          "behind": true
         },
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
@@ -476,7 +479,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 6305,
+        "url": "https://github.com/ourostack/ouroboros/pull/6305"
+      }
     },
     {
       "repo": "ourostack/ouroboros-website",
