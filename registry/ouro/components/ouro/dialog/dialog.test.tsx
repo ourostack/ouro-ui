@@ -1254,6 +1254,27 @@ describe("centered dialog", () => {
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
     details.style.height = "20px";
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    const scroller = element.querySelector<HTMLElement>("[data-slot=dialog-scroller]")!;
+    scroller.style.paddingBottom = "100px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    scroller.style.paddingBottom = "";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    const extra = document.createElement("div");
+    extra.style.height = "20px";
+    const text = document.createTextNode("Additional recipe details");
+    extra.append(text);
+    scroller.append(extra);
+    await nextFrame();
+    await nextFrame();
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    extra.style.height = "300px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    extra.style.height = "20px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    text.data = "Additional recipe details ".repeat(100);
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    text.data = "Additional recipe details";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
   });
 
   it("restores the same popup and body when whole-popup scrolling is disabled", async () => {
@@ -1262,13 +1283,13 @@ describe("centered dialog", () => {
     const disconnectResize = vi.spyOn(ResizeObserver.prototype, "disconnect");
     const observeMutations = vi.spyOn(MutationObserver.prototype, "observe");
     const disconnectMutations = vi.spyOn(MutationObserver.prototype, "disconnect");
-    const parts = (enabled: boolean) => (
+    const parts = (enabled: boolean, headerHeight = 240) => (
       <DialogRoot open>
         <DialogPortal>
           <DialogBackdrop />
           <DialogViewport>
             <DialogPopupUnchecked size="md" scrollFallback={enabled} style={{ overflowY: "scroll" }}>
-              <div data-ouro-dialog-header="" style={{ height: 240, flexShrink: 0 }}>
+              <div data-ouro-dialog-header="" style={{ height: headerHeight, flexShrink: 0 }}>
                 <DialogTitle>Review recipe</DialogTitle>
               </div>
               <DialogContent><Button>Review details</Button></DialogContent>
@@ -1302,6 +1323,13 @@ describe("centered dialog", () => {
     await nextFrame();
     expect(element.scrollTop).toBe(0);
     expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    await rerender(parts(true, 20));
+    await nextFrame();
+    await nextFrame();
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    body.style.flex = "1 1 auto";
+    await rerender(parts(false, 20));
+    expect(body.style.flex).toBe("1 1 auto");
   });
 
   it("leaves a parts-only popup's scrolling to its composed content", async () => {

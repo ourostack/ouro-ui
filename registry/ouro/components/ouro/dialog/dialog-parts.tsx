@@ -325,6 +325,7 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
       const available = popup.clientHeight - (header?.offsetHeight ?? 0) - (footer?.offsetHeight ?? 0);
       // Keep the usual pinned header and footer until the body has less than 96px or its natural height.
       const next = scroller ? available + 1 < Math.min(96, scroller.scrollHeight) : available < -1;
+      // Stryker disable next-line ConditionalExpression: reapplying the same attribute and styles has the same layout; these observers do not watch attributes.
       if (next !== scrolling) {
         scrolling = next;
         popup.toggleAttribute("data-ouro-scroll-all", scrolling);
@@ -363,6 +364,7 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
       popup.style.overflowY = overflowY;
       popup.style.overscrollBehavior = overscrollBehavior;
       const body = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-body]");
+      // Stryker disable next-line LogicalOperator: CSS ignores an unrecorded body's undefined flex, and WeakMap.has(null) is false.
       if (body && bodyFlex.has(body)) body.style.flex = bodyFlex.get(body)!;
     };
   }, [enabled]);
