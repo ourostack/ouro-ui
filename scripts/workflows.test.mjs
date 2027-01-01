@@ -837,7 +837,7 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
   assert.doesNotMatch(workflow("ci.yml"), /uses: \.\/\.github\/actions\/playwright-browsers|\bplaywright\s+install\b/);
   // The script tests that drive a browser run in the image; the others need none.
   assert.doesNotMatch(jobs.scripts, /container:|playwright-browsers/);
-  assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4\]$/m);
+  assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4, 5, 6\]$/m);
   assert.match(jobs["scripts-browser"], /\$\(node scripts\/shard\.mjs scripts-browser "\$SHARD"\)/);
   assert.match(jobs.ci, /needs: \[plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]/);
   assert.match(jobs.ci, /"design=\$DESIGN"/);
@@ -2912,9 +2912,9 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.doesNotMatch(reduced.calls, /CALL pnpm/);
   assert.doesNotMatch(block, /Coverage of installed subsets/);
   const sub = ciJobs().subsets;
-  assert.equal(shardCount(sub), 5);
-  assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/5\)$/m);
-  assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/5$/m);
+  assert.equal(shardCount(sub), 2);
+  assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/2\)$/m);
+  assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/2$/m);
   const coverageStep = stepScript(sub, "Coverage of installed subsets");
   assert.match(sub, /JOB_ID: \$\{\{ job\.check_run_id \}\}/);
   assert.match(sub, /^ {6}actions: read/m);
@@ -2922,8 +2922,8 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.match(coverageStep, /unset GH_TOKEN\nscripts\/watchdog\.sh/);
   assert.match(coverageStep, /scripts\/watchdog\.sh "\$seconds" "\$RUNNER_TEMP\/watchdog\/report\.txt" node scripts\/subset-coverage\.mjs/);
   const subsets = coverageStep.replace(/^.*subset-watchdog-budget\.mjs.*\n/m, "").replace(/scripts\/watchdog\.sh "\$seconds" \S+ /, "");
-  assert.match(runStep(subsets, { FULL: "true", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/5$/m);
-  assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/5$/m);
+  assert.match(runStep(subsets, { FULL: "true", SHARD: "2/2" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/2$/m);
+  assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/2" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/2$/m);
   // Its coverage and timings go up for the ci job and the next split.
   assert.match(block, /^ {10}name: coverage-browser-\$\{\{ matrix\.shard \}\}\n {10}path: coverage\/coverage-final\.json\n/m);
   assert.match(block, /^ {10}name: timings-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/timings\/\n/m);
@@ -3215,9 +3215,9 @@ test("the conformance shards run only the checks' proofs on the first shard when
   assert.match(block, /^ {8}name: The checks prove they can fail\n {8}run: pnpm conformance -t "can fail"$/m);
   // The shard is the matrix entry over the matrix's size, and the job's name says the same count.
   assert.match(block, /^ {10}OURO_CONFORMANCE_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  // Four shards where a pull request or the merge queue checks every story, two on main; on a reduced pull request, the plan's
+  // Five shards where a pull request or the merge queue checks every story, two on main; on a reduced pull request, the plan's
   // count (one for a few stories, three for most: scripts/test-impact.mjs conformanceShards), else one.
-  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
   assert.match(ciJobs().plan, /^ {6}conformance_shards: \$\{\{ steps\.plan\.outputs\.conformance_shards \}\}$/m);
   assert.match(block, /^ {4}name: conformance \(\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}\)$/m);
 });

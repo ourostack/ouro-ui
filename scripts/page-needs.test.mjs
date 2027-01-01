@@ -116,6 +116,24 @@ test("a run opens, reopens and closes through GitHub, and a pull request is no i
   assert.deepEqual(sent, [["PATCH", "/1", "closed"], ["POST", "/1/comments", "comment"], ["PATCH", "/3", "open"], ["POST", "/3/comments", "comment"], ["POST", "", "issue"]]);
 });
 
+test("when a person asked for the pages, each issue says so with a label, and keeps the labels it has", async () => {
+  const asked = { ...config, why: "Noor asked for it." };
+  const old = (number, one, labels, extra) => filed(number, one, { body: issueFor(one, asked, REPO).body, labels: ["page-needed", ...labels].map((name) => ({ name })), ...extra });
+  const theirs = issue(4, ["D"], { user: { login: "sam" }, author_association: "MEMBER", labels: [] });
+  const open = [old(1, need("A"), ["waiting"]), old(2, need("B"), ["asked-for"]), theirs];
+  const run = async (config) => {
+    const sent = [];
+    const request = async (url, { method, body }) => {
+      if (method !== "GET") sent.push([method, url.split("/issues")[1], JSON.parse(body).labels]);
+      return { ok: true, status: 200, json: async () => (url.includes("state=open") ? open : url.includes("state=closed") ? [old(3, need("C"), [], { state: "closed" })] : { html_url: "" }) };
+    };
+    await fileIssues({ needs: ["A", "B", "C", "D", "E"].map((name) => need(name)), config, repo: REPO, token: "t", request, log: () => {} });
+    return sent.filter(([, , labels]) => labels);
+  };
+  assert.deepEqual(await run(asked), [["POST", "/1/labels", ["asked-for"]], ["POST", "/3/labels", ["asked-for"]], ["POST", "", ["page-needed", "asked-for"]]]);
+  assert.deepEqual(await run(config), [["POST", "", ["page-needed"]]]);
+});
+
 test("a contributor's issue counts only when they can change the repository", async () => {
   for (const [permission, opened] of [["write", 0], ["read", 1]]) {
     const sent = [];

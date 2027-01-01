@@ -1,6 +1,6 @@
 # Installing
 
-Add `ouro-base` once per app, then add components; no later add changes your stylesheet or your test-tool versions. Every command below uses the newest release tag; the README's quick start has the same steps.[^release-tag] The code compiles with TypeScript 5.9.3 or newer, and new apps use TypeScript 7 (the install test's Vite app is on 7.0.2); only `lib-claims` and `ouro-source-rules` need 6.0.3.[^typescript]
+Add `ouro-base` once per app, then add components; no later add changes your stylesheet or your test-tool versions. Every explicit release tag below names the newest release; the README's quick start has the same steps.[^release-tag] The code compiles with TypeScript 5.9.3 or newer, and new apps use TypeScript 7 (the install test's Vite app is on 7.0.2); only `lib-claims` and `ouro-source-rules` need 6.0.3.[^typescript]
 
 ## Start a new app
 
@@ -65,6 +65,49 @@ cd my-app
 ```
 
 Then run [Once per app](#once-per-app), and wrap the app in [OuroProvider](../OuroProvider.md), which sends links through `next/link`. For dark mode, wrap it in [ColorSchemeProvider](../ColorSchemeProvider.md) too and put a [ColorSchemeToggle](../ColorSchemeToggle.md) in the header.
+
+### Server-rendered React presses
+
+With the [`@ouro` namespace](https://ui.ouroboros.bot/#install) set, add `lib-early-input` to keep presses, text and pointer drags made before React hydrates.[^early-input] Include `ouro-base` only on the app's first Ouro UI install:
+
+```sh
+npx shadcn@latest add @ouro/ouro-base @ouro/lib-early-input
+```
+
+Add the helper's inline script in `<head>`, before the page's other React content:
+
+```tsx
+import { earlyInputScript } from "@/lib/ouro/early-input";
+
+export function EarlyInput() {
+  return (
+    <script
+      dangerouslySetInnerHTML={{
+        __html: earlyInputScript({
+          scope: "html",
+          mode: "fifo",
+          keepText: false,
+          keepPoints: false,
+          holdFormSends: true,
+          nativeChoices: true,
+        }),
+      }}
+    />
+  );
+}
+```
+
+Use `scope: "html"` for React Router and whole-document React rendering, or `scope: "#root"` for an app that renders into one root. Use `mode: "fifo"` for actions in order; repeated ordinary controls and radio choices coalesce at their latest position, while steppers keep every press.[^early-input] Use `mode: "last"` for one retained press. Text and pointer drags are kept by default; the example disables them for an app that only needs presses. Set `nativeChoices: true` to show native radio and checkbox choices immediately.[^early-input] The site uses `scope: "#root"`, `mode: "last"`, and keeps text and pointer drags.[^early-site]
+
+A replay requires the original control to remain connected, enabled and inside its scope; a removed or replaced control is dropped.[^early-input] Native forms with a `method` are sent normally unless an earlier choice or text in that same form is still pending; `requestSubmit()` and keyboard submit events follow the same rule.[^early-input] Use `requestSubmit()` rather than `form.submit()`, which bypasses submit events.
+
+The timing options use milliseconds. `patience` defaults to `10_000`: older retained input expires without replay, and pressed feedback clears. `answerWithin` defaults to `1000`: after replay, pressed feedback clears when the page responds or this time elapses, without repeating the action.[^early-timing] Ask the person to retry expired input once the page is ready.
+
+See [earlyInputScript](../earlyInputScript.md) for the options. A Content Security Policy that requires a nonce needs that nonce on the script, as on any inline script. Render the same script and options on the server and the client.
+
+[^early-input]: registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > isolates an early interaction from React and document listeners under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > retains every stepper press under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > coalesces a repeated choice at its latest position and restores every held look) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > drops a press when its exact control is replaced before hydration under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > holds a keyboard or requestSubmit send only behind a same-form choice under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > preserves a native checkbox's visible choice and synchronizes it once under %s)
+[^early-site]: site/src/early-input.ts; site/src/early-input.test.ts verify:fileLine(site/src/early-input.ts, /scope: EARLY_SCOPE/) verify:fileLine(site/src/early-input.ts, /mode: "last"/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps a press on a slider's track as where the finger left it, and presses there again once it has hydrated) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > puts typed text back once its field has hydrated and lost it, as an input the page hears)
+[^early-timing]: registry/ouro/lib/ouro/early-input.ts; site/src/early-input.test.ts; registry/ouro/lib/ouro/early-input.test.ts verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_PATIENCE = 10_000/) verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_ANSWER = 1000/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > lets a tap go, looking as it did, once its control has not hydrated in time) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps the pressed look until the page answers the press, or for at most its limit) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > expires an outstanding form send without sending it)
 
 ## Once per app
 
