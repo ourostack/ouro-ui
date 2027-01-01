@@ -26,7 +26,7 @@ test('pages against each other: the reading waits out an hourly limit within its
   const [, timeout, tries, wait] = steps.find((s) => s.id === 'ask').run.match(/--timeout (\d+) --tries (\d+) --wait (\d+)/).map(Number);
   const waited = (wait * (2 ** (tries - 1) - 1)) / 60;
   assert.ok(waited >= 60, `waits ${waited} minutes`);
-  assert.ok(minutes >= waited + (2 * tries * timeout) / 60, 'both questions, every try');
+  assert.ok(minutes >= 2 * (waited + (tries * timeout) / 60), 'both questions, every try and wait');
   assert.match(steps.find((s) => s.id === 'upload').with.name, /github\.run_attempt/);
 });
 

@@ -88,7 +88,7 @@ jobs:
     needs: words
     if: needs.words.outputs.saved == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 210
     continue-on-error: true
     outputs:
       token: ${{ steps.ask.outputs.token }}
@@ -126,7 +126,7 @@ jobs:
             echo "token=missing" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The model's sign-in counts against the key owner's hourly GitHub limit, so the waits (4, 8, 16 and 32 minutes) add up to an hour.
+          # The model's sign-in counts against the key owner's hourly GitHub limit, so the waits (4, 8, 16 and 32 minutes) add up to an hour for each of its two questions.
           options=(--out report --timeout 480 --tries 5 --wait 240)
           mkdir -p report
           if [ -f words/before.json ]; then

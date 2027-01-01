@@ -348,7 +348,7 @@ jobs:
       COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
 ```
 
-It writes one comment on the pull request when the change brings in lines that don't agree or when it couldn't finish, and blocks nothing.[^critic-pages-workflow] When the model can't be reached it waits and tries again for up to an hour, since signing in counts against the key owner's hourly GitHub limit.[^critic-pages-wait] Lines that were there already are listed apart, unless the change took out what made them agree.[^critic-pages-command] It doesn't read again when the words are the live site's.[^critic-pages-command]
+It writes one comment on the pull request when the change brings in lines that don't agree or when it couldn't finish, and blocks nothing.[^critic-pages-workflow] When the model can't be reached it waits and tries again for up to an hour for each of its two questions, since signing in counts against the key owner's hourly GitHub limit.[^critic-pages-wait] Lines that were there already are listed apart, unless the change took out what made them agree.[^critic-pages-command] It doesn't read again when the words are the live site's.[^critic-pages-command]
 
 To try the made-up words flow, render its SVGs to a temporary folder, then review that folder. These commands use `sips`, which comes with macOS, because Homebrew's `ffmpeg` can't read SVG. On Linux, use `rsvg-convert "$image" -o` with the same output path. Keep the expectation list out of the reader's context.
 
