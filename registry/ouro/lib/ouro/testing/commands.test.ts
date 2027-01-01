@@ -206,8 +206,8 @@ async function frames(count: number) {
 }
 
 /**
- * Opens the DevTools session `rawMouse` uses. Vitest 4 opens one for each message sent before the first is ready, and a drag
- * whose press and moves come from different sessions can crash Chromium 158, which ends the whole run.
+ * Opens the DevTools session `rawMouse` uses. When several messages arrive at once before it exists, Vitest 4 can open one for
+ * each, and a drag whose press and moves come from different sessions can crash Chromium 158, which ends the whole run.
  */
 async function openSession() {
   await cdp().send("Browser.getVersion");
