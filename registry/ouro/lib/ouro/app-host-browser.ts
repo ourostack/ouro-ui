@@ -308,6 +308,15 @@ export type JobHandler = (input: Json, signal: AbortSignal) => Json | Promise<Js
 const changesStore = (job: Job): boolean => (STORE_JOBS as readonly string[]).includes(job.kind);
 const DAMAGE = ["DataError", "EncodingError", "NotReadableError", "OperationError", "UnknownError"];
 
+/**
+ * What was thrown, in words. An app's own code can throw something that has none.
+ *
+ * @internal
+ */
+export function inWords(error: unknown): string {
+  try { return String(error); } catch { return "an error that can't be put in words"; }
+}
+
 function failure(job: Job, error: unknown): JobError {
   const allowed: readonly JobError[] | undefined = Object.hasOwn(JOB_ERRORS_BY_KIND, job.kind)
     ? JOB_ERRORS_BY_KIND[job.kind as keyof typeof JOB_ERRORS_BY_KIND] : undefined;
@@ -374,7 +383,7 @@ export class BrowserJobs {
       (error: unknown) => {
         // An app's own code failed in a way it didn't name, which its brain can't be told.
         const unexpected = (job.kind === "action" || job.kind.startsWith("App.")) && !(error instanceof JobFailure) && !stop.signal.aborted;
-        if (unexpected) this.options.report(`job ${job.id} (${job.kind}): ${String(error)}`);
+        if (unexpected) this.options.report(`job ${job.id} (${job.kind}): ${inWords(error)}`);
         end({ ok: false, error: failure(job, error) });
       },
     );
@@ -402,6 +411,20 @@ export class BrowserJobs {
   async end(): Promise<void> {
     await Promise.all([...this.running.values()].map(({ job, generation, late, over }) =>
       !late && (job.finish || changesStore(job)) ? over : this.cancel(job.id, generation)));
+  }
+
+  /** Ends once no job that is running can change the store. */
+  async saved(): Promise<void> {
+    await Promise.all(this.saving().map(({ over }) => over));
+  }
+
+  /** Stops the jobs that may change the store. It stays as it was before a save that is stopped. */
+  async stopSaves(): Promise<void> {
+    await Promise.all(this.saving().map(({ job, generation }) => this.cancel(job.id, generation)));
+  }
+
+  private saving() {
+    return [...this.running.values()].filter(({ job }) => changesStore(job));
   }
 
   private async run(job: Job, signal: AbortSignal): Promise<unknown> {

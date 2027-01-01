@@ -160,7 +160,12 @@ const isStoreJob = (job: JobRecord, protocol: AppHostProtocol): boolean => proto
 const finished = (host: AppHostModel): boolean => ["closing", "stopped", "fallback"].includes(host.phase);
 const closing = (host: AppHostModel): boolean =>
   [host.active, ...host.queue].some((item) => said(item, "state") === "closing");
-const callEntry = (call: CallMessage | { change: "link"; value: string }, id: string, tries = 0): InboxEntry => ({
+/**
+ * A link or a push, as the inbox holds it.
+ *
+ * @internal
+ */
+export const callEntry = (call: CallMessage | { change: "link"; value: string }, id: string, tries = 0): InboxEntry => ({
   id, value: { [call.change]: call.value }, ...(tries > 0 ? { tries } : {}),
 });
 function keepCallOnArrival(

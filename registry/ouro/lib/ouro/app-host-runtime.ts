@@ -1,7 +1,7 @@
 import type { BrainPort } from "@/registry/ouro/lib/ouro/app-host-brain";
-import { BrowserJobs, BrowserStore, LockTicket, LONGEST_TIMER, type JobHandler } from "@/registry/ouro/lib/ouro/app-host-browser";
+import { BrowserJobs, BrowserStore, inWords, LockTicket, LONGEST_TIMER, type JobHandler } from "@/registry/ouro/lib/ouro/app-host-browser";
 import { packAppHost, unpackAppHostReply, type AppHostPacket, type DeviceState, type Job, type Message } from "@/registry/ouro/lib/ouro/app-host-core";
-import { newAppHostModel, stepAppHostModel, unansweredCalls, type AppHostProtocol } from "@/registry/ouro/lib/ouro/app-host-model";
+import { callEntry, newAppHostModel, stepAppHostModel, unansweredCalls, type AppHostProtocol } from "@/registry/ouro/lib/ouro/app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
 type Effect = ReturnType<typeof stepAppHostModel>["effects"][number];
@@ -16,6 +16,8 @@ const CHECK_MS = 1_000;
 const BUSY_MS = 1_000;
 const CLOSE_MS = 10_000;
 const TAKEOVER_MS = 2_000;
+/** A browser runs a hidden tab's timers up to a second late, and the tab that is asked is often hidden. */
+const takeoverWait = (): number => document.hidden ? TAKEOVER_MS - 1_000 : TAKEOVER_MS;
 const KEEP_AGAIN_MS = 5_000;
 
 /**
@@ -34,6 +36,8 @@ const isAsk = (data: unknown): data is Ask => {
 };
 const isBefore = (one: Ask, other: Ask): boolean => one.at < other.at || (one.at === other.at && one.by < other.by);
 const appended = (work: Work): Entry | null => work.type === "inbox" && work.action === "append" ? work.entry as Entry : null;
+
+const isDeletion = (work: Work): boolean => work.type === "inbox" && work.action === "delete";
 
 /**
  * What a `BrowserAppHost` needs from its app.
@@ -77,15 +81,21 @@ export class BrowserAppHost {
   private ended: Promise<void> | null = null;
   /** What came before the app opened. Null once it has. */
   private early: Input[] | null = [];
+  /** The link the app is being opened for, until the model has it. */
+  private openedFor: Entry | null = null;
   private opening = false;
   private ticket: LockTicket | null = null;
   private brain: { port: BrainPort; generation: number } | null = null;
   private busyTimer: ReturnType<typeof setTimeout> | undefined;
   private clockTimer: ReturnType<typeof setTimeout> | undefined;
+  private letGoTimer: ReturnType<typeof setTimeout> | undefined;
   /** When that timer goes off, by `performance.now()`. */
   private clockAt = Infinity;
   /** When another tab may have the lock, by `performance.now()`, which nobody can set back. */
   private takeoverDue: number | null = null;
+  private tellLetGo!: () => void;
+  /** Resolves once the app has ended and its lock is free, though a `finish` job may still run. */
+  readonly letGo = new Promise<void>((resolve) => { this.tellLetGo = resolve; });
   private readonly tabId: string = crypto.randomUUID();
   /** This tab's own request to carry on, until it has the lock or a later one comes. */
   private asked: Ask | null = null;
@@ -99,6 +109,8 @@ export class BrowserAppHost {
   /** When the message in flight was sent, or the last clock after that. Null until it has gone. */
   private countedFrom: number | null = null;
   private idle: (() => void)[] = [];
+  /** The errands whose save landed after the app ended. */
+  private readonly done: Work[] = [];
 
   constructor(options: BrowserAppHostOptions) {
     this.options = options;
@@ -109,12 +121,19 @@ export class BrowserAppHost {
       ...(options.actions ? { actions: options.actions } : {}),
       ...(options.appJobs ? { appJobs: options.appJobs } : {}),
       ...(options.timeLimits ? { timeLimits: options.timeLimits } : {}),
-      answer: (id, generation, answer) => this.apply({ type: "job-result", id, generation, answer, now: Date.now() }),
+      answer: (id, generation, answer) => {
+        const result = { type: "job-result", id, generation, answer, now: Date.now() } as const;
+        if (!this.ended) return this.apply(result);
+        // No brain hears of it, but an errand that was done in this save mustn't be given again.
+        const { host, effects } = stepAppHostModel(this.model, result, this.options.protocol);
+        this.model = host;
+        this.done.push(...effects.filter(isDeletion));
+      },
       timeUp: (id, generation) => {
         if (this.ended) void this.jobs.cancel(id, generation);
         else this.apply({ type: "job-timeout", id, generation, now: Date.now() });
       },
-      report: (reason) => options.present({ type: "report", reason }),
+      report: (reason) => this.tell({ type: "report", reason }),
     });
     this.tabs = new BroadcastChannel(`ouro-app:${options.name}`);
     this.tabs.onmessage = (event: MessageEvent<unknown>) => {
@@ -126,10 +145,11 @@ export class BrowserAppHost {
   /** Opens the app, with the link it was opened for. Call it once. */
   async open({ link = null, inBack = false }: { link?: string | null; inBack?: boolean } = {}): Promise<void> {
     this.opening = true;
+    const keepAs = crypto.randomUUID();
+    if (link !== null) this.openedFor = callEntry({ change: "link", value: link }, keepAs);
     try {
       const ticket = this.ticket = new LockTicket(this.options.name, true);
       const start = this.start(link);
-      const keepAs = crypto.randomUUID();
       const common = { type: "open", platform: "web", start, inBack } as const;
       if (await ticket.granted) {
         if (this.ended) return;
@@ -145,9 +165,14 @@ export class BrowserAppHost {
   }
 
   private opened(input: Input): void {
+    if (this.ended) return;
     const early = this.early ?? [];
     this.early = null;
-    for (const next of [input, ...early]) this.apply(next);
+    this.openedFor = null;
+    this.apply(input);
+    // It reports what is wrong with the link or the device, and holds a lock it would never let go.
+    if (this.model.phase === "new") return this.fail("the app couldn't open");
+    for (const next of early) this.apply(next);
   }
 
   /** The page came to the front or went to the back. */
@@ -197,29 +222,53 @@ export class BrowserAppHost {
     await this.dispose();
   }
 
-  /** Ends the app without telling it. A save or a `finish` job that is running goes on until it ends or is late, and a link the brain hasn't answered is kept in the inbox. */
+  /** Ends the app without telling it. A save that is running keeps the lock until it lands, or until another tab has waited for two seconds. A `finish` job goes on without the lock. And a link the brain hasn't answered is kept in the inbox. */
   dispose(): Promise<void> {
     this.ended ??= (async () => {
       clearTimeout(this.busyTimer);
       clearTimeout(this.clockTimer);
       clearTimeout(this.keepTimer);
-      const waiting = this.queue.splice(0).flatMap((work) => appended(work) ?? []);
+      const left = this.queue.splice(0);
+      const waiting = left.flatMap((work) => appended(work) ?? []);
+      if (this.openedFor) waiting.push(this.openedFor);
+      for (const input of this.early ?? []) {
+        if (input.type === "message" && input.keepAs) waiting.push(callEntry(input.message as Parameters<typeof callEntry>[0], input.keepAs));
+      }
       waiting.push(...unansweredCalls(this.model));
       this.dropBrain();
-      await this.jobs.end();
+      // Only these still change the store. `end` stops a job that isn't to go on.
+      for (const work of left) {
+        if (work.type === "start-job" || work.type === "cancel-job") void this.perform(work);
+      }
+      this.letGoInTime();
+      const jobsOver = this.jobs.end();
+      await this.jobs.saved();
+      clearTimeout(this.letGoTimer);
       await this.underLock;
+      for (const work of [...left.filter(isDeletion), ...this.done]) {
+        await Promise.resolve(this.perform(work)).catch((error: unknown) => { this.tell({ type: "report", reason: inWords(error) }); });
+      }
       await this.ticket?.release();
-      // An inbox needs no lock, so another tab doesn't wait for this.
+      this.tellLetGo();
+      // What is left needs no lock, so another tab doesn't wait for this.
       await Promise.resolve(this.doing).catch(() => {});
       this.unkept.push(...waiting);
       await this.keepAgain().catch((error: unknown) => {
-        this.options.present({ type: "report", reason: `what the app was opened for couldn't be kept: ${String(error)}` });
+        this.tell({ type: "report", reason: `what the app was opened for couldn't be kept: ${inWords(error)}` });
       });
+      await jobsOver;
       this.tabs.close();
       this.store.close();
       this.idle.forEach((tell) => tell());
     })();
     return this.ended;
+  }
+
+  /** Once this app has ended, stops a save that still holds the lock when another tab has waited long enough for it. */
+  private letGoInTime(): void {
+    if (this.takeoverDue === null) return;
+    clearTimeout(this.letGoTimer);
+    this.letGoTimer = setTimeout(() => void this.jobs.stopSaves(), Math.max(0, this.takeoverDue - performance.now()));
   }
 
   /** Marks work that needs the lock, so the lock isn't let go before it ends. */
@@ -245,7 +294,7 @@ export class BrowserAppHost {
     this.model = host;
     if (effects.some((effect) => effect.type === "send")) this.countedFrom = null;
     if (host.takeoverAskedAt === null) this.takeoverDue = null;
-    else this.takeoverDue ??= performance.now() + TAKEOVER_MS;
+    else this.takeoverDue ??= performance.now() + takeoverWait();
     if (host.lock === "held") this.asked = null;
     if (effects.some((effect) => effect.type === "ask-takeover")) {
       this.lastAskAt = Math.max(Date.now(), this.lastAskAt + 1);
@@ -264,7 +313,9 @@ export class BrowserAppHost {
     this.lastAskAt = Math.max(this.lastAskAt, ask.at);
     if (this.asked && isBefore(ask, this.asked)) return;
     this.asked = null;
-    this.apply({ type: "takeover-asked", now: Date.now() });
+    if (!this.ended) return this.apply({ type: "takeover-asked", now: Date.now() });
+    this.takeoverDue ??= performance.now() + takeoverWait();
+    this.letGoInTime();
   }
 
   private add(...work: Work[]): void {
@@ -291,9 +342,11 @@ export class BrowserAppHost {
       try {
         this.options.present(effect);
       } catch (error) {
-        this.report(`${effect.type}: ${String(error)}`);
+        this.report(`${effect.type}: ${inWords(error)}`);
       }
       this.toShow.shift();
+      // The page that ended the app while it was shown this has no use for the rest.
+      if (this.ended) this.toShow.length = 0;
     }
   }
 
@@ -307,7 +360,7 @@ export class BrowserAppHost {
         if (this.doing) await this.doing;
       } catch (error) {
         if (next.type === "lock-came") this.fail(error);
-        else this.report(`${next.type}: ${String(error)}`);
+        else this.report(`${next.type}: ${inWords(error)}`);
       }
     }
     this.working = false;
@@ -320,14 +373,24 @@ export class BrowserAppHost {
   }
 
   private report(reason: string): void {
-    if (!this.ended) this.options.present({ type: "report", reason });
+    if (!this.ended) this.tell({ type: "report", reason });
+  }
+
+  /** Shows the page something that the host has to go on after, even if the page fails. */
+  private tell(effect: Effect): void {
+    try {
+      this.options.present(effect);
+    } catch (error) {
+      reportError(error);
+    }
   }
 
   /** Without its store or its lock the app can't go on, so a person sees its own page for that. */
   private fail(error: unknown): void {
     if (this.ended) return;
-    this.report(String(error));
-    this.options.present({ type: "fallback", reason: "brain-stopped" });
+    this.report(inWords(error));
+    this.tell({ type: "back-goes-to", to: "platform" });
+    this.tell({ type: "fallback", reason: "brain-stopped" });
     void this.dispose();
   }
 
@@ -395,7 +458,11 @@ export class BrowserAppHost {
 
   private async changeInbox({ action, entry }: { action: string; entry: Entry }): Promise<void> {
     if (action === "count") return this.holding(this.store.count(entry));
-    if (action === "delete") return this.holding(this.store.remove(entry.id));
+    if (action === "delete") {
+      // One the inbox refused is only here, and would be tried again.
+      this.unkept = this.unkept.filter((one) => one.id !== entry.id);
+      return this.holding(this.store.remove(entry.id));
+    }
     this.unkept.push(entry);
     try {
       await this.keepAgain();
@@ -440,7 +507,7 @@ export class BrowserAppHost {
       this.countedFrom = performance.now();
       this.setClock();
     } catch (error) {
-      this.report(`the brain didn't take a message: ${String(error)}`);
+      this.report(`the brain didn't take a message: ${inWords(error)}`);
       this.brainStopped(generation);
     }
   }
