@@ -1,7 +1,7 @@
 /* global document, Event, history, Image, performance, PointerEvent, requestAnimationFrame, window */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { cuts, nightSky, twoTones, watch } from "./feel-hard-cut-page.mjs";
+import { cuts, nightSky, twoLayers, twoTones, watch } from "./feel-hard-cut-page.mjs";
 
 describe("a picture that hard cuts to another fails", () => {
   test("a scene in two greys 60 levels apart that becomes a bright one", () => cuts(twoTones(["rgb(60 60 60)", "rgb(120 120 120)"], ["#1d4ed8", "#facc15"]), () => window.next()));
@@ -228,6 +228,24 @@ test("a change between pictures from another origin is not judged, since their p
   for (const [engine, result] of Object.entries(results)) {
     assert.equal(result.motionDetails.some((d) => d.measure === "motionHardCuts"), false, `${engine}: ${JSON.stringify(result)}`);
     assert.match(result.unmeasured.motionHardCuts ?? "", /crossorigin/, `${engine}: ${JSON.stringify(result)}`);
+  }
+});
+
+test("a fade that a busy machine holds up with no frames is no cut", async () => {
+  // How long the page is held up after the fade's first frame, how many frames then come before it draws the next, and the share of the second picture in each.
+  const fast = [0.685, 0.9, 0.97, 0.99, 1];
+  for (const [, put] of twoLayers) for (const [held, still, shares] of [[150, 0, fast], [150, 1, fast], [700, 1, fast], [700, 0, [0.6, 0.68, 0.9, 1]], [1300, 1, [0.3, 1]]]) {
+    const results = await watch(put, `(async () => {
+      for (const [at, share] of ${JSON.stringify(shares)}.entries()) {
+        window.mix(1 - share, share);
+        await window.frames(1);
+        if (at > 0) continue;
+        for (const start = performance.now(); performance.now() - start < ${held};);
+        await window.frames(${still});
+      }
+    })()`, { tries: 1 });
+    // It passes, or could not be judged: either is right, and a finding is not.
+    for (const [engine, result] of Object.entries(results)) assert.notEqual(result.measures.motionHardCuts, 1, `${engine}, ${held}ms and ${still} frames: ${JSON.stringify(result)}`);
   }
 });
 
