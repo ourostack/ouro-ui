@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T03:06:48.859Z",
+  "generatedAt": "2027-01-01T03:37:54.774Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -29,7 +29,7 @@
     }
   },
   "installations": 3,
-  "privateRepos": 42,
+  "privateRepos": 41,
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
@@ -137,20 +137,17 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1486",
+          "current": "v1.3.1496",
           "latest": "v1.3.1501",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 42,
-        "url": "https://github.com/ourostack/drift/pull/42"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift-remote",
@@ -168,20 +165,17 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1492",
+          "current": "v1.3.1501",
           "latest": "v1.3.1501",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2180,
-        "url": "https://github.com/ourostack/factory/pull/2180"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/flow-review",
@@ -252,7 +246,7 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "app/project.yml",
@@ -264,23 +258,20 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.28",
+          "current": "v1.18.35",
           "latest": "v1.18.35",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit f0cc902",
-          "label": "the 31 Dec build",
+          "current": "commit 8e38585",
+          "label": "the 1 Jan build",
           "latest": "v1.3.1501",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2102,
-        "url": "https://github.com/ourostack/housesitter/pull/2102"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
@@ -419,7 +410,7 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -445,7 +436,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1241,
+        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1241"
+      }
     },
     {
       "repo": "ourostack/ouroboros",
