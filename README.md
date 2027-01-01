@@ -806,6 +806,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-roving-row`,
 `lib-row-fade`,
 `lib-row-hover`,
+`lib-screen-place`,
 `lib-scroll-header`,
 `lib-scroll-thumb`,
 `lib-server-element`,
