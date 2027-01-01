@@ -21,6 +21,15 @@ test("pages against each other: the job that runs a pull request's code has no m
   for (const job of [words, read, tell]) assert.match(job, /^ {4}continue-on-error: true$/m);
 });
 
+test('pages against each other: the reading waits out an hourly limit within its time, and a rerun saves its report under its own name', () => {
+  const { steps, 'timeout-minutes': minutes } = parse(workflow).jobs.read;
+  const [, timeout, tries, wait] = steps.find((s) => s.id === 'ask').run.match(/--timeout (\d+) --tries (\d+) --wait (\d+)/).map(Number);
+  const waited = (wait * (2 ** (tries - 1) - 1)) / 60;
+  assert.ok(waited >= 60, `waits ${waited} minutes`);
+  assert.ok(minutes >= waited + (2 * tries * timeout) / 60, 'both questions, every try');
+  assert.match(steps.find((s) => s.id === 'upload').with.name, /github\.run_attempt/);
+});
+
 test('pages against each other: a run that found something new or did not finish says so, and one with nothing to say stays quiet', () => {
   const step = parse(workflow).jobs.tell.steps.at(-1);
   const tell = ({ report, comment = 'The comment', note, earlier = '', saved = 'true', token = '' }) => {
