@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.29",
+  "coreTag": "v1.18.42",
   "note": "Copied from the ouro-ui-core release's dist/hx/components, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/hx-components/avatar.spec.json": {
@@ -13,7 +13,7 @@
     },
     "test/fixtures/hx-components/button.spec.json": {
       "from": "dist/hx/components/button.spec.json",
-      "sha256": "469c4146e29961e7283059209c892df2658f1fa88d2da1c5273d4b1cb1ef14ff"
+      "sha256": "8a7e37853282f16506c242c1702ee1edd9be0486a36cffa1b27c7fc506b4f859"
     },
     "test/fixtures/hx-components/card.spec.json": {
       "from": "dist/hx/components/card.spec.json",
@@ -25,7 +25,7 @@
     },
     "test/fixtures/hx-components/component.schema.json": {
       "from": "dist/hx/components/component.schema.json",
-      "sha256": "7bfbe85e2c7ac447a6a762b35691a55f6ae35cb1b294c3f551e64a8028289000"
+      "sha256": "daae07f49ba082d21d6a210ac7d93b2227503128eca66a4512c7db7197dd6c17"
     },
     "test/fixtures/hx-components/composer.spec.json": {
       "from": "dist/hx/components/composer.spec.json",
