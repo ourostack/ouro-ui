@@ -126,6 +126,7 @@
 @source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/a2ui-core.ts";
+@source not "../../../registry/ouro/lib/ouro/action-reports.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
 @source not "../../../registry/ouro/lib/ouro/bounded-cache.ts";
