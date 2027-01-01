@@ -2490,10 +2490,10 @@ jobs:
     # the checks that replace recurring review findings (focus after every action, announcements,
     # hydration under foreign time zones and locales, right to left, forced colours), in Chromium,
     # beside the ci job. Each shard takes every nth story (OURO_CONFORMANCE_SHARD, n being the
-    # matrix's size), so the shards finish together and adding one is a one-line change; the
+    # matrix's size) and every nth proof that a check can fail, so the shards finish together and adding one is a one-line change; the
     # `conformance` job below is the one check the rules require. On a reduced pull request, only
     # the selected components' stories; with none selected, only the checks' proofs that they can
-    # fail (the broken stories, on the first shard), which every run checks.
+    # fail (the broken stories, all on its one shard), which every run checks.
     needs: [plan, yield]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
