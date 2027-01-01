@@ -1,0 +1,1 @@
+- Show keyboard focus rings on server-rendered controls before app scripts load, without marking unhydrated descendants.

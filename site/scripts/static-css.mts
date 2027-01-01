@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss from "postcss";
 import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
+import { inputModalityScript } from "../../registry/ouro/lib/ouro/input-modality-script.ts";
 import { type Block, declarations, fallbackFaces, fontFace, type Font, parseBlocks, type Preset, presets, readFonts, SITE, stack, themesDir } from "./themes.mts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -227,6 +228,7 @@ export function build(
     "ouro-theme.css": themeCss(readTheme("ouro-theme.css")),
     // A page with no build step, and a strict Content Security Policy, loads the script from a file.
     "ouro-fragment-focus.js": `${header(["Keeps focus where a person put it in Safari, on a page opened at a place on it: load it first in <body>, with", "no async, defer or type=module (https://ui.ouroboros.bot/docs/fragment-focus-script/).", `From registry/ouro/lib/ouro/fragment-focus-script.ts. ${GENERATED}`, LICENSE])}\n${fragmentFocusScript()}\n`,
+    "ouro-input-modality.js": `${header(["Shows keyboard focus rings on server-rendered Ouro controls before the app's scripts load: load it first", "in <head>, with no async, defer or type=module (https://ui.ouroboros.bot/docs/input-modality-script/).", `From registry/ouro/lib/ouro/input-modality-script.ts. ${GENERATED}`, LICENSE])}\n${inputModalityScript()}\n`,
   };
   for (const preset of presets) outputs[`themes/${preset.name}.css`] = presetCss(preset, readPreset(`${preset.name}.css`), fonts);
   return outputs;
