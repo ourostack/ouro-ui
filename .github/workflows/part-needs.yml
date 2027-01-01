@@ -1,0 +1,71 @@
+name: Part needs
+# Keeps an issue in each kit for every part our apps need on its platform now and it lacks, so one agent can't build a
+# part for one platform and leave the others unasked (scripts/part-needs.mjs says how it knows). Each kit calls this once
+# a day with its own token; this repository runs it for web, which lacks only screen parts:
+#
+#   on:
+#     schedule: [{ cron: "47 6 * * *" }]
+#     workflow_dispatch:
+#   permissions: { contents: read }
+#   jobs:
+#     parts:
+#       uses: ourostack/ouro-ui/.github/workflows/part-needs.yml@main
+#       permissions: { contents: read, issues: write }
+#       with: { kit: apple }
+#
+# On any branch but the default one it says what it would do and changes nothing. Runs don't overlap, so two can't both
+# open an issue.
+on:
+  schedule:
+    - cron: "43 6 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      kit: { description: "The kit this repository is: apple, android or windows", type: string, required: true }
+      tool-ref: { description: "The commit of ouro-ui to run, to try a change to the tool", type: string, default: main }
+permissions:
+  contents: read
+jobs:
+  parts:
+    name: List the parts our apps need here
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: part-needs-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: kit
+          ref: ${{ github.ref }} # the branch as it is now, also when an old run is started again
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui
+          ref: ${{ inputs.tool-ref || github.ref }}
+          path: ouro-ui
+          sparse-checkout: |
+            /scripts
+            /.gitignore
+            /registry/ouro/components/ouro/*/component.json
+            /test/*.test.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Keep the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIT: ${{ inputs.kit || 'web' }}
+          MODE: ${{ github.ref_name == github.event.repository.default_branch && '--file' || '--say' }}
+        run: node ouro-ui/scripts/part-needs.mjs "$MODE" "$KIT" kit
+      - name: Say so when a daily run fails
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: ouro-ui/scripts/scheduled-failure.sh "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" "Part needs failed" "The daily list of parts our apps need here failed"

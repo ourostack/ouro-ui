@@ -1921,6 +1921,13 @@ test("Pages writes the other kits' newest releases into the parity matrix before
   assert.match(pages, /if \[ "\$code" = 2 \]; then\n\s+echo "The other kits' newest releases could not be read[^\n]*>> "\$GITHUB_STEP_SUMMARY"\n\s+elif \[ "\$code" != 0 \]; then\n\s+exit "\$code"\n\s+fi\n/);
 });
 
+test("Part needs runs every day, writes issues only from the default branch, and checks out every file its script reads", () => {
+  const text = workflow("part-needs.yml");
+  assert.match(text, /schedule:\n {4}- cron: "\d*[1-9] \d+ \* \* \*"/);
+  assert.match(text, /MODE: \$\{\{ github\.ref_name == github\.event\.repository\.default_branch && '--file' \|\| '--say' \}\}/);
+  for (const path of ["/scripts", "/.gitignore", "/registry/ouro/components/ouro/*/component.json", "/test/*.test.ts"]) assert.ok(text.includes(`            ${path}\n`), path);
+});
+
 test("Pages fills in what to build next from the newest adoption ledger, before the site builds", () => {
   const pages = workflow("pages.yml");
   const ledger = pages.indexOf("node scripts/adoption/take-newest.mjs");

@@ -1,0 +1,1 @@
+- New: the `part-needs.yml` workflow opens an issue in a kit for each part one of our apps needs there, and names the pages waiting for a part of their own screens.
