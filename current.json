@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T19:32:02.534Z",
+  "generatedAt": "2027-01-01T20:00:34.722Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -9,8 +9,8 @@
     },
     "core": {
       "name": "Ouro UI core",
-      "tag": "v1.18.40",
-      "url": "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.40"
+      "tag": "v1.18.41",
+      "url": "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.41"
     },
     "apple": {
       "name": "Ouro UI for Apple",
@@ -67,7 +67,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.36",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         }
       ],
@@ -84,7 +84,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -113,7 +113,7 @@
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -194,7 +194,7 @@
           "follows": "core",
           "current": "commit 637bf54",
           "label": "the 1 Jan build",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         }
       ],
@@ -208,7 +208,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -224,28 +224,25 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.36",
-          "latest": "v1.18.40",
+          "current": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 45fea41",
+          "current": "commit 95c88e5",
           "label": "the 1 Jan build",
           "latest": "v1.3.1510",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1209,
-        "url": "https://github.com/ourostack/hackamore/pull/1209"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/housesitter",
@@ -262,7 +259,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -346,7 +343,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         }
       ],
@@ -360,7 +357,7 @@
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.18.12",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         }
       ],
@@ -377,7 +374,7 @@
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.18.26",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -402,7 +399,7 @@
           "file": "core-provenance.json",
           "follows": "core",
           "current": "v1.18.8",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         }
       ],
@@ -419,7 +416,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -435,7 +432,7 @@
           "follows": "core",
           "current": "commit 637bf54",
           "label": "the 1 Jan build",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         }
       ],
@@ -470,7 +467,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -557,7 +554,7 @@
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
           "current": "v1.18.38",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         },
         {
@@ -621,7 +618,7 @@
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
           "current": "v1.18.36",
-          "latest": "v1.18.40",
+          "latest": "v1.18.41",
           "behind": true
         }
       ],
