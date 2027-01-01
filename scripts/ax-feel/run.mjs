@@ -45,7 +45,8 @@ export async function runTrial({ suite, source, job, model, broken, converse, la
       // A tool that crashes or hangs has let the agent down, so that's a trip and the agent hears about it.
       // A shell whose container never started (`notRun`) says nothing about the tool, so that trial doesn't count.
       // It's written down before it's answered, so a job that ends while one hangs still shows it.
-      const made = { name, args, text: "", outcome: "refused", code: "no answer" };
+      // A suite can have tools that aren't on trial themselves: its server says which, and their calls aren't scored.
+      const made = { name, args, text: "", outcome: "refused", code: "no answer", ...(server.aside?.(name) && { aside: true }) };
       calls.push(made);
       // A path it was shown has to work when it's sent back.
       const reply = await server.call(name, JSON.parse(JSON.stringify(args).replaceAll(SHOWN, root)), shown).catch((error) => {

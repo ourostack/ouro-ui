@@ -276,15 +276,16 @@ test("a promise about the washer counts while its card is open, and not once it'
 test("ouro-v2's agents get Desk's tools under the names a live agent sees, and only the engine's calls are scored", async () => {
   const ended = [];
   const server = (id, tools) => ({ tools: tools.map((name) => ({ name, inputSchema: {} })), close: async () => void ended.push(id), async call(name) {
-    if (name === "hang") throw Object.assign(new Error("No answer."), { noAnswer: true });
+    if (name === "crash") throw Object.assign(new Error("It stopped."), { noAnswer: true });
+    if (name === "hang") await new Promise(() => {});
     return { isError: true, text: `${id} ${name}` };
   } });
-  const suite = { ...ouro, start: async () => withDesk(server("engine", ["look"]), server("desk", ["look", "hang"])) };
+  const suite = { ...ouro, start: async () => withDesk(server("engine", ["look"]), server("desk", ["look", "crash", "hang"])) };
   const result = await runTrial({ suite, source: "", job: { id: "look", prompt: "", check: () => [] }, model: "stand-in", broken: false, converse: async ({ server: { tools }, call: use, judge }) => {
-    for (const tool of tools) await use(tool.name, {});
+    for (const tool of tools) await Promise.race([use(tool.name, {}), new Promise((resolve) => setImmediate(resolve))]); // The job ends while one hangs.
     judge("Done.");
   } });
-  assert.deepEqual(result.calls.map(({ name, text }) => [name, text]), [["look", "engine look"], ["mcp__desk__look", "desk look"], ["mcp__desk__hang", "No answer."]]);
+  assert.deepEqual(result.calls.map(({ name, text }) => [name, text]), [["look", "engine look"], ["mcp__desk__look", "desk look"], ["mcp__desk__crash", "It stopped."], ["mcp__desk__hang", ""]]);
   assert.deepEqual(result.trips.map((trip) => trip.tool), ["look"]);
   assert.deepEqual(ended.sort(), ["desk", "engine"]);
 });

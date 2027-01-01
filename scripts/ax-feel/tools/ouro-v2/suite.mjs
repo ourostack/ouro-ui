@@ -126,8 +126,9 @@ export default {
 
   /** Runs once, before any trial: builds the program that serves the tools, and gets the Desk it pins. */
   prepare(source, launch) {
+    const pin = JSON.parse(readPlain(path.join(source, "engine/crates/ouro-daemon/desk.lock.json"))); // Before the build, which could change it.
     build(["-p", "ouro-daemon", "--example", "serve_tools"], source, launch);
-    installDesk(source, launch);
+    installDesk(pin, source, launch);
   },
 
   /** Writes the made-up agent into `world`, with the promises it is asked about later on its desk, and starts it and its Desk. */
@@ -161,8 +162,7 @@ export default {
 const desksFault = (what, error) => Object.assign(new Error(`The Desk this build pins ${what}. ${error.message}`), { toolDown: false });
 
 /** Gets the commit of Desk the engine pins, with its dependencies but not their install scripts. */
-function installDesk(source, launch) {
-  const { repository, commit } = JSON.parse(fs.readFileSync(path.join(source, "engine/crates/ouro-daemon/desk.lock.json"), "utf8"));
+function installDesk({ repository, commit }, source, launch) {
   const cwd = path.join(source, DESK);
   const env = { HOME: "/tmp", PATH: process.env["PATH"] };
   const script = 'git init -q && git fetch -q --depth 1 "$1" "$2" && git checkout -q FETCH_HEAD && cd plugins/desk/mcp && exec npm ci --ignore-scripts --omit=dev --no-audit --no-fund';
@@ -187,16 +187,13 @@ async function startDesk({ source, world, bundle, home, launch }) {
   }
 }
 
-/** One server with the engine's tools and Desk's, each of Desk's under the name an agent sees. Desk has a suite of its own, so its calls are `aside`, even one it never answers: they're kept but not scored here. */
+/** One server with the engine's tools and Desk's, each of Desk's under the name an agent sees. Desk has a suite of its own, so its calls are `aside`: they're kept but not scored here. */
 export function withDesk(server, desk) {
   const prefix = "mcp__desk__";
   return {
     tools: [...server.tools, ...desk.tools.map((tool) => ({ ...tool, name: prefix + tool.name }))],
-    async call(name, args) {
-      if (!name.startsWith(prefix)) return server.call(name, args);
-      const reply = await desk.call(name.slice(prefix.length), args).catch((error) => ({ isError: true, text: error.message, noAnswer: error.noAnswer }));
-      return { ...reply, runs: [] };
-    },
+    aside: (name) => name.startsWith(prefix),
+    call: (name, args) => (name.startsWith(prefix) ? desk.call(name.slice(prefix.length), args) : server.call(name, args)),
     async close() {
       await Promise.allSettled([desk.close(), server.close()]);
     },
