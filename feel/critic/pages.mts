@@ -30,8 +30,9 @@ export interface Disagreement {
   fix: string;
 }
 
-/** A finding whose every quoted line was on the site before the change being read carries `before`. */
-export type PagesFinding = Finding & { before?: true };
+/** `before`: every page it quotes reads as it did before the change. `touched`: its lines were there before, on a page that
+ * has changed since, which may have lost the sentence that made them agree. */
+export type PagesFinding = Finding & { before?: true; touched?: true };
 
 export interface Compared {
   findings: PagesFinding[];
@@ -46,6 +47,16 @@ export interface Compared {
 
 /** Curly and straight quotation marks are one mark, because a model often types the other. */
 const plain = (s: string) => squash(s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+
+/** Why a comparison isn't a whole one, or nothing when every page was read and every report could be checked. */
+export function missing({ error, rejected, unread }: { error?: string | undefined; rejected: number; unread: string[] }): string | undefined {
+  const many = (n: number, thing: string) => `${n} ${thing}${n === 1 ? "" : "s"}`;
+  return [error, unread.length && `${many(unread.length, "page")} not read`, !error && rejected && `${many(rejected, "report")} dropped for quoting words that aren't on the pages`].filter(Boolean).join("; ") || undefined;
+}
+
+/** Text for a comment on a pull request, where a site's words and a model's must not become links, pictures, mentions or HTML. */
+export const inert = (s: string) =>
+  squash(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/@|#(?=\d)|\bGH-(?=\d)/gi, "$&\u200b").replace(/[\\`*_{}[\]|~$]/g, "\\$&").replace(/:\/\//g, "&#58;//").replace(/www\./gi, (w) => `${w.slice(0, 3)}&#46;`);
 
 const listed = (pages: SitePage[]) => pages.map((p, i) => `===== Page ${i + 1}: ${p.address}, "${p.title}" =====\n${p.words}`).join("\n\n");
 
@@ -126,7 +137,10 @@ export async function comparePages(all: SitePage[], { call, note, before = [] }:
   if ("error" in second) return { ...none, rejected, error: `the second look at ${reports.length} reports about the pages' words: ${second.error}` };
   const answers = verdicts(second.items);
   const old = before.map((p) => plain(p.words));
-  const wasThere = (r: Disagreement) => r.quotes.every((q) => old.some((words) => words.includes(plain(q.quote))));
+  const since = (r: Disagreement) => {
+    if (r.quotes.every((q) => old.includes(plain(pages[q.page - 1]?.words ?? "")))) return { before: true as const };
+    return r.quotes.every((q) => old.some((words) => words.includes(plain(q.quote)))) ? { touched: true as const } : {};
+  };
   const stands = (_: Disagreement, i: number) => answers[i]?.stands === true;
   return {
     findings: reports.filter(stands).map((r) => ({
@@ -141,7 +155,7 @@ export async function comparePages(all: SitePage[], { call, note, before = [] }:
       frame: r.quotes[0]?.page ?? 1,
       frames: [...new Set(r.quotes.map((q) => pages[q.page - 1]?.id ?? ""))],
       ...(r.fix ? { fix: r.fix } : {}),
-      ...(wasThere(r) ? { before: true as const } : {}),
+      ...since(r),
     })),
     setAside: reports.flatMap((r, i) => (stands(r, i) ? [] : [{ title: r.title, why: answers[i]?.why ?? "" }])),
     rejected,
@@ -160,8 +174,9 @@ function savedWords(file: string): Awaited<ReturnType<typeof readSite>> {
 
 const USAGE = `usage: node feel/critic/pages.mts <a website's addresses, or the words.json --only words saved> [--only words] [--before words.json] [--out critic-pages] [--note text] [--model name] [--cmd shell] [--timeout seconds] [--tries n]
 --only words saves the pages' words in <out>/words/words.json and asks no model.
---before names the words saved from the site as it was: a finding whose every line was there already comes last, under its own heading, and words that didn't change aren't read again.
-exit: 0 the pages agree, 1 findings, 2 bad input, 3 no usable answer, or more words than fit in one look`;
+--before names the words saved from the site as it was: a finding from pages that haven't changed comes last, under its own heading, and when no page changed none is read again.
+<out>/pages-summary.md is for people, and <out>/pages-comment.md says the same, safe to post on a pull request.
+exit: 0 the pages agree, 1 findings, 2 bad input, 3 no usable answer, a page not read, or a report that couldn't be checked`;
 
 /** The command line: `node feel/critic/pages.mts`. Returns the exit code. */
 export async function main(argv: string[], models: Model = runModel, read: typeof readSite = openPages): Promise<number> {
@@ -185,11 +200,12 @@ export async function main(argv: string[], models: Model = runModel, read: typeo
   }
   const out = flags["out"] ?? "critic-pages";
   mkdirSync(out, { recursive: true });
-  for (const file of ["pages-report.json", "pages-summary.md"]) rmSync(join(out, file), { force: true });
+  for (const file of ["pages-report.json", "pages-summary.md", "pages-comment.md"]) rmSync(join(out, file), { force: true });
   let site: Awaited<ReturnType<typeof readSite>>;
   let before: SitePage[] = [];
+  let beforeLeft: string[] = [];
   try {
-    if (flags["before"]) before = savedWords(flags["before"]).pages;
+    if (flags["before"]) ({ pages: before, left: beforeLeft } = savedWords(flags["before"]));
     site = saved ? savedWords(saved) : await read(inputs, join(out, "words"));
   } catch (e) {
     console.error((e as Error).message);
@@ -204,15 +220,29 @@ export async function main(argv: string[], models: Model = runModel, read: typeo
   const { call } = caller({ out, models, cmd: flags["cmd"], model: flags["model"], timeoutS, attempts });
   const sorted = (pages: SitePage[]) => JSON.stringify(pages.map((p) => plain(p.words)).sort());
   const same = before.length > 0 && sorted(before) === sorted(site.pages);
-  const { findings, setAside, rejected, unread, error } = same ? { findings: [], setAside: [], rejected: 0, unread: [], error: undefined } : await comparePages(site.pages, { call, note: flags["note"], before });
+  const { findings, setAside, rejected, unread, error: failed } = same ? { findings: [], setAside: [], rejected: 0, unread: [], error: undefined } : await comparePages(site.pages, { call, note: flags["note"], before });
   const left = [...site.left, ...unread];
+  const error = missing({ error: failed, rejected, unread: left });
   writeFileSync(join(out, "pages-report.json"), `${JSON.stringify({ schema: "ouro-feel-pages/0", pages: site.pages.map((p) => p.address), left, same, findings, setAside, rejected, incomplete: Boolean(error), ...(error ? { error } : {}) }, null, 2)}\n`);
-  const line = (f: PagesFinding) => `- **${f.title}.** ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`;
-  const was = findings.filter((f) => f.before);
-  const headline = error ? `**Incomplete:** ${error}. This is not a clean review.` : same ? "The words are the ones the site had before, so they weren't read again." : findings.length ? "Read each as a question: the words on these pages can't all be so, or one page leaves out what another says." : "Nothing here can't all be so. That doesn't show that every page is right.";
-  writeFileSync(join(out, "pages-summary.md"), `${[`# The words of ${site.pages.length} pages, read against each other: ${findings.length} findings`, "", headline, "", ...findings.filter((f) => !f.before).map(line), ...(was.length ? ["", "Already there before this change:", "", ...was.map(line)] : []), ...(left.length ? ["", `Not read: ${left.join(", ")}`] : [])].join("\n")}\n`);
+  const summary = (text: (s: string) => string, most = Infinity) => {
+    const clip = (s: string) => text(s.length > most ? `${s.slice(0, most)}…` : s);
+    const part = (heading: string, some: PagesFinding[]) => (some.length ? ["", ...(heading ? [heading, ""] : []), ...some.map((f) => `- **${clip(f.title)}.** ${clip(f.measured)}${f.fix ? ` Fix: ${clip(f.fix)}` : ""}`)] : []);
+    const headline = error ? `**Incomplete:** ${clip(error)}. This is not a clean review.` : same ? "The words are the ones the site had before, so they weren't read again." : findings.length ? "Read each as a question: the words on these pages can't all be so, or one page leaves out what another says." : "Nothing here can't all be so. That doesn't show that every page is right.";
+    return `${[
+      `# The words of ${site.pages.length} pages, read against each other: ${findings.length} findings`,
+      "",
+      headline,
+      ...part("", findings.filter((f) => !f.before && !f.touched)),
+      ...part("These lines were there before, on a page this change touches. It may have taken out what made them agree:", findings.filter((f) => f.touched)),
+      ...part("Already there before this change:", findings.filter((f) => f.before)),
+      ...(left.length ? ["", `Not read: ${clip(left.join(", "))}`] : []),
+      ...(beforeLeft.length ? ["", `Not read on the site as it was, so what these pages say counts as new: ${clip(beforeLeft.join(", "))}`] : []),
+    ].join("\n")}\n`;
+  };
+  writeFileSync(join(out, "pages-summary.md"), summary((s) => s));
+  writeFileSync(join(out, "pages-comment.md"), summary(inert, 1500));
   console.log(`${error ? "Incomplete, not a clean review: " : ""}${findings.length} findings from the words of ${site.pages.length} pages; wrote ${out}/pages-summary.md`);
-  return error || unread.length ? 3 : findings.length ? 1 : 0;
+  return error ? 3 : findings.length ? 1 : 0;
 }
 
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exitCode = await main(process.argv.slice(2));

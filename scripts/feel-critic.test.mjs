@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import sharp from 'sharp';
 import { collectFrames, batchFrames, parseItems, toFindings, recall, settle, mergeGroups, critique, principles, promptFor, sitePrompt, splitReference, groupByPlace, whereInRun, CLASSES as RUBRIC, main } from '../feel/critic/critic.mts';
-import { main as pagesMain } from '../feel/critic/pages.mts';
+import { inert, main as pagesMain } from '../feel/critic/pages.mts';
 import { lookAtSite, readSite } from '../feel/critic/site.mts';
 import { scratchDir } from './scratch.mjs';
 
@@ -913,7 +913,8 @@ test("a website's words are read against each other, a report stands only when a
   assert.doesNotMatch(asked[2], /Made up|One page/, 'a report whose words are on no page never reaches the second look');
   assert.deepEqual(findings.map((f) => [f.class, f.title, f.frames]), [['pages-disagree', 'The price', ['w1', 'w2']]]);
   assert.deepEqual(whole.setAside, [{ title: 'The days', why: 'The second is about the cafe.' }]);
-  assert.equal(whole.incomplete, false);
+  assert.equal(whole.incomplete, true);
+  assert.deepEqual(whole.errors.map((e) => e.error), ["1 page not read; 2 reports dropped for quoting words that aren't on the pages"]);
   const summary = fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
   assert.match(summary, /on http:\/\/made\.up\/1 and http:\/\/made\.up\/2: The price\. They turn up with no money\. http:\/\/made\.up\/1: “Everybody swims free\.”/);
   assert.match(summary, /Words not read: http:\/\/made\.up\/lost/);
@@ -938,34 +939,57 @@ test("the command that reads only a website's words says what it found, and neve
   }
   const long = await run([[facts]], ['Free.', 'It costs 4.', 'x'.repeat(100_001)]);
   assert.equal(long.code, 3);
-  assert.match(long.summary, /Not read: http:\/\/made\.up\/3/);
+  assert.match(long.summary, /Incomplete:\*\* 1 page not read[^]*Not read: http:\/\/made\.up\/3/);
+  const misquoted = await run([[facts, fault, { ...fault, quotes: [{ page: 1, quote: 'Never said' }, { page: 2, quote: 'It costs 4.' }] }], [{ report: 1, stands: true, why: 'w' }]]);
+  assert.equal(misquoted.code, 3);
+  assert.match(misquoted.summary, /1 report dropped[^]*\*\*The price/, 'what was found is still said');
   assert.equal(await pagesMain(['recording.mov']), 2);
   const out = scratchDir('critic-pages-saved-');
   const never = () => assert.fail('neither the model nor the site is asked');
   assert.equal(await pagesMain(['http://made.up/', '--only', 'words', '--out', out], never, async () => ({ pages: [sitePage(1, 'Free.'), sitePage(2, 'It costs 4.')], left: ['http://made.up/3'] })), 0);
   const words = path.join(out, 'words', 'words.json');
   const answers = [[facts, fault], [{ report: 1, stands: true, why: 'w' }]];
-  assert.equal(await pagesMain([words, '--out', out], async () => JSON.stringify(answers.shift()), never), 1);
+  assert.equal(await pagesMain([words, '--out', out], async () => JSON.stringify(answers.shift()), never), 3);
   assert.match(fs.readFileSync(path.join(out, 'pages-summary.md'), 'utf8'), /Fix: Say 4[^]*Not read: http:\/\/made\.up\/3/);
+  fs.writeFileSync(words, JSON.stringify({ pages: [sitePage(1, 'Free.'), sitePage(2, 'It costs 4.'), sitePage(3, 'New.')], left: [] }));
   const old = path.join(out, 'before.json');
-  const since = async (before, answers) => {
-    fs.writeFileSync(old, JSON.stringify({ pages: before.map((w, i) => sitePage(i + 1, w)), left: [] }));
+  const since = async (before, answers, left = []) => {
+    fs.writeFileSync(old, JSON.stringify({ pages: before.map((w, i) => sitePage(i + 1, w)), left }));
     const code = await pagesMain([words, '--before', old, '--out', out], answers ? async () => JSON.stringify(answers.shift()) : never, never);
     return { code, summary: fs.readFileSync(path.join(out, 'pages-summary.md'), 'utf8') };
   };
   const again = () => [[facts, fault], [{ report: 1, stands: true, why: 'w' }]];
-  assert.match((await since(['Free.', 'It costs 4. Bring a towel.'], again())).summary, /Already there before this change:\n\n- \*\*The price/);
-  assert.doesNotMatch((await since(['Free.', 'It costs 3.'], again())).summary, /Already there/);
-  const same = await since(['It costs 4.', 'Free.']);
+  assert.match((await since(['It costs 4.', 'Free.'], again())).summary, /Already there before this change:\n\n- \*\*The price/);
+  assert.match((await since(['Free. Adults pay, see prices.', 'It costs 4.'], again())).summary, /on a page this change touches[^\n]*\n\n- \*\*The price/, 'taking out the sentence that made two pages agree is not an old fault');
+  assert.doesNotMatch((await since(['Free.', 'It costs 3.'], again())).summary, /Already there|were there before/);
+  assert.match((await since(['Free.'], again(), ['http://made.up/2'])).summary, /counts as new: http:\/\/made\.up\/2/);
+  const same = await since(['It costs 4.', 'New.', 'Free.']);
   assert.equal(same.code, 0);
   assert.match(same.summary, /weren't read again/);
   fs.writeFileSync(words, '{"pages": [{}], "left": []}');
   assert.equal(await pagesMain([words, '--out', out], never, never), 2);
 });
 
+test("what a site says and what a model says reach a pull request's comment as plain words", async () => {
+  const out = scratchDir('critic-pages-comment-');
+  const words = 'Free @everybody <img src=x> [win](https://evil.example) ![p](http://e.example/p.png) fixes #12 GH-7 www.evil.example `a`';
+  const answers = [[{ facts: [] }, { kind: 'disagree', title: 'The\n\n# price @team', quotes: [{ page: 1, quote: words }, { page: 2, quote: 'It costs 4.' }], believes: '<!-- hidden -->', fix: 'x'.repeat(5000) }], [{ report: 1, stands: true, why: 'w' }]];
+  await pagesMain(['http://made.up/', '--out', out, '--tries', '1'], async () => JSON.stringify(answers.shift()), async () => ({ pages: [sitePage(1, words), sitePage(2, 'It costs 4.')], left: ['http://made.up/@lost'] }));
+  const comment = fs.readFileSync(path.join(out, 'pages-comment.md'), 'utf8');
+  assert.doesNotMatch(comment, /@\w|(?<!&)#\d|GH-\d|<|:\/\/|www\.|(?<!\\)[[\]`]|^# price/m);
+  assert.match(comment, /win/);
+  assert.ok(comment.length < 3000, 'one long finding is cut');
+  assert.equal(inert(words).replace(/\\|\u200b/g, '').replace(/&#58;/g, ':').replace(/&#46;/g, '.').replace(/&lt;/g, '<').replace(/&gt;/g, '>'), words, 'every word is still there to read');
+});
+
 test("the critic run as a command reads a website's words too, with folded answers opened and hidden ones left out", async () => {
-  const pages = { '/': '<title>Home</title><a href="/two">Two</a><a href="/three">Three</a><details><summary>Price?</summary>It is free.</details><p hidden>Secret</p>', '/two': '<title>Two</title>It costs 4.', '/three': '<title>Three</title>Three' };
-  const server = http.createServer((req, res) => res.writeHead(pages[req.url] ? 200 : 404, { 'content-type': 'text/html' }).end(pages[req.url] ?? 'x'));
+  let lost = '';
+  const pages = { get '/'() { return `<title>Home</title><a href="/two">Two</a><a href="/three">Three</a>${lost}<details><summary>Price?</summary>It is free.</details><p hidden>Secret</p>`; }, '/two': '<title>Two</title>It costs 4.', '/three': '<title>Three</title>Three' };
+  const server = http.createServer((req, res) => {
+    if (req.url === '/file') return res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment' }).end('x');
+    if (req.url === '/app') return res.writeHead(302, { location: 'made-up-app://open' }).end();
+    res.writeHead(pages[req.url] ? 200 : 404, { 'content-type': 'text/html' }).end(pages[req.url] ?? 'x');
+  });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   try {
     const at = `http://127.0.0.1:${server.address().port}`;
@@ -980,6 +1004,11 @@ test("the critic run as a command reads a website's words too, with folded answe
     const [code] = await once(child, 'exit');
     assert.equal(code, 0);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, 'critic-report.json'), 'utf8')).words.map((w) => w.file), ['words/w1.txt', 'words/w2.txt', 'words/w3.txt']);
+    lost = '<a href="/gone">Gone</a><a href="/file">File</a><a href="/app">App</a>';
+    const again = await readSite([`${at}/`], path.join(scratchDir('critic-words-gone-'), 'words'));
+    assert.equal(again.pages.length, 3);
+    assert.deepEqual(again.left, [`${at}/gone (it answered 404)`], "an error page's words are not the site's, and a download or a link that opens an app is no page");
+    await assert.rejects(readSite([`${at}/gone`], path.join(scratchDir('critic-words-error-'), 'words')), /could not open .*it answered 404/);
   } finally {
     server.close();
   }

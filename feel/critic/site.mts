@@ -165,6 +165,12 @@ export async function readSite(addresses: string[], out: string, { most = 60, ti
           if (given.has(address)) throw new Error("it is a file, not a page");
           continue;
         }
+        // An error page's words are the server's, not the site's.
+        if (answer && answer.status() >= 400) {
+          if (given.has(address)) throw new Error(`it answered ${answer.status()}`);
+          left.push(`${address} (it answered ${answer.status()})`);
+          continue;
+        }
         const at = plain(page.url());
         if (given.has(address)) hosts.add(new URL(at).host);
         if (landed.has(at) || !hosts.has(new URL(at).host)) continue;
@@ -183,7 +189,8 @@ export async function readSite(addresses: string[], out: string, { most = 60, ti
         }
       } catch (error) {
         if (given.has(address)) throw new Error(`could not open ${address}: ${(error as Error).message.split("\n")[0]}`, { cause: error });
-        left.push(address);
+        // A link that downloads a file or opens an app leads to no page, so no words are missing.
+        if (!/Download is starting|ERR_ABORTED/.test((error as Error).message)) left.push(address);
       } finally {
         await page.close();
       }

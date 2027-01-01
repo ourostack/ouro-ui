@@ -700,14 +700,15 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   let setAside: { title: string; why: string }[] = [];
   if (site) {
     try {
-      const { comparePages } = await import("./pages.mts");
+      const { comparePages, missing } = await import("./pages.mts");
       const { pages, left } = await readPages(inputs, join(out, "words"));
       const compared = await comparePages(pages, { call, note });
       words = pages.map(({ id, address, file }) => ({ id, address, file: relative(out, file) }));
       unread = [...left, ...compared.unread];
       ({ setAside } = compared);
       findings = [...findings, ...compared.findings];
-      if (compared.error) errors.push({ batch: null, frames: [], error: compared.error });
+      const error = missing({ ...compared, unread });
+      if (error) errors.push({ batch: null, frames: [], error });
     } catch (e) {
       errors.push({ batch: null, frames: [], error: `reading the pages' words: ${(e as Error).message}` });
     }
