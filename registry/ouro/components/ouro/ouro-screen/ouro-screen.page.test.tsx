@@ -77,6 +77,15 @@ describe("OuroScreen's page", () => {
     await expect.poll(() => rootStyle("scroll-padding-top")).toBe(`${part(host, "bar").offsetHeight}px`);
   });
 
+  it("stays where a person has scrolled to when its button takes focus", async () => {
+    await page.viewport(390, 700);
+    const { host } = await mount(<OuroScreen {...props(screen({ refreshable: true }, rows(0, 40)))} />);
+    await expect.poll(() => rootStyle("scroll-padding-top")).toBe("44px");
+    window.scrollTo(0, 500);
+    refreshButton(host).focus();
+    expect(window.scrollY).toBe(500);
+  });
+
   it("puts the theme's margins and gaps around what an inset page holds, and neither on an edge page", async () => {
     await page.viewport(800, 600);
     const held = [row("one"), node("badge", "Badge", { text: "New" }), node("save", "Screen.Button", { label: "Save" }), node("more", "Stack", {}, [row("two")]), node("card", "Card", {}, [row("three")])];

@@ -79,7 +79,9 @@ function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refresha
     let release: (() => void) | undefined;
     const sized = new ResizeObserver(() => {
       release?.();
-      release = holdRootStyle("scroll-padding-top", `${element.offsetHeight}px`);
+      const height = `${element.offsetHeight}px`;
+      release = holdRootStyle("scroll-padding-top", height);
+      element.style.setProperty("--ouro-screen-bar-height", height);
     });
     sized.observe(element);
     return () => {
@@ -169,7 +171,7 @@ export interface ScreenPageProps {
 }
 
 /**
- * The screen's page: its bar, what it holds, and its two ways to refresh. The document scrolls it.
+ * The screen's page: its bar, what it holds, and how it refreshes. The document scrolls it.
  * @internal
  */
 export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: ScreenPageProps): JSX.Element {
@@ -236,6 +238,8 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
               onClick={(event) => void refresh(pressOrigin(event))}
               className={cn(
                 "press relative m-0 box-border inline-flex size-9 cursor-pointer touch-manipulation appearance-none items-center justify-center justify-self-center rounded-ouro-control border-2 border-solid border-transparent bg-transparent p-0 text-inherit [-webkit-tap-highlight-color:transparent]",
+                // The page's scroll padding keeps rows clear of the bar. In the bar itself it would scroll the page on focus, so undo it.
+                "[scroll-margin-block:calc(-1*var(--ouro-screen-bar-height,0px))_var(--ouro-screen-bar-height,0px)]",
                 "outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid",
                 "aria-disabled:cursor-progress motion-safe:not-aria-disabled:active:scale-(--ouro-press-scale)",
                 // On the app's own colour a pointer changes no colour, so the words keep their contrast.
@@ -267,7 +271,7 @@ function boxOf(element: Element): DOMRect {
   return drawn.getBoundingClientRect();
 }
 
-/** The page's rows from the top down. Each node draws one element, in the tree's order, and a column in the page is its rows. */
+/** The page's rows from the top down. The column's elements stand in the tree's order, so they pair up by index; a nested column counts as its rows. */
 function rowsIn(node: ComposedNode, column: Element): [string, Element][] {
   return node.children.flatMap((child, index): [string, Element][] => {
     const element = column.children[index]!;
