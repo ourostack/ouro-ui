@@ -290,17 +290,25 @@ test("ouro-v2's agents get Desk's tools under the names a live agent sees, and o
   assert.deepEqual(ended.sort(), ["desk", "engine"]);
 });
 
-test("an engine can't have another folder given to Desk's container by leaving a link where Desk or the desk goes", async () => {
+test("an engine can't choose another Desk while it's built, or have another folder given to Desk's container", async () => {
   const source = scratchDir("ax-feel-source-");
   const outside = scratchDir("ax-feel-outside-");
   fs.mkdirSync(path.join(source, "engine/crates/ouro-daemon"), { recursive: true });
-  fs.writeFileSync(path.join(source, "engine/crates/ouro-daemon/desk.lock.json"), JSON.stringify({ repository: "someone/desk", commit: "0".repeat(40) }));
+  const pin = path.join(source, "engine/crates/ouro-daemon/desk.lock.json");
+  fs.writeFileSync(pin, JSON.stringify({ repository: "someone/desk", commit: "0".repeat(40) }));
+  fs.writeFileSync(path.join(outside, "pin.json"), JSON.stringify({ repository: "another/desk", commit: "1".repeat(40) }));
   fs.symlinkSync(outside, path.join(source, ".ax-feel-desk"));
   const given = [];
-  ouro.prepare(source, ({ folders }) => {
+  let fetched;
+  ouro.prepare(source, ({ command, args, folders }) => {
+    if (command === "cargo") {
+      fs.rmSync(pin);
+      fs.symlinkSync(path.join(outside, "pin.json"), pin);
+    } else fetched = args.slice(-2);
     given.push(...folders.map((folder) => fs.realpathSync(folder)));
     return { command: process.execPath, args: ["-e", ""] };
   });
+  assert.deepEqual(fetched, ["https://github.com/someone/desk.git", "0".repeat(40)]);
   const [world, home] = [scratchDir("ax-feel-world-"), scratchDir("ax-feel-home-")];
   const desk = path.join(world, "companion.ouro/desk");
   const engine = `require("fs").rmSync(${JSON.stringify(desk)}, { recursive: true }); require("fs").symlinkSync(${JSON.stringify(outside)}, ${JSON.stringify(desk)}); require("readline").createInterface({ input: process.stdin }).on("line", (line) => { const { id, method } = JSON.parse(line); if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result: method === "tools/list" ? { tools: [{ name: "look", inputSchema: {} }] } : {} })); });`;
