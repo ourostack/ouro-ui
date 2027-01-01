@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T04:29:43.496Z",
+  "generatedAt": "2027-01-01T04:43:31.199Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -179,54 +179,48 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 8a33a1c",
-          "label": "the 31 Dec build",
+          "current": "commit 8e38585",
+          "label": "the 1 Jan build",
           "latest": "v1.3.1502",
           "behind": true
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit e558d49",
-          "label": "the 31 Dec build",
+          "current": "commit 45a72e8",
+          "label": "the 1 Jan build",
           "latest": "v1.18.35",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1162,
-        "url": "https://github.com/ourostack/flow-review/pull/1162"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.29",
+          "current": "v1.18.35",
           "latest": "v1.18.35",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 8a33a1c",
-          "label": "the 31 Dec build",
+          "current": "commit 6d03dc0",
+          "label": "the 1 Jan build",
           "latest": "v1.3.1502",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1130,
-        "url": "https://github.com/ourostack/friends/pull/1130"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/hackamore",
@@ -509,31 +503,28 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1494",
+          "current": "v1.3.1502",
           "latest": "v1.3.1502",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 76,
-        "url": "https://github.com/ourostack/ourostack.github.io/pull/76"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1495",
+          "current": "v1.3.1502",
           "latest": "v1.3.1502",
-          "behind": true
+          "behind": false
         },
         {
           "file": "pages/android/app/build.gradle.kts",
@@ -559,10 +550,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 697,
-        "url": "https://github.com/ourostack/poopalz/pull/697"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
