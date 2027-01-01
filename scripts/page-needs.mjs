@@ -12,7 +12,7 @@
 //     "shared": "Packages/Pages/Sources",   the shared description, in Swift
 //     "platforms": { "web": ["pages/web/press"], "Android": ["pages/android/press"] },   what presses each platform's pages
 //     "guide": "pages/README.md",           how to add a page, linked from each issue
-//     "why": "Noor asked for the web app.",  who wants it, first in each issue; optional
+//     "why": "Noor asked for the web app.",  who asked for it, first in each issue, which also gets the label asked-for; optional
 //     "pages": { "The log": { "views": ["LogPage", "EarlierSheet"], "file": "Log.swift", "note": "It stays on the phone." } },
 //     "notPages": { "RootView": "chooses between the pages" }
 //   }
@@ -32,6 +32,8 @@ import { treeFiles } from "./tree.mjs";
 
 export const CONFIG = "pages/pages.json";
 const LABEL = "page-needed";
+/** Whatever hands out work puts issues with this label first, because a person asked for them. */
+const ASKED = "asked-for";
 const START = "<!-- page-needs:start (rewritten by each run; write below the end) -->";
 const END = "<!-- page-needs:end -->";
 export const marker = (view) => `<!-- ouro-page: ${view} -->`;
@@ -129,7 +131,7 @@ export function issueFor(need, config, repo) {
   const platforms = Object.keys(config.platforms);
   return {
     title: `Draw "${need.title}" from the shared pages, on ${list(platforms)}`,
-    labels: [LABEL],
+    labels: [LABEL, ...(config.why ? [ASKED] : [])],
     body: [
       `${need.all.map(marker).join("")}\n${START}`,
       ...(config.why ? [config.why] : []),
@@ -168,12 +170,16 @@ export function withText(old, fresh) {
 
 /**
  * What to do to the app's issues. An open one about any of a page's views, whoever opened it, is enough, and one of the
- * workflow's own is kept up to date. One that was closed with the page still missing is opened again: a page that needn't
+ * workflow's own is kept up to date, with any label it lacks. One that was closed with the page still missing is opened again: a page that needn't
  * be drawn goes in `notPages`. An issue is used for one page, so a page split in two gets a second.
  */
 export function planIssues({ needs, issues, issueOf }) {
-  const plan = { create: [], update: [], reopen: [], close: [] };
+  const plan = { create: [], update: [], label: [], reopen: [], close: [] };
   const used = new Set();
+  const addLabels = (issue, { labels }) => {
+    const lacking = labels.filter((name) => !issue.labels.some((label) => label.name === name));
+    if (lacking.length > 0) plan.label.push({ issue, labels: lacking });
+  };
   const free = (need, text, state) => issues.filter((issue) => issue.state === state && !used.has(issue.number) && about(issue, need, text));
   for (const need of needs) {
     const text = issueOf(need);
@@ -183,12 +189,14 @@ export function planIssues({ needs, issues, issueOf }) {
       used.add(keep.number);
       const body = ours(keep) ? withText(keep.body, text.body) : keep.body;
       if (body !== keep.body) plan.update.push({ issue: keep, text: { body } });
+      if (ours(keep)) addLabels(keep, text);
       continue;
     }
     const closed = free(need, text, "closed").filter(ours).sort((a, b) => b.number - a.number)[0];
     if (closed) {
       used.add(closed.number);
       plan.reopen.push({ issue: closed, text: { body: withText(closed.body, text.body) } });
+      addLabels(closed, text);
     } else plan.create.push(text);
   }
   plan.close = issues.filter((issue) => issue.state === "open" && ours(issue) && !used.has(issue.number) && (issue.body ?? "").includes("<!-- ouro-page: "));
@@ -212,6 +220,10 @@ export async function fileIssues({ needs, config, repo, token, request, log = co
   for (const { issue, text } of plan.update) {
     await call(`${base}/${issue.number}`, { method: "PATCH", body: text });
     log(`Updated ${issue.html_url}.`);
+  }
+  for (const { issue, labels } of plan.label) {
+    await call(`${base}/${issue.number}/labels`, { method: "POST", body: { labels } }); // adds, where a PATCH would drop everybody else's
+    log(`Labelled ${issue.html_url} ${list(labels)}.`);
   }
   for (const { issue, text } of plan.reopen) {
     await call(`${base}/${issue.number}`, { method: "PATCH", body: { ...text, state: "open" } });
