@@ -21,7 +21,7 @@ const START = "<!-- part-needs:start (filled in by node scripts/part-needs.mjs -
 const END = "<!-- part-needs:end -->";
 const KITS = { apple: "Apple", android: "Android", windows: "Windows" };
 const LABEL = "part-needed";
-const BOT = "github-actions[bot]";
+export const BOT = "github-actions[bot]";
 /** The most issues the workflow keeps open in one kit, so the list stays an order to build in. */
 export const OPEN_AT_ONCE = 3;
 const STALE_MS = 2 * 24 * 60 * 60 * 1000;
@@ -153,8 +153,8 @@ function kitFiles(checkout, pattern) {
   return files;
 }
 
-/** Opens, reopens and closes one kit's issues, and says what it did. `request` is `fetch`. */
-export async function fileIssues({ kit, checkout, repo, token, request = globalThis.fetch, now = Date.now(), log = console.log, data = readData() }) {
+/** GitHub's API with one token: `call` for one answer, `all` for every page of a list. `request` is `fetch`. */
+export function gitHubCalls(token, request = globalThis.fetch) {
   const call = async (url, { method = "GET", body, raw = false, allow404 = false } = {}) => {
     const response = await request(url, { method, headers: { accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     if (allow404 && response.status === 404) return null;
@@ -169,6 +169,12 @@ export async function fileIssues({ kit, checkout, repo, token, request = globalT
       if (batch.length < 100) return out;
     }
   };
+  return { call, all };
+}
+
+/** Opens, reopens and closes one kit's issues, and says what it did. `request` is `fetch`. */
+export async function fileIssues({ kit, checkout, repo, token, request, now = Date.now(), log = console.log, data = readData() }) {
+  const { call, all } = gitHubCalls(token, request);
   const components = KIT_SOURCES[kit].components(kitFiles(checkout, KIT_SOURCES[kit].files));
   if (components.length === 0) throw new Error(`No ${KITS[kit]} parts found in ${checkout}. Check out the kit's main there; if its sources moved, update KIT_SOURCES in ourostack/ouro-ui's scripts/parity-matrix.mjs.`);
   const platforms = { ...data.platforms, [kit]: { ...data.platforms[kit], components } };

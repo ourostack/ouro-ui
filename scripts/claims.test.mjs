@@ -751,6 +751,14 @@ test("PR claims lint skips complete copied prompt blocks, but checks the surroun
   assert.match(outside.stderr, /pull request body:1: "Every test passes now\."/);
   assert.match(outside.stderr, /pull request body:10: "Every test passes now\."/);
   assert.doesNotMatch(outside.stderr, /pull request body:6:/);
+  // What GitHub writes since it dropped the end marker: the prompt quoted in a section of its own.
+  const quoted = `${start}\n\n\n<details>\n\n<summary>Original prompt</summary>\n\n> ${claim}\n> \n> </details>\n> ${claim}\n\n\n</details>`;
+  assert.equal(run(quoted).status, 0);
+  assert.equal(run(quoted.replaceAll("\n", "\r\n")).status, 0);
+  const after = run(`${claim}\n${quoted}\n\n${claim}`);
+  assert.equal(after.status, 1);
+  assert.equal(after.stderr.match(/pull request body:\d+:/g).join(), "pull request body:1:,pull request body:17:");
+  assert.equal(run(quoted.replace(`> ${claim}\n> \n`, `${claim}\n> \n`)).status, 1);
   const unfinished = run(`${start}\n${claim}`);
   assert.equal(unfinished.status, 1);
   assert.match(unfinished.stderr, /pull request body:2: "Every test passes now\."/);

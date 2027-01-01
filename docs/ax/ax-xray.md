@@ -11,7 +11,7 @@ node xray.ts --cli "<command>" [--http <url> --routes <manifest.json>] [--mcp "<
 In-turn tools are the tools a harness gives a model inside a turn. `--tools` runs a command that serves them over stdio, one JSON-RPC message a line: `tools/list` answers `{ tools: [{ type: "function", function: { name, description, parameters }, ax: { effect, when, errors: [{ code, means, fix }], confirm? } }], errors? }`, where the top-level `errors` are the cards of the dispatcher's shared codes, and `tools/call` (`{ name, arguments }`) answers the call's typed outcome, `{ state, text, code? }`: `state` is an ax-outcome state, `text` is what the model reads, and `code` is the error card's code when it was not done.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1476
+npx shadcn@latest add ourostack/ouro-ui/ax-xray#v1.3.1496
 ```
 
 It installs `scripts/ouro/ax/xray.kit.mts` and `scripts/ouro/ax/xray.ts`, with `ax-checks`, `ax-claims`, `ax-cli`, `ax-command`, `ax-component`, `ax-dev-commands`, `ax-effects`, `ax-exit-codes`, `ax-outcome`, `ax-precise-copy`, `ax-problem`, `ax-terminal`, `ax-wait`, `ax-work-event`. Its tests are `ax-xray-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`, and the shared kit as `#ouro-ax/<file>`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
@@ -156,7 +156,7 @@ function refsOf(value: unknown, out?: string[]): string[]
 A refusal's footprint: nothing, or only records that say they were refused.
 
 ```ts
-function refusalVerdict(delta: { same: boolean; added: string[]; removed: string[]; }): { ok: boolean; note: string; }
+function refusalVerdict(delta: { same: boolean; added: StateEntry[]; removed: StateEntry[]; }): { ok: boolean; note: string; }
 ```
 
 ### `renderHtml`
@@ -231,10 +231,10 @@ function splitCommand(line: string): string[]
 
 ### `stateDelta`
 
-What changed between two state snapshots, element by element: arrays compare by their members.
+Compares state snapshots by field; arrays compare by their members.
 
 ```ts
-function stateDelta(before: readonly string[], after: readonly string[]): { same: boolean; added: string[]; removed: string[]; }
+function stateDelta(before: readonly string[], after: readonly string[]): { same: boolean; added: StateEntry[]; removed: StateEntry[]; }
 ```
 
 ### `summarize`
@@ -286,7 +286,7 @@ node xray.ts --cli "<command>" [--http <url> --routes <manifest.json>] [--mcp "<
 In-turn tools are the tools a harness gives a model inside a turn. `--tools` runs a command that serves them over stdio, one JSON-RPC message a line: `tools/list` answers `{ tools: [{ type: "function", function: { name, description, parameters }, ax: { effect, when, errors: [{ code, means, fix }], confirm? } }], errors? }`, where the top-level `errors` are the cards of the dispatcher's shared codes, and `tools/call` (`{ name, arguments }`) answers the call's typed outcome, `{ state, text, code? }`: `state` is an ax-outcome state, `text` is what the model reads, and `code` is the error card's code when it was not done.
 
 ```ts
-const XRAY_VERSION: "1.13.0"
+const XRAY_VERSION: "1.13.1"
 ```
 
 ### `XrayOptions`

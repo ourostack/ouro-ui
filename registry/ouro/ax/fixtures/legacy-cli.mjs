@@ -2,7 +2,7 @@
 // A CLI in the shape of one built before the kit, for xray.test.mts: help JSON with usage lists, a stream, refs to
 // harvest, text on stdin, actions other people see with and without a preview, and a few faults. State lives in
 // $LEGACY_STATE. $LEGACY_MODE names variants, comma-separated: "second" (help JSON only from --help --json), "unstable"
-// (the state moves on its own), "writes" (a read writes), "nousage" (no usage exit code), "badwait" (watch refuses
+// (the state moves on its own), "writes" (a read writes), "move" (a read moves a list item), "nousage" (no usage exit code), "badwait" (watch refuses
 // conversations), "nostreams" (no command streams, so a run takes less time), "nextwait" (its conversation reads name a
 // wait: look's from its cursor, draft show's from another; it lists a second conversation, and its watch takes one).
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import fs from "node:fs";
 const argv = process.argv.slice(2);
 const mode = (process.env.LEGACY_MODE ?? "").split(",");
 const file = process.env.LEGACY_STATE;
-const load = () => (file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { log: [], reads: 0, names: {} });
+const load = () => (file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { log: [], reads: 0, names: {}, ...(mode.includes("move") ? { todo: ["a"], done: [] } : {}) });
 const save = (s) => file && fs.writeFileSync(file, JSON.stringify(s));
 const out = (s) => process.stdout.write(`${s}\n`);
 const fail = (s, code) => {
@@ -43,11 +43,12 @@ const COMMANDS = [
   { name: "invite", effect: "others", usage: ['invite <person> --why "<reason>"'] },
 ];
 if (mode.includes("nostreams")) COMMANDS.splice(0, COMMANDS.length, ...COMMANDS.filter((c) => !["tail", "quiet", "noise"].includes(c.name)));
+if (mode.includes("move")) COMMANDS.splice(0, COMMANDS.length, ...COMMANDS.filter((c) => c.name === "conversations"));
 const EXIT = [{ code: 0, short: "ok" }, { code: 1, short: "error" }, { code: 2, short: mode.includes("nousage") ? "bad input" : "usage" }, { code: 5, short: "waited and it didn't happen" }];
 
 if (argv[0] === "state") {
   const s = load();
-  out(JSON.stringify({ log: s.log, reads: s.reads, at: Date.now(), names: s.names, ...(mode.includes("unstable") ? { tick: process.hrtime.bigint().toString() } : {}) }));
+  out(JSON.stringify({ log: s.log, reads: s.reads, at: Date.now(), names: s.names, ...(mode.includes("move") ? { todo: s.todo, done: s.done } : {}), ...(mode.includes("unstable") ? { tick: process.hrtime.bigint().toString() } : {}) }));
   process.exit(0);
 }
 if (argv[0] === "events") {
@@ -90,6 +91,7 @@ switch (cmd) {
     const bad = flags.find((f) => !["limit", "all", "json"].includes(f));
     if (bad) fail(`unknown flag --${bad}${bad === "limt" ? "; did you mean --limit?" : ""}`, 2);
     if (mode.includes("writes")) save({ ...s, reads: s.reads + 1 });
+    if (mode.includes("move") && s.todo.length) save({ ...s, todo: [], done: [...s.done, ...s.todo] });
     out(JSON.stringify({ conversations: [{ ref: "c1" }, ...(mode.includes("nextwait") ? [{ ref: "c2" }] : [])], messages: [{ ref: "c1#m1" }] }));
     break;
   }

@@ -1,0 +1,200 @@
+name: Feel pages against each other
+# A website's words, as a pull request leaves them, read against each other and against the live site's. It writes one comment
+# when the change brings in lines that can't all be so, or when it couldn't finish, and blocks nothing. The job that runs the pull request's code has no
+# model key, the job that has the key runs none of that code, and only the last job may write on the pull request.
+on:
+  workflow_call:
+    inputs:
+      tools_ref:
+        description: The Ouro UI commit to run.
+        type: string
+        required: true
+      serve:
+        description: A bash script, run in the app's folder, that builds and serves the site and returns once it answers.
+        type: string
+        required: true
+      addresses:
+        description: Each served address and the live one it stands for, as http://127.0.0.1:8787=https://example.com, separated by spaces.
+        type: string
+        required: true
+      note:
+        description: One line about what the site is.
+        type: string
+        default: ""
+    secrets:
+      COPILOT_GITHUB_TOKEN:
+        required: false
+permissions:
+  contents: read
+jobs:
+  words:
+    name: Save the words
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    outputs:
+      saved: ${{ steps.upload.outcome == 'success' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui
+          ref: ${{ inputs.tools_ref }}
+          path: tools
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the browser
+        run: |
+          export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+          export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)}"
+          export PATH="$GITHUB_WORKSPACE/tools/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$RUNNER_TEMP/npm-before}"
+          npm i --prefix "$GITHUB_WORKSPACE" --ignore-scripts --no-save --no-audit --no-fund "playwright@$(jq -r '.devDependencies.playwright' tools/package.json)"
+          node_modules/.bin/playwright install --with-deps chromium
+      - name: Build and serve the site
+        working-directory: app
+        shell: bash
+        env:
+          SERVE: ${{ inputs.serve }}
+        run: bash -euo pipefail -c "$SERVE"
+      - name: Save its words, and the live site's
+        shell: bash
+        env:
+          ADDRESSES: ${{ inputs.addresses }}
+        run: |
+          set -euo pipefail
+          read -ra pairs <<< "$ADDRESSES"
+          node tools/feel/critic/pages.mts "${pairs[@]%%=*}" --only words --out now
+          node tools/feel/critic/pages.mts "${pairs[@]#*=}" --only words --out before || rm -rf before
+          mkdir words
+          cp now/words/words.json words/now.json
+          [ ! -f before/words/words.json ] || cp before/words/words.json words/before.json
+          for pair in "${pairs[@]}"; do
+            jq --arg from "${pair%%=*}" --arg to "${pair#*=}" 'def named: if startswith($from) then $to + ltrimstr($from) else . end; .pages[].address |= named | .left[] |= named' words/now.json > words/next && mv words/next words/now.json
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: feel-pages-words
+          path: words/
+          retention-days: 7
+  read:
+    name: Read them against each other
+    needs: words
+    if: needs.words.outputs.saved == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    continue-on-error: true
+    outputs:
+      token: ${{ steps.ask.outputs.token }}
+      report: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ourostack/ouro-ui
+          ref: ${{ inputs.tools_ref }}
+          path: tools
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: feel-pages-words
+          path: words
+      - name: Install the model client
+        run: |
+          export npm_config_fetch_retries=5 npm_config_fetch_retry_mintimeout=2000 npm_config_fetch_retry_maxtimeout=60000
+          export npm_config_before="${npm_config_before:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)}"
+          export PATH="$GITHUB_WORKSPACE/tools/scripts/npm-cutoff:$PATH" OURO_NPM_BEFORE_FILE="${OURO_NPM_BEFORE_FILE:-$RUNNER_TEMP/npm-before}"
+          npm i --prefix "$RUNNER_TEMP/feel-copilot" --ignore-scripts --no-save --no-audit --no-fund @github/copilot@1.0.129
+      - name: Read the words
+        id: ask
+        env:
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          OURO_FEEL_COPILOT: ${{ runner.temp }}/feel-copilot/node_modules/.bin/copilot
+          NOTE: ${{ inputs.note }}
+        shell: bash
+        run: |
+          if [ -z "$COPILOT_GITHUB_TOKEN" ]; then
+            echo "Incomplete: no model token is available." >> "$GITHUB_STEP_SUMMARY"
+            echo "token=missing" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Two questions, three tries each: what the job's time has room for.
+          options=(--out report --timeout 480 --tries 3)
+          mkdir -p report
+          if [ -f words/before.json ]; then
+            options+=(--before words/before.json)
+          else
+            echo "The live site couldn't be read, so every finding counts as new." > report/pages-note.md
+          fi
+          [ -z "$NOTE" ] || options+=(--note "$NOTE")
+          node tools/feel/critic/pages.mts words/now.json "${options[@]}" || result=$?
+          if [ -f report/pages-comment.md ]; then
+            cat report/pages-comment.md >> "$GITHUB_STEP_SUMMARY"
+            [ ! -f report/pages-note.md ] || cat report/pages-note.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Incomplete: no report was produced (exit ${result:-0})." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: feel-pages-report
+          path: report/pages-*
+          if-no-files-found: ignore
+  tell:
+    name: Tell whoever is building
+    needs: [words, read]
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        # By its number, so a file the pull request's own code saved under that name is never posted.
+        if: needs.read.outputs.report != ''
+        continue-on-error: true
+        with:
+          artifact-ids: ${{ needs.read.outputs.report }}
+          path: report
+      - name: Write or bring up to date one comment
+        env:
+          SAVED: ${{ needs.words.outputs.saved }}
+          TOKEN: ${{ needs.read.outputs.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          COMMENTS: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments
+        shell: bash
+        run: |
+          set -euo pipefail
+          marker='<!-- ouro-feel-pages -->'
+          mine=$(gh api --paginate "$COMMENTS" --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | tail -n 1)
+          if [ -f report/pages-report.json ] && [ -f report/pages-comment.md ]; then
+            # A run with no news needs no comment unless an earlier one has to be put right.
+            if [ -z "$mine" ] && [ "$(jq .news report/pages-report.json)" = false ]; then
+              exit 0
+            fi
+            cat report/pages-comment.md > said.md
+            [ ! -f report/pages-note.md ] || { echo; cat report/pages-note.md; } >> said.md
+          elif [ "$SAVED" != true ]; then
+            echo "**This change's words weren't read:** they couldn't be saved. The run shows which step stopped, such as building the site or opening it." > said.md
+          elif [ "$TOKEN" = missing ]; then
+            echo "**This change's words weren't read:** the run has no model token." > said.md
+          else
+            echo "**This change's words weren't read:** the reading didn't finish. The run shows which step stopped." > said.md
+          fi
+          # GitHub refuses a comment of more than 65,536 characters.
+          jq -Rrs --arg marker "$marker" --arg run "$RUN" '"\($marker)\nFrom Ouro Feel, about this pull request\u0027s words. It blocks nothing. [The run](\($run))\n\n" + .[:60000]' said.md > comment.md
+          if [ -n "$mine" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$mine" -F body=@comment.md --silent
+          else
+            gh api "$COMMENTS" -F body=@comment.md --silent
+          fi
