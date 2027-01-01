@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-31T23:58:28.542Z",
+  "generatedAt": "2027-01-01T00:10:19.358Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -463,7 +463,7 @@
           "file": "engine/crates/ouro-daemon/desk.lock.json",
           "follows": "desk",
           "current": "v3.2.1610",
-          "latest": "v3.2.1646",
+          "latest": "v3.2.1653",
           "behind": true
         },
         {
@@ -611,27 +611,24 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1490",
+          "current": "v1.3.1496",
           "latest": "v1.3.1498",
           "behind": true
         },
         {
           "file": "vendor/ouro-ui-core/pin.json",
           "follows": "core",
-          "current": "v1.18.28",
+          "current": "v1.18.32",
           "latest": "v1.18.33",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 1894,
-        "url": "https://github.com/spoonjoy/spoonjoy-v2/pull/1894"
-      }
+      "pr": null
     }
   ]
 }
