@@ -314,6 +314,7 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
       const bounds = popup.getBoundingClientRect();
       const target = focused.getBoundingClientRect();
       if (target.top < bounds.top + 4) popup.scrollTop += target.top - bounds.top - 4;
+      // Stryker disable next-line EqualityOperator: equality adds zero scroll, and there is no later branch to skip.
       else if (target.bottom > bounds.bottom - 4) popup.scrollTop += target.bottom - bounds.bottom + 4;
     };
     const update = () => {
@@ -325,7 +326,6 @@ function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void
       const available = popup.clientHeight - (header?.offsetHeight ?? 0) - (footer?.offsetHeight ?? 0);
       // Keep the usual pinned header and footer until the body has less than 96px or its natural height.
       const next = scroller ? available + 1 < Math.min(96, scroller.scrollHeight) : available < -1;
-      // Stryker disable next-line ConditionalExpression: reapplying the same attribute and styles has the same layout; these observers do not watch attributes.
       if (next !== scrolling) {
         scrolling = next;
         popup.toggleAttribute("data-ouro-scroll-all", scrolling);
