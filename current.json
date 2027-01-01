@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T10:31:04.456Z",
+  "generatedAt": "2027-01-01T11:03:36.191Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.28.0",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.28.0"
+      "tag": "v0.28.1",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.28.1"
     }
   },
   "installations": 3,
@@ -75,7 +75,7 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -93,7 +93,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1103,
+        "url": "https://github.com/ourostack/apple-distribution-kit/pull/1103"
+      }
     },
     {
       "repo": "ourostack/desk",
@@ -134,20 +137,17 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1496",
+          "current": "v1.3.1504",
           "latest": "v1.3.1504",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 43,
-        "url": "https://github.com/ourostack/drift/pull/43"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift-remote",
@@ -281,14 +281,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.28.0",
+          "latest": "v0.28.1",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.28.0",
+          "latest": "v0.28.1",
           "behind": true
         }
       ],
@@ -527,7 +527,7 @@
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.27.0",
-          "latest": "v0.28.0",
+          "latest": "v0.28.1",
           "behind": true
         },
         {
