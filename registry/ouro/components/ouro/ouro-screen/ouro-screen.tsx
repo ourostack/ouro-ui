@@ -84,7 +84,7 @@ export interface OuroScreenProps {
 const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md", large: "lg" };
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
 /** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
-const columnClass = "*:data-[slot=badge]:w-fit *:data-[slot=button]:w-fit";
+const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
 const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item"]);

@@ -234,7 +234,7 @@ function unrendered(node: ComposedNode, renderers: Readonly<Record<string, Compo
 }
 
 /** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
-const COLUMN_CLASS = "*:data-[slot=badge]:w-fit *:data-[slot=button]:w-fit";
+const COLUMN_CLASS = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 
 function renderNode(node: ComposedNode, ctx: Context, key: string): ReactNode {
   const p = node.props;

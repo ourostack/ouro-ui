@@ -234,7 +234,7 @@ describe("ComposedSurface", () => {
     );
     const ref = await render(
       <>
-        <Stack gap="sm" className="*:data-[slot=badge]:w-fit *:data-[slot=button]:w-fit" />
+        <Stack gap="sm" className="[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit" />
         <Row wrap gap="sm" />
         <Text tone="muted">x</Text>
         <Text>x</Text>
@@ -266,6 +266,13 @@ describe("ComposedSurface", () => {
       expect(part.getBoundingClientRect().left, part.textContent).toBe(column.left);
       expect(part.getBoundingClientRect().width, part.textContent).toBeLessThan(column.width / 2);
     }
+  });
+
+  it("leaves an app's own button in a column as wide as the app asks", async () => {
+    const components = { PayButton: () => <Button fullWidth>Pay</Button> };
+    const host = await render(<ComposedSurface {...props({ tree: node("root", "Card", {}, [node("pay", "PayButton")]) })} components={components} />);
+    const pay = host.querySelector('[data-slot="button"]')!;
+    expect(pay.getBoundingClientRect().width).toBe(pay.parentElement!.getBoundingClientRect().width);
   });
 
   it("puts a Card's first Image in its media slot, and a Card that opens with anything else, or holds nothing, has no media", async () => {
