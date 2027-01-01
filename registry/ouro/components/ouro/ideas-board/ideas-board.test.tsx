@@ -216,6 +216,13 @@ describe("IdeasRow", () => {
 });
 
 describe("IdeasBoard", () => {
+  it("loads the new source when the app replaces the board", async () => {
+    const { rerender } = await board();
+    const next = kitchen({ yours: [mine({ words: "a replacement idea" })] });
+    await rerender(<IdeasBoard ideas={next.ideas} />);
+    expect(next.calls).toEqual(["load"]);
+  });
+
   it("makes no request of its own and keeps nothing in the browser", async () => {
     const fetching = vi.spyOn(window, "fetch");
     const beacon = vi.spyOn(navigator, "sendBeacon");
@@ -833,6 +840,7 @@ describe("the person's own ideas", () => {
     expect(document.activeElement).toBe(paper(host));
     expect(paper(host).value).toBe("a timer on each step");
     expect(host.textContent).toContain("This replaces what you sent.");
+    expect(host.querySelector("ul")).toBeNull();
     expect(document.getElementById(button(host, "Send").getAttribute("aria-describedby")!)!.textContent).toBe("This replaces what you sent.");
     expect(host.querySelector('input[type="file"]')).toBeNull();
     await press(host, "Leave it as it was");
@@ -1308,6 +1316,20 @@ describe("what counts as seen", () => {
   const crowd = Array.from({ length: 15 }, (_, i) => mine({ id: `m${i}`, words: `number ${i}` }));
   const far = mine({ id: "far", words: "far down", state: "no", answer: "Too loud.", unseen: true });
 
+  it("does not scroll to an idea named undefined when there is no opening news", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    await board({ yours: [...crowd, mine({ id: "undefined" })] });
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("scrolls to newly opened news while the board is already mounted", async () => {
+    const { host, ideas } = await board({ yours: [...crowd, far, ...crowd.map((idea) => ({ ...idea, id: `${idea.id}-more` }))] });
+    await act(async () => ideas.open());
+    expect(ideas.getSnapshot().opensAt).toBeUndefined();
+    const { top, bottom } = row(host, "far").getBoundingClientRect();
+    expect(Math.abs((top + bottom) / 2 - window.innerHeight / 2)).toBeLessThan(2);
+  });
+
   it("leaves news further down than they went as news", async () => {
     const { host, ideas, calls } = await board({ yours: [mine({ id: "top", state: "no", unseen: true }), ...crowd, far] });
     await expect.poll(() => calls).toEqual(["load", "saw top"]);
@@ -1436,6 +1458,18 @@ describe("what counts as seen", () => {
 
 describe("what the board draws", () => {
   const icon = (host: Element) => host.querySelector("path")?.getAttribute("d");
+
+  it("keeps the writing control's edge in forced colours before focus", async () => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      const { host } = await board();
+      const style = getComputedStyle(paper(host));
+      expect(parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+      expect(style.outlineStyle).toBe("solid");
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
 
   it("gives each button its icon and weight, and turns the chevron of what's open", async () => {
     const { host } = await board(

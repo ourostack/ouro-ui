@@ -20,6 +20,7 @@ function whenInView(element: Element, seen: () => void): () => void {
       seen();
       return;
     }
+    // Stryker disable next-line EqualityOperator: at equal heights both branches give 0.5, so the observer is unchanged.
     const next = rootBounds && boundingClientRect.height > rootBounds.height
       ? rootBounds.height / (2 * boundingClientRect.height)
       : 0.5;

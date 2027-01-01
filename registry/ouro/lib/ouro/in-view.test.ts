@@ -61,6 +61,15 @@ describe("whenInView", () => {
     expect(seen).toHaveBeenCalledTimes(1);
   });
 
+  it("disconnects the original observer when replacing its threshold, and the replacement when stopped", () => {
+    const { say, stop, seen, disconnect } = wait();
+    say([0.01, 240, 800]);
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    stop();
+    expect(disconnect).toHaveBeenCalledTimes(2);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
   it("counts a thirty-screen element after incremental scrolling covers half the viewport", async () => {
     const host = document.createElement("div");
     const element = document.createElement("div");

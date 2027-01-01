@@ -227,6 +227,7 @@ const initial: IdeasSnapshot = {
 function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const hex = Array.from(bytes, (byte, i) => (i === 6 ? (byte & 15) | 64 : i === 8 ? (byte & 63) | 128 : byte).toString(16).padStart(2, "0")).join("");
+  // Stryker disable next-line Regex: the input is exactly 32 hexadecimal characters, so the unanchored match also starts at zero.
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
 }
 
@@ -385,6 +386,7 @@ class Ideas {
     const { failure, sendFailure } = this.#state;
     if (of === "send") return sendFailure;
     if (!failure) return undefined;
+    // Stryker disable next-line ConditionalExpression,StringLiteral: the only remaining string is takeAllBack; the id comparison below also matches only its id-less failure.
     if (typeof of === "string") return failure.of === of ? failure.says : undefined;
     return failure.id === of.id ? failure.says : undefined;
   }
@@ -855,7 +857,7 @@ class Ideas {
       this.#replace(wanting(before, wanted));
       try {
         const reply = readOther(await this.options.store.want(id, wanted));
-        // Stryker disable next-line ConditionalExpression,StringLiteral: without an idea the next step throws too, and the person reads the same words.
+        // Stryker disable next-line ConditionalExpression,StringLiteral,CallExpression: removing the explicit throw still makes replace read the missing idea's id and throw the same generic failure.
         if (!reply) throw new TypeError("The store gave back no idea.");
         this.#replace(reply);
       } catch (error) {
