@@ -445,6 +445,50 @@ describe("reader place shared views", () => {
     await check(pane === "rows" ? { single: "row-30" } : { text: "moved" }, new Map([["moved", character]]), "single", false);
   });
 
+  it.each([
+    { id: "rows without movement", pane: "rows", moved: false, ending: "release" },
+    { id: "rows with movement", pane: "rows", moved: true, ending: "release" },
+    { id: "interrupted rows", pane: "rows", moved: true, ending: "layout" },
+    { id: "text with movement", pane: "text", moved: true, ending: "release" },
+    { id: "interrupted text without movement", pane: "text", moved: false, ending: "layout" },
+    { id: "rows that become scrollable again", pane: "rows", moved: true, ending: "resize-back" },
+    { id: "rows released before the clamp event", pane: "rows", moved: true, ending: "immediate" },
+  ] as const)("$id keeps actual input when the pane fits during a held press", async ({ pane, moved, ending }) => {
+    host = undefined!;
+    await render("split");
+    const view = viewport(pane);
+    const other = viewport(pane === "rows" ? "text" : "rows");
+    const character = lineStart(1600);
+    const next = lineStart(2400);
+    await scrollTo(view, pane === "rows" ? rowTop("row-20", view) : readerLineRect(element("[data-text]"), character)!.top - top(view));
+    await scrollTo(other, pane === "rows" ? readerLineRect(element("[data-text]"), character)!.top - top(other) : rowTop("row-20", other));
+    view.dispatchEvent(new PointerEvent("pointerdown"));
+    view.dispatchEvent(new Event("scroll"));
+    if (moved) {
+      view.scrollTop = pane === "rows" ? rowTop("row-30", view) : view.scrollTop + readerLineRect(element("[data-text]"), next)!.top - top(view);
+      view.dispatchEvent(new Event("scroll"));
+    }
+    view.style.height = "auto";
+    if (ending !== "immediate") await frames();
+    expect(view.scrollHeight).toBeLessThanOrEqual(view.clientHeight);
+    expect(view.scrollTop).toBe(0);
+    if (ending === "resize-back") {
+      view.style.height = "192px";
+      await frames();
+      expect(view.scrollHeight).toBeGreaterThan(view.clientHeight);
+    }
+    if (ending !== "layout") {
+      document.dispatchEvent(new PointerEvent("pointerup"));
+      view.dispatchEvent(new Event("scrollend"));
+    }
+    await render("single");
+    document.dispatchEvent(new PointerEvent("pointerup"));
+    await check(moved
+      ? pane === "rows" ? { single: "row-30" } : { text: "moved" }
+      : pane === "rows" ? { text: "middle" } : { single: "row-20" },
+    new Map([["middle", character], ["moved", next]]), "single", false);
+  });
+
   it("leaves pending views alone before the reader mounts", async () => {
     host = undefined!;
     await render("single");

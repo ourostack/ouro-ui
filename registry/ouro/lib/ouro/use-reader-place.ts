@@ -29,7 +29,7 @@ type Place = {
   row?: { id: string; inset: number };
   last?: "rows";
 };
-type Session = { viewport: HTMLElement; start: number; end: number; line?: number | undefined; row?: Place["row"] };
+type Session = { viewport: HTMLElement; start: number; end: number; line?: number | undefined; row?: Place["row"]; fitted?: boolean };
 
 /**
  * Keeps a reader's line and row when one page becomes independently scrolling panes.
@@ -101,11 +101,13 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
       if (held.size) return;
       const active = session.current;
       session.current = undefined;
-      if (!active || active.viewport.scrollTop === active.start) return;
+      if (!active) return;
       const view = active.viewport;
-      const line = view === rowsView && layout === "split" ? undefined : readerLine(content, view);
-      const row = view === textView && layout === "split" ? undefined : readerRow(rowContent, view);
-      if (line !== undefined && view.scrollHeight > view.clientHeight) {
+      const fitted = active.fitted || view.scrollHeight <= view.clientHeight;
+      if ((fitted ? active.end : view.scrollTop) === active.start) return;
+      const line = fitted ? active.line : view === rowsView && layout === "split" ? undefined : readerLine(content, view);
+      const row = fitted ? active.row : view === textView && layout === "split" ? undefined : readerRow(rowContent, view);
+      if (line !== undefined) {
         place.character = line;
         delete place.last;
       }
@@ -138,6 +140,10 @@ export function useReaderPlace(options: ReaderPlaceOptions): void {
     const scroll = (event: Event) => {
       const active = session.current;
       if (!active || active.viewport !== event.currentTarget) return;
+      if (active.viewport.scrollHeight <= active.viewport.clientHeight) {
+        active.fitted = true;
+        return;
+      }
       active.end = active.viewport.scrollTop;
       active.line = layout === "split" && active.viewport === rowsView ? undefined : readerLine(content, active.viewport);
       active.row = layout === "split" && active.viewport === textView ? undefined : readerRow(rowContent, active.viewport);
