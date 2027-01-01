@@ -1,6 +1,6 @@
 # Installing
 
-Add `ouro-base` once per app, then add components; no later add changes your stylesheet or your test-tool versions. Every command below uses the newest release tag; the README's quick start has the same steps.[^release-tag] The code compiles with TypeScript 5.9.3 or newer, and new apps use TypeScript 7 (the install test's Vite app is on 7.0.2); only `lib-claims` and `ouro-source-rules` need 6.0.3.[^typescript]
+Add `ouro-base` once per app, then add components; no later add changes your stylesheet or your test-tool versions. Every explicit release tag below names the newest release; the README's quick start has the same steps.[^release-tag] The code compiles with TypeScript 5.9.3 or newer, and new apps use TypeScript 7 (the install test's Vite app is on 7.0.2); only `lib-claims` and `ouro-source-rules` need 6.0.3.[^typescript]
 
 ## Start a new app
 
@@ -68,11 +68,13 @@ Then run [Once per app](#once-per-app), and wrap the app in [OuroProvider](../Ou
 
 ### Server-rendered React presses
 
-Add `lib-early-input` to keep presses, text and pointer drags made before React hydrates.[^early-input] Add its inline script in `<head>`, before the page's other React content:
+With the [`@ouro` namespace](https://ui.ouroboros.bot/#install) set, add `lib-early-input` to keep presses, text and pointer drags made before React hydrates.[^early-input] Include `ouro-base` only on the app's first Ouro UI install:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/lib-early-input#v1.3.1496
+npx shadcn@latest add @ouro/ouro-base @ouro/lib-early-input
 ```
+
+Add the helper's inline script in `<head>`, before the page's other React content:
 
 ```tsx
 import { earlyInputScript } from "@/lib/ouro/early-input";
