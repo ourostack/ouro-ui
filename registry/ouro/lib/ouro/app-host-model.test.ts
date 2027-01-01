@@ -20,7 +20,7 @@ import {
 import { createWalk } from "@/test/app-host-walk";
 import casesText from "../../../../test/fixtures/a2ui/app-host.cases.json?raw";
 import { createReferenceHost, stepReferenceHost, type ReferenceHost } from "../../../../test/fixtures/a2ui/app-host-reference";
-import { newAppHostModel, stepAppHostModel, type AppHostModel, type AppHostProtocol } from "./app-host-model";
+import { newAppHostModel, stepAppHostModel, unansweredCalls, type AppHostModel, type AppHostProtocol } from "./app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
 type Example = {
@@ -810,6 +810,22 @@ describe("app host model boundaries", () => {
       { type: "send", generation: 1, message: { v: 2, now: 3, type: "answer", id: "save", result: { ok: false, error: "refused" } } },
     ]);
     expect(result.host.revision).toBe(1);
+  });
+
+  it("lists the link it was opened for, then the calls in hand and in line, and no event", () => {
+    const host = newAppHostModel(protocol);
+    expect(unansweredCalls(host)).toEqual([]);
+    const call = (change: "link" | "push", value: string, keepAs: string) =>
+      ({ queueType: "call" as const, message: { v: APP_HOST_VERSION, now: 1, type: "device" as const, change, value }, keepAs });
+    host.openedWith = { link: "https://example.test/a", keepAs: "a", tries: 2 };
+    host.activeCall = call("push", "two", "b");
+    host.queue.push(
+      { queueType: "event", message: { v: APP_HOST_VERSION, now: 1, type: "event", id: "add", event: "press" }, drawn: null },
+      call("link", "https://example.test/c", "c"),
+    );
+    expect(unansweredCalls(host)).toEqual([
+      { id: "a", value: { link: "https://example.test/a" }, tries: 2 }, { id: "b", value: { push: "two" } }, { id: "c", value: { link: "https://example.test/c" } },
+    ]);
   });
 
   it("takes an input with no prototype", () => {
