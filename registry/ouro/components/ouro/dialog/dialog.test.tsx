@@ -1278,6 +1278,15 @@ describe("centered dialog", () => {
 
   it("rechecks scrolling after an existing body child changes size without changing its text", async () => {
     await page.viewport(800, 320);
+    const disconnectResize = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    const NativeMutationObserver = MutationObserver;
+    const callbacks = new WeakMap<MutationObserver, MutationCallback>();
+    const observeMutations = vi.spyOn(NativeMutationObserver.prototype, "observe");
+    vi.spyOn(globalThis, "MutationObserver").mockImplementation(function (callback: MutationCallback) {
+      const observer = new NativeMutationObserver(callback);
+      callbacks.set(observer, callback);
+      return observer;
+    });
     const element = await openUncontrolled({
       presentation: "dialog",
       children: <div data-recipe-details="" style={{ height: 20 }}>Recipe details</div>,
@@ -1313,6 +1322,15 @@ describe("centered dialog", () => {
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
     text.data = "Additional recipe details";
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    const mutations = observeMutations.mock.contexts[observeMutations.mock.calls.findLastIndex(([target, options]) => target === element && options?.characterData && !options.attributes)];
+    if (!(mutations instanceof NativeMutationObserver)) throw new Error("The dialog's mutation observer was not registered.");
+    const refresh = callbacks.get(mutations);
+    expect(refresh).toBeDefined();
+    const stops = disconnectResize.mock.calls.length;
+    extra.remove();
+    // Refresh before a later React render can release the popup's ref instead.
+    refresh!([], mutations);
+    expect(disconnectResize.mock.calls.length).toBeGreaterThan(stops);
   });
 
   it("restores the same popup and body when whole-popup scrolling is disabled", async () => {
