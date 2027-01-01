@@ -312,8 +312,8 @@ export async function fileIssues({ kit, checkout, repo, token, request, say = fa
     if (said?.body === body) continue;
     if (said) await write(`${base}/comments/${said.id}`, { method: "PATCH", body: { body } });
     else {
-      // The label goes on once, so somebody who takes it off again has the last word.
-      await write(`${base}/${issue.number}/labels`, { method: "POST", body: { labels: [FIRST.name] } });
+      // The label goes on once, here or when this workflow opened the issue, so somebody who takes it off has the last word.
+      if (!mine(issue)) await write(`${base}/${issue.number}/labels`, { method: "POST", body: { labels: [FIRST.name] } });
       await write(`${base}/${issue.number}/comments`, { method: "POST", body: { body } });
     }
     changed += 1;

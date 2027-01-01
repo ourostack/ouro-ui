@@ -21,7 +21,10 @@ const KIT_OF = { iphone: "apple", ipad: "apple", mac: "apple", android: "android
 /** A part that is only ever inside another one, and is drawn with it. */
 const INSIDE = { "Screen.Tab": "Screen.TabView", "Screen.Reaction": "Screen.ReactionRing" };
 
-const named = (text) => [...text.replace(/^[ \t]*(?:\/\/|\/?\*).*$/gm, "").matchAll(/"(Screen\.\w+)"/g)].map(([, name]) => INSIDE[name] ?? name);
+const found = (text, pattern) => [...text.replace(/^[ \t]*(?:\/\/|\/?\*).*$/gm, "").matchAll(pattern)].map(([, name]) => INSIDE[name] ?? name);
+const named = (text) => found(text, /"(Screen\.\w+)"/g);
+/** The parts a page builds. Code that only compares a node's name handles whatever pages there are, and uses nothing. */
+const built = (text) => found(text, /\bNode\(\s*"(Screen\.\w+)"/g);
 
 /** Core's screen parts, in its order, from src/screen.mts. */
 export function screenParts(source) {
@@ -46,7 +49,7 @@ export function usesOf(apps) {
     const byPart = new Map();
     for (const path of Object.keys(files).sort()) {
       const file = path.slice(config.shared.length + 1);
-      for (const part of new Set(named(files[path]))) byPart.set(part, [...(byPart.get(part) ?? []), { name: titles.get(file) ?? file, url: `https://github.com/${repo}/blob/main/${path}` }]);
+      for (const part of new Set(built(files[path]))) byPart.set(part, [...(byPart.get(part) ?? []), { name: titles.get(file) ?? file, url: `https://github.com/${repo}/blob/main/${path}` }]);
     }
     for (const [part, pages] of byPart) uses.set(part, [...(uses.get(part) ?? []), { app: repo.split("/")[1].replace(/^./, (letter) => letter.toUpperCase()), url: `https://github.com/${repo}`, kits, pages }]);
   }

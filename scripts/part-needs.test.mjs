@@ -73,7 +73,7 @@ test("a gap gets one issue: an open one is enough, a closed one reopens once, an
 
 const CORE = ["Button", "TextField", "TabView", "Tab", "Item"].map((name) => `  "Screen.${name}": {\n  },\n`).join("");
 const PAGES = { shared: "Pages", platforms: { iPhone: [], web: [] }, pages: { "The brain": { file: "Brain.swift" } } };
-const SWIFT = { "Pages/Brain.swift": '// "Screen.Item" comes later\n"Screen.TabView" "Screen.Tab" "Screen.Button"', "Pages/SignIn.swift": '"Screen.TextField"' };
+const SWIFT = { "Pages/Brain.swift": '// Node("Screen.Item") comes later\nNode("Screen.TabView", "tabs", [:], [Node(\n  "Screen.Tab"), Node("Screen.Button")])', "Pages/Frame.swift": 'if node.component == "Screen.Item" {', "Pages/SignIn.swift": 'Node("Screen.TextField")' };
 /** GitHub with one app, core's parts and this kit's issues. `sent` keeps each change. */
 function gitHub({ open = [], comments = [], labels = [], permission = "read", sent = [], data = [] }) {
   const reply = (value, status = 200) => ({ ok: status < 400, status, json: async () => value });
@@ -111,7 +111,7 @@ test("a kit draws the screen parts its drawing names, and needs the ones an app 
   const drawn = drawnBy("apple", { "a.swift": 'case "Screen.Button":\n  // "Screen.TextField" comes later' });
   const uses = usesOf([{ repo: "o/app", config: PAGES, files: SWIFT }]);
   const needs = screenNeeds({ kit: "apple", parts, drawn, uses });
-  assert.deepEqual(needs.map((need) => [need.name, need.apps[0].pages.map((page) => page.name)]), [["Screen.TextField", ["SignIn.swift"]], ["Screen.TabView", ["The brain"]]], "a comment is no use, and a part no page uses is no need");
+  assert.deepEqual(needs.map((need) => [need.name, need.apps[0].pages.map((page) => page.name)]), [["Screen.TextField", ["SignIn.swift"]], ["Screen.TabView", ["The brain"]]], "a comment or a comparison is no use, and a part no page uses is no need");
   assert.deepEqual(screenNeeds({ kit: "windows", parts, drawn, uses }), [], "the app has no Windows app");
   assert.throws(() => drawnBy("apple", { "a.swift": "" }), /update SCREEN_SOURCES/);
   assert.throws(() => screenParts("moved"), /update scripts\/screen-parts\.mjs/);
@@ -135,6 +135,10 @@ test("a screen part an app waits for gets an issue that names the pages, or its 
   assert.deepEqual(again, [], "the next run has nothing to add");
   await file({ open: [theirs, own], permission: "write", labels: ["priority"], comments: [{ ...comment, body: comment.body.replace("The brain", "Another page") }], sent: again });
   assert.deepEqual(again.map(([method, path]) => `${method} ${path}`), ["PATCH /issues/comments/9"], "other pages change the comment, and the label stays as people left it");
+
+  const unlabelled = [];
+  await file({ open: [theirs, { ...own, body: own.body.replace("SignIn.swift", "Old.swift") }], permission: "write", labels: ["priority"], comments: [], sent: unlabelled });
+  assert.deepEqual(unlabelled.map(([method, path]) => `${method} ${path}`), ["POST /issues/5/comments", "POST /issues/4/labels", "POST /issues/4/comments"], "its own issue was opened with the label, so it never puts it back");
 });
 
 test("a stranger's issue or pull request holds no screen part back, and ours that draws it does", async () => {

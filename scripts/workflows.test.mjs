@@ -1924,7 +1924,7 @@ test("Pages writes the other kits' newest releases into the parity matrix before
 test("Part needs runs every day, writes issues only from the default branch, and checks out every file its script reads", () => {
   const text = workflow("part-needs.yml");
   assert.match(text, /schedule:\n {4}- cron: "\d*[1-9] \d+ \* \* \*"/);
-  assert.match(text, /MODE: \$\{\{ github\.ref_name == github\.event\.repository\.default_branch && '--file' \|\| '--say' \}\}/);
+  assert.match(text, /MODE: \$\{\{ \(github\.event_name == 'schedule' \|\| github\.ref_name == github\.event\.repository\.default_branch\) && '--file' \|\| '--say' \}\}/);
   for (const path of ["/scripts", "/.gitignore", "/registry/ouro/components/ouro/*/component.json", "/test/*.test.ts"]) assert.ok(text.includes(`            ${path}\n`), path);
 });
 
