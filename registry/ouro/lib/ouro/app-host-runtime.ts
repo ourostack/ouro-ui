@@ -50,13 +50,13 @@ export type BrowserAppHostOptions = {
   appVersion: string;
   protocol: AppHostProtocol;
   /** The app's own screen parts. */
-  parts?: Record<string, unknown>;
+  parts?: Record<string, unknown> | undefined;
   /** Makes a brain, such as a new Worker. It's asked again after one stops. */
   brain: () => BrainPort;
   device: () => DeviceState;
-  actions?: Record<string, JobHandler>;
-  appJobs?: Record<`App.${string}`, JobHandler>;
-  timeLimits?: Record<string, number>;
+  actions?: Record<string, JobHandler> | undefined;
+  appJobs?: Record<`App.${string}`, JobHandler> | undefined;
+  timeLimits?: Record<string, number> | undefined;
   /** Shows one of the model's effects: a screen, focus, words, a fallback, who has back, or a report. */
   present: (effect: Effect) => void;
 };

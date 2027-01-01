@@ -76,6 +76,10 @@ export interface OuroScreenProps {
   onProblems: (problems: TreeProblem[]) => void;
   /** Receives an error thrown or rejected by `onEvent`, also after the screen has gone. Without it, the error goes to the page's `error` event. */
   onError?: ((error: unknown) => void | Promise<void>) | undefined;
+  /**
+   * Receives an event that isn't given to `onEvent`, because the screen changed while it waited its turn. A part that sent typed words can put them back.
+   */
+  onRefused?: ((event: ScreenEventMessage) => void) | undefined;
   /** Layout classes only. */
   className?: string | undefined;
 }
@@ -362,7 +366,7 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * @example
  * <OuroScreen catalog={catalog} tree={tree} onEvent={handleEvent} onProblems={reportProblems} />
  */
-export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, className }: OuroScreenProps): JSX.Element {
+export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, onRefused, className }: OuroScreenProps): JSX.Element {
   // Stryker disable next-line StringLiteral: the empty one is for production only; the check never runs there.
   useAppearanceClassNameCheck("OuroScreen", className, process.env.NODE_ENV !== "production" ? "<OuroScreen className=\"max-w-md\" />" : /* istanbul ignore next @preserve -- production only */ "");
   // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
@@ -385,7 +389,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   }
 
   // Stryker disable next-line ObjectLiteral: the first layout effect fills it in before anything reads it.
-  const live = useRef<Live>({ tree: null, drawing: null, raw: null, onEvent, onProblems, onError });
+  const live = useRef<Live>({ tree: null, drawing: null, raw: null, onEvent, onProblems, onError, onRefused });
   const published = useRef(new WeakSet<ComposedNode>());
   const waiting = useRef(new Set<Waiting>());
   const told = useRef<string | null>(null);
@@ -415,9 +419,9 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       // Stryker disable next-line CallExpression: a later tree would only be checked against an event that has gone.
       waiting.current.delete(item);
       const { drawing: newest, raw, onEvent: handle } = live.current;
-      if (gone.current || item.refused) return;
+      if (gone.current) return;
       try {
-        if (screenEventProblems(newest!.catalog, raw!, message, drawn).length) return;
+        if (item.refused || screenEventProblems(newest!.catalog, raw!, message, drawn).length) return live.current.onRefused?.(message);
         const next = await handle(message);
         if (gone.current) return;
         const found = answerProblems(live.current.drawing!, next);
@@ -441,7 +445,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   useLayoutEffect(() => commit?.reached(), [commit]);
   useLayoutEffect(() => {
     const previous = live.current;
-    live.current = { tree, drawing, raw: previous.raw, onEvent, onProblems, onError };
+    live.current = { tree, drawing, raw: previous.raw, onEvent, onProblems, onError, onRefused };
     published.current.add(tree);
     if (tree !== previous.tree && !problems.length) {
       return renew(drawing!.tree);
@@ -473,7 +477,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
 }
 
 /** `tree` is the one the app publishes now, and `raw` the good one, published or answered, that events are checked against. */
-interface Live extends Pick<OuroScreenProps, "onEvent" | "onProblems" | "onError"> {
+interface Live extends Pick<OuroScreenProps, "onEvent" | "onProblems" | "onError" | "onRefused"> {
   tree: ComposedNode | null;
   drawing: Drawing | null;
   raw: ComposedNode | null;
@@ -660,9 +664,9 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
   [id, parts]);
   /* istanbul ignore next @preserve -- the server has no document (one that fakes it leaves the parts to the browser); the Next install test reads this HTML */
   // Stryker disable next-line ConditionalExpression,StringLiteral,ArithmeticOperator: tests run in a browser; the Next install test reads the server's HTML.
-  if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
+  if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-node={id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
   // The server's HTML for the part stays in the slot while React hydrates, until the part takes its place.
-  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
+  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-node={id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
 }
 
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
@@ -701,35 +705,36 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
   const label = p["@label"] as string | undefined;
   const children = () => node.children.map((child) => draw(child, pen));
   const key = node.id;
+  const at = { "data-ouro-screen-node": node.id };
   switch (node.component) {
     case "Card": {
       const [first, ...rest] = node.children;
       const media = first?.component === "Image" ? draw(first, pen) : undefined;
-      return <Card key={key} aria-label={label} media={media}><Stack gap="md">{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
+      return <Card key={key} {...at} aria-label={label} media={media}><Stack gap="md">{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
     }
     case "Stack":
       return p.direction === "horizontal"
-        ? <Row key={key} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
-        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]}>{children()}</Stack>;
+        ? <Row key={key} {...at} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
+        : <Stack key={key} {...at} aria-label={label} gap={gaps[String(p.gap)]}>{children()}</Stack>;
     case "Heading":
-      return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
+      return <Heading key={key} {...at} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
-      return <Text key={key} data-slot="ouro-screen-text" aria-label={label} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
+      return <Text key={key} {...at} data-slot="ouro-screen-text" aria-label={label} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
     case "Image":
-      return <AspectRatio key={key} ratio={aspects[String(p.aspect ?? "landscape")]!}><img src={p.url as string} alt={label ?? p.description as string} /></AspectRatio>;
+      return <AspectRatio key={key} {...at} ratio={aspects[String(p.aspect ?? "landscape")]!}><img src={p.url as string} alt={label ?? p.description as string} /></AspectRatio>;
     case "Badge":
-      return <Badge key={key} aria-label={label} tone={tones[String(p.tone)]}>{p.text as string}</Badge>;
+      return <Badge key={key} {...at} aria-label={label} tone={tones[String(p.tone)]}>{p.text as string}</Badge>;
     case "List": {
       const items = (p.items as string[]).map((item, index) => <li key={index}>{item}</li>);
       const listClass = "m-0 grid gap-1 ps-5 text-base text-foreground marker:text-muted-foreground";
-      return p.ordered ? <ol key={key} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-decimal")}>{items}</ol> : <ul key={key} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-disc")}>{items}</ul>;
+      return p.ordered ? <ol key={key} {...at} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-decimal")}>{items}</ol> : <ul key={key} {...at} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-disc")}>{items}</ul>;
     }
     case "DescriptionList":
-      return <DescriptionList key={key} aria-label={label} items={(p.items as { term: string; detail: string }[]).map((item) => ({ term: item.term, details: item.detail }))} />;
+      return <DescriptionList key={key} {...at} aria-label={label} items={(p.items as { term: string; detail: string }[]).map((item) => ({ term: item.term, details: item.detail }))} />;
     case "Separator":
-      return <Separator key={key} aria-label={label} />;
+      return <Separator key={key} {...at} aria-label={label} />;
     case "Alert":
-      return <Alert key={key} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
+      return <Alert key={key} {...at} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
     default: {
