@@ -1,0 +1,283 @@
+import { StrictMode, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { commands, page, server, userEvent } from "vitest/browser";
+import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { fillColors, screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
+
+const catalog = screenCatalog({ "App.Photo": { description: "A photo.", props: { tall: { description: "Its height.", required: true, type: { kind: "string" } } } } });
+const components = { "App.Photo": ({ node: { id, props } }: OuroScreenPartProps) => <div data-photo={id} style={{ height: props.tall as string }} /> };
+const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
+const screen = (props: ComposedNode["props"] = {}, children: ComposedNode[] = [node("words", "Text", { text: "Dark at night" })], id = "page") => node(id, "Screen.Page", { title: "Orders", ...props }, children);
+const row = (id: string) => node(id, "Screen.Item", { title: id, description: "6 minutes ago" });
+const rows = (from: number, to: number) => Array.from({ length: to - from }, (_, index) => row(`Row ${from + index}`));
+const props = (tree: ComposedNode, onEvent: OuroScreenProps["onEvent"] = () => tree): OuroScreenProps => ({ catalog, tree, components, onEvent, onProblems: (problems) => { throw new Error(JSON.stringify(problems)); } });
+const part = (host: Element, name: string) => host.querySelector<HTMLElement>(`[data-slot="ouro-screen-page-${name}"]`)!;
+const refreshButton = (host: Element) => host.querySelector<HTMLButtonElement>('[data-ouro-part="refresh"]')!;
+const themeColor = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+const rootStyle = (name: string) => document.documentElement.style.getPropertyValue(name);
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+
+async function mount(element: ReactNode) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(element));
+  return { host, root, show: (tree: ComposedNode, onEvent?: OuroScreenProps["onEvent"]) => act(async () => root.render(<OuroScreen {...props(tree, onEvent)} />)) };
+}
+
+/** An app that answers when the test says so. */
+function slowApp(tree: ComposedNode) {
+  const answers: (() => void)[] = [];
+  const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => new Promise((resolve) => answers.push(() => resolve(tree))));
+  return { onEvent, answer: () => act(async () => answers.shift()!()) };
+}
+
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  hosts.splice(0).forEach((host) => host.remove());
+  await commands.emulateMedia({ forcedColors: "none", contrast: "no-preference" });
+});
+
+describe("OuroScreen's page", () => {
+  it("is a bar with the page's one h1 in its middle, over a main named by it, and fills the window", async () => {
+    await page.viewport(800, 600);
+    const { host, show } = await mount(<OuroScreen {...props(screen())} />);
+    expect(page.getByRole("main", { name: "Orders", exact: true }).element()).toBe(part(host, "main"));
+    expect(page.getByRole("heading", { level: 1, name: "Orders", exact: true }).elements()).toHaveLength(1);
+    expect(part(host, "bar").tagName).toBe("HEADER");
+    expect(host.querySelector('[data-slot="ouro-screen-page"]')!.getBoundingClientRect().height).toBe(600);
+    expect(host.querySelector("button")).toBeNull();
+    const middle = () => {
+      const words = document.createRange();
+      words.selectNodeContents(part(host, "title"));
+      const { left, right } = words.getBoundingClientRect();
+      const bar = part(host, "bar").getBoundingClientRect();
+      return Math.abs((left + right) / 2 - (bar.left + bar.right) / 2);
+    };
+    expect(middle()).toBeLessThan(1);
+    expect(part(host, "bar").getBoundingClientRect().height).toBe(44);
+    await show(screen({ refreshable: true, "@label": "Your orders" }));
+    expect(middle()).toBeLessThan(1);
+    expect(part(host, "bar").getBoundingClientRect().height).toBe(44);
+    expect(refreshButton(host).getBoundingClientRect().left).toBeGreaterThan(740);
+    expect(page.getByRole("heading", { level: 1, name: "Your orders", exact: true }).elements()).toHaveLength(1);
+  });
+
+  it("wraps a title too long for its line, and its bar grows", async () => {
+    await page.viewport(390, 700);
+    const { host } = await mount(<OuroScreen {...props(screen({ title: "Everything you have ordered from the market since the summer", refreshable: true }))} />);
+    expect(part(host, "bar").getBoundingClientRect().height).toBeGreaterThan(60);
+    expect(part(host, "title").scrollWidth).toBeLessThanOrEqual(part(host, "title").clientWidth);
+    await expect.poll(() => rootStyle("scroll-padding-top")).toBe(`${part(host, "bar").offsetHeight}px`);
+  });
+
+  it("puts the theme's margins and gaps around what an inset page holds, and neither on an edge page", async () => {
+    await page.viewport(800, 600);
+    const held = [row("one"), node("badge", "Badge", { text: "New" }), node("save", "Screen.Button", { label: "Save" }), node("more", "Stack", {}, [row("two")]), node("card", "Card", {}, [row("three")])];
+    const { host, show } = await mount(<OuroScreen {...props(screen({}, held))} />);
+    const box = (selector: string, index = 0) => host.querySelectorAll(selector)[index]!.getBoundingClientRect();
+    const bar = part(host, "bar").getBoundingClientRect().bottom;
+    expect(box('[data-slot="item"]').left).toBe(16);
+    expect(box('[data-slot="item"]').right).toBe(784);
+    expect(box('[data-slot="item"]').top).toBe(bar + 16);
+    expect(box('[data-slot="badge"]').top - box('[data-slot="item"]').bottom).toBe(16);
+    expect(box('[data-slot="badge"]').width).toBeLessThan(100);
+    expect(box('[data-slot="button"]').width).toBeLessThan(200);
+    const starts = () => [...host.querySelectorAll('[data-slot="item"]')].map((item) => getComputedStyle(item).paddingLeft);
+    expect(starts()).toEqual(["0px", "0px", "0px"]);
+    await show(screen({ layout: "edge" }, held));
+    expect(box('[data-slot="item"]').left).toBe(0);
+    expect(box('[data-slot="item"]').right).toBe(800);
+    expect(box('[data-slot="item"]').top).toBe(bar);
+    expect(box('[data-slot="badge"]').top).toBe(box('[data-slot="item"]').bottom);
+    // The rows' words stand in from the window's edge; a card has its own margin.
+    expect(starts()).toEqual(["16px", "16px", "0px"]);
+  });
+
+  it("stays at the top while the document scrolls, and adds no scroller of its own", async () => {
+    await page.viewport(390, 600);
+    const { host } = await mount(<OuroScreen {...props(screen({}, rows(0, 40)))} />);
+    window.scrollTo(0, 500);
+    expect(window.scrollY).toBe(500);
+    expect(part(host, "bar").getBoundingClientRect().top).toBe(0);
+    expect([...host.querySelectorAll("*")].filter((element) => ["auto", "scroll"].includes(getComputedStyle(element).overflowY))).toEqual([]);
+  });
+
+  it("gives the window the page's title, colour and pull while it shows, and gives back what was there", async () => {
+    const before = { title: document.title, color: themeColor() };
+    const theirs = document.createElement("meta");
+    theirs.name = "theme-color";
+    theirs.content = "#123456";
+    document.head.append(theirs);
+    document.documentElement.style.setProperty("overscroll-behavior-y", "none");
+    try {
+      const { host, root, show } = await mount(<StrictMode><OuroScreen {...props(screen({ fill: "#6b3f1d", refreshable: true }))} /></StrictMode>);
+      expect(document.title).toBe("Orders");
+      expect(themeColor()!.content).toBe("#6b3f1d");
+      expect(rootStyle("overscroll-behavior-y")).toBe("contain");
+      await expect.poll(() => rootStyle("scroll-padding-top")).toBe("44px");
+      await show(screen({ title: "Settings" }));
+      expect(document.title).toBe("Settings");
+      expect(rootStyle("overscroll-behavior-y")).toBe("none");
+      const light = themeColor()!.content;
+      expect(light).toMatch(/^#[0-9a-f]{6}$/);
+      document.documentElement.classList.add("dark");
+      await expect.poll(() => themeColor()!.content).not.toBe(light);
+      document.documentElement.classList.remove("dark");
+      await expect.poll(() => themeColor()!.content).toBe(light);
+      expect(host.isConnected).toBe(true);
+      await act(async () => root.render(null));
+      expect(document.title).toBe(before.title);
+      expect(themeColor()).toBe(before.color ?? theirs);
+      expect(rootStyle("scroll-padding-top")).toBe("");
+    } finally {
+      theirs.remove();
+      document.documentElement.classList.remove("dark");
+      document.documentElement.style.removeProperty("overscroll-behavior-y");
+    }
+  });
+
+  it("draws the bar in the app's own colour with words that read on it, and no line under it", async () => {
+    const { host, show } = await mount(<OuroScreen {...props(screen({ refreshable: true }))} />);
+    const look = (element: Element) => getComputedStyle(element);
+    expect(look(part(host, "bar")).borderBottomColor).not.toBe("rgba(0, 0, 0, 0)");
+    for (const fill of ["#6b3f1d", "#ffe14d"]) {
+      await show(screen({ fill, refreshable: true }));
+      const probe = document.createElement("i");
+      probe.style.color = fillColors(fill, false).words;
+      document.body.append(probe);
+      const words = look(probe).color;
+      probe.style.color = fillColors(fill, false).fill;
+      expect(look(part(host, "bar")).backgroundColor).toBe(look(probe).color);
+      probe.remove();
+      expect(look(part(host, "title")).color).toBe(words);
+      expect(look(refreshButton(host)).color).toBe(words);
+      expect(look(part(host, "bar")).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
+      expect(look(refreshButton(host)).outlineColor).toBe(words);
+    }
+  });
+
+  it("follows a person who asks for more contrast, and gives way to forced colours", async () => {
+    const fill = "#808080";
+    const { host } = await mount(<OuroScreen {...props(screen({ fill }))} />);
+    const colour = (value: string) => {
+      const probe = document.createElement("i");
+      probe.style.cssText = `color: ${value}; forced-color-adjust: none`;
+      document.body.append(probe);
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    };
+    await commands.emulateMedia({ contrast: "more" });
+    await expect.poll(() => getComputedStyle(part(host, "bar")).backgroundColor).toBe(colour(fillColors(fill, true).fill));
+    // Only Chromium draws forced colours.
+    if (server.browser !== "chromium") return;
+    await commands.emulateMedia({ contrast: "no-preference", forcedColors: "active" });
+    await expect.poll(() => getComputedStyle(part(host, "bar")).backgroundColor).toBe(colour("Canvas"));
+    expect(getComputedStyle(part(host, "bar")).borderBottomColor).toBe(colour("CanvasText"));
+  });
+
+  it("refreshes once by keyboard, and its button keeps focus and is busy until the app has answered and nothing is on its way", async () => {
+    const quiet = screen({ refreshable: true });
+    const { onEvent, answer } = slowApp(quiet);
+    const { host, show } = await mount(<OuroScreen {...props(quiet, onEvent)} />);
+    const status = page.getByRole("status");
+    const button = refreshButton(host);
+    expect(button.getAttribute("aria-label")).toBe("Refresh");
+    expect(status.element().textContent).toBe("");
+    await pressTab();
+    expect(document.activeElement).toBe(button);
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{Enter} ");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(part(host, "spinner")).not.toBeNull();
+    expect(status.element().textContent).toBe("Refreshing");
+    expect(onEvent.mock.calls.map(([event]) => event)).toEqual([{ id: "page", event: "refresh", origin: "keyboard" }]);
+    // What's new is on its way when the app answers, so it goes on being busy.
+    await show(screen({ refreshable: true, refreshing: true }), onEvent);
+    await answer();
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await show(quiet, onEvent);
+    expect(button.getAttribute("aria-disabled")).toBeNull();
+    expect(part(host, "spinner")).toBeNull();
+    expect(status.element().textContent).toBe("");
+    expect(document.activeElement).toBe(button);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => onEvent.mock.calls.length).toBe(2);
+    await answer();
+    expect(button.getAttribute("aria-disabled")).toBeNull();
+  });
+
+  it("sends one refresh for two presses in the same moment, and can be asked again when the app fails", async () => {
+    const tree = screen({ refreshable: true, refreshLabel: "Look for new ones", refreshingLabel: "Looking" });
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => Promise.reject(new Error("offline")));
+    const onError = vi.fn();
+    const { host } = await mount(<OuroScreen {...props(tree, onEvent)} onError={onError} />);
+    const button = page.getByRole("button", { name: "Look for new ones", exact: true }).element() as HTMLButtonElement;
+    const said: string[] = [];
+    const heard = new MutationObserver(() => said.push(part(host, "status").textContent!));
+    heard.observe(part(host, "status"), { childList: true, characterData: true, subtree: true });
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    await expect.poll(() => onError.mock.calls.length).toBe(1);
+    await expect.poll(() => button.getAttribute("aria-disabled")).toBeNull();
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(said).toEqual(["Looking", ""]);
+    heard.disconnect();
+    await act(async () => button.click());
+    await expect.poll(() => onEvent.mock.calls.length).toBe(2);
+  });
+
+  it("keeps the row a person is on in place when rows come in above it or go", async () => {
+    await page.viewport(390, 600);
+    const held = (from: number, without?: string) => [node("intro", "Stack", {}, [node("hello", "Text", { text: "Hello" })]), node("list", "Stack", { gap: "none" }, rows(from, 60).filter(({ id }) => id !== without)), node("across", "Stack", { direction: "horizontal" }, rows(60, 62))];
+    const { host, show } = await mount(<OuroScreen {...props(screen({}, held(20)))} />);
+    const at = (title: string) => [...host.querySelectorAll('[data-slot="item-title"]')].find((element) => element.textContent === title)!.getBoundingClientRect().top;
+    window.scrollTo(0, 900);
+    const first = [...host.querySelectorAll('[data-slot="item"]')].find((element) => element.getBoundingClientRect().bottom > 44)!.querySelector('[data-slot="item-title"]')!.textContent!;
+    const second = `Row ${Number(first.slice(4)) + 1}`;
+    const before = at(first);
+    await show(screen({}, held(0)));
+    expect(at(first)).toBeCloseTo(before, 0);
+    expect(window.scrollY).toBeGreaterThan(1500);
+    await show(screen({}, held(10)));
+    expect(at(first)).toBeCloseTo(before, 0);
+    // The row itself goes: the next one still there keeps its place.
+    const next = at(second);
+    await show(screen({}, held(10, first)));
+    expect(at(second)).toBeCloseTo(next, 0);
+  });
+
+  it("keeps an app's own part in place by what it draws", async () => {
+    await page.viewport(390, 600);
+    const photos = (from: number) => Array.from({ length: 10 - from }, (_, index) => node(`photo-${from + index}`, "App.Photo", { tall: "400px" }));
+    const { host, show } = await mount(<OuroScreen {...props(screen({ layout: "edge" }, photos(3)))} />);
+    window.scrollTo(0, 1000);
+    const at = () => host.querySelector('[data-photo="photo-6"]')!.getBoundingClientRect().top;
+    const before = at();
+    await show(screen({ layout: "edge" }, photos(0)));
+    expect(at()).toBeCloseTo(before, 0);
+    expect(window.scrollY).toBe(2200);
+  });
+
+  it("shows new rows to somebody at the very top, and starts another page at its top", async () => {
+    await page.viewport(390, 600);
+    const { host, show } = await mount(<OuroScreen {...props(screen({}, rows(20, 60)))} />);
+    await show(screen({}, rows(0, 60)));
+    expect(window.scrollY).toBe(0);
+    expect(host.querySelector('[data-slot="item-title"]')!.getBoundingClientRect().top).toBeLessThan(100);
+    window.scrollTo(0, 700);
+    await show(screen({ title: "Renamed" }, rows(0, 60)));
+    expect(window.scrollY).toBe(700);
+    await show(screen({}, rows(0, 60), "another"));
+    expect(window.scrollY).toBe(0);
+  });
+});

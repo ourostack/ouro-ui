@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { OuroScreen } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
@@ -22,4 +22,108 @@ it("sends a real touch on the screen button as a pointer press", async () => {
     await act(async () => root.unmount());
     host.remove();
   }
+});
+
+describe("pulling a page down", () => {
+  let cleanup = async () => {};
+  afterEach(() => cleanup());
+
+  const item = (id: number): ComposedNode => ({ id: `row-${id}`, component: "Screen.Item", props: { title: `Row ${id}` }, children: [] });
+  const pageOf = (props: ComposedNode["props"] = {}, count = 3): ComposedNode => ({ id: "orders", component: "Screen.Page", props: { title: "Orders", refreshable: true, ...props }, children: Array.from({ length: count }, (_, id) => item(id)) });
+
+  async function open(tree: ComposedNode) {
+    const answers: (() => void)[] = [];
+    const onEvent = vi.fn(() => new Promise<ComposedNode>((resolve) => answers.push(() => resolve(tree))));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    cleanup = async () => {
+      await act(async () => root.unmount());
+      host.remove();
+    };
+    await act(async () => root.render(<OuroScreen catalog={screenCatalog()} tree={tree} onEvent={onEvent} onProblems={() => {}} />));
+    const symbol = host.querySelector<HTMLElement>('[data-slot="ouro-screen-page-pull"]')!;
+    return { host, onEvent, symbol, answer: () => act(async () => answers.shift()!()), busy: () => host.querySelector('[data-ouro-part="refresh"]')!.getAttribute("aria-disabled") === "true" };
+  }
+
+  it("refreshes once, also when everything fits, and not again until the app has answered", async () => {
+    const { onEvent, symbol, answer, busy } = await open(pageOf());
+    expect(document.documentElement.scrollHeight).toBe(window.innerHeight);
+    await commands.touchStep({ type: "touchStart", x: 200, y: 300 });
+    await commands.touchStep({ type: "touchMove", x: 200, y: 320 });
+    await commands.touchStep({ type: "touchMove", x: 200, y: 380 });
+    expect(symbol.style.visibility).toBe("visible");
+    expect(symbol.hasAttribute("data-armed")).toBe(false);
+    await commands.touchStep({ type: "touchMove", x: 200, y: 420 });
+    expect(symbol.hasAttribute("data-armed")).toBe(true);
+    expect(onEvent).not.toHaveBeenCalled();
+    await commands.touchStep({ type: "touchEnd" });
+    await expect.poll(busy).toBe(true);
+    expect(onEvent.mock.calls).toEqual([[{ id: "orders", event: "refresh", origin: "pointer" }]]);
+    await expect.poll(() => symbol.style.visibility).toBe("hidden");
+    await commands.touchDrag({ from: [200, 300], to: [200, 480], steps: 6 });
+    expect(symbol.style.visibility).toBe("hidden");
+    await answer();
+    expect(busy()).toBe(false);
+    expect(onEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes back without refreshing when it is short, taken back, or joined by a second finger", async () => {
+    const { host, onEvent, symbol } = await open(pageOf());
+    await commands.touchDrag({ from: [200, 300], to: [200, 370], steps: 6 });
+    await expect.poll(() => symbol.style.visibility).toBe("hidden");
+    await commands.touchStep({ type: "touchStart", x: 200, y: 300 });
+    await commands.touchStep({ type: "touchMove", x: 200, y: 440 });
+    await commands.touchStep({ type: "touchMove", x: 200, y: 290 });
+    await commands.touchStep({ type: "touchEnd" });
+    await expect.poll(() => symbol.style.visibility).toBe("hidden");
+    const target = host.querySelector('[data-slot="item"]')!;
+    const finger = (identifier: number, clientY: number) => new Touch({ identifier, target, clientX: 200, clientY });
+    const send = (type: string, touches: Touch[]) => target.dispatchEvent(new TouchEvent(type, { touches, bubbles: true, cancelable: true }));
+    for (const ending of [() => send("touchstart", [finger(1, 440), finger(2, 200)]), () => send("touchcancel", [])]) {
+      send("touchstart", [finger(1, 300)]);
+      send("touchmove", [finger(1, 440)]);
+      expect(symbol.style.visibility).toBe("visible");
+      expect(symbol.hasAttribute("data-armed")).toBe(true);
+      ending();
+      expect(symbol.hasAttribute("data-armed")).toBe(false);
+      send("touchend", []);
+      await expect.poll(() => symbol.style.visibility).toBe("hidden");
+    }
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it("leaves a sideways touch, one the app handled, and one that starts lower in the page alone", async () => {
+    const { host, onEvent, symbol } = await open(pageOf({}, 40));
+    await commands.touchDrag({ from: [100, 300], to: [300, 330], steps: 6 });
+    const target = host.querySelector('[data-slot="item"]')!;
+    const own = (event: Event) => event.preventDefault();
+    target.addEventListener("touchmove", own, { passive: false });
+    await commands.touchDrag({ from: [200, 70], to: [200, 300], steps: 6 });
+    target.removeEventListener("touchmove", own);
+    window.scrollTo(0, 400);
+    await commands.touchDrag({ from: [200, 300], to: [200, 480], steps: 6 });
+    expect(symbol.style.visibility).toBe("");
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it("scrolls a scroller inside the page that is scrolled down, and pulls once that is at its top", async () => {
+    const { host, onEvent, symbol } = await open(pageOf());
+    const scroller = host.querySelector<HTMLElement>('[data-slot="item"]')!;
+    scroller.style.cssText = "height: 200px; overflow-y: auto";
+    scroller.append(Object.assign(document.createElement("div"), { style: "min-height: 900px; min-width: 10px" }));
+    scroller.scrollTop = 300;
+    await commands.touchDrag({ from: [200, 90], to: [200, 230], steps: 6 });
+    expect(symbol.style.visibility).toBe("");
+    scroller.scrollTop = 0;
+    await commands.touchDrag({ from: [200, 90], to: [200, 230], steps: 6 });
+    await expect.poll(() => onEvent.mock.calls.length).toBe(1);
+  });
+
+  it("sends nothing on a page that can't be refreshed", async () => {
+    const { onEvent, symbol } = await open(pageOf({ refreshable: false }));
+    expect(symbol).toBeNull();
+    await commands.touchDrag({ from: [200, 300], to: [200, 480], steps: 6 });
+    expect(onEvent).not.toHaveBeenCalled();
+  });
 });

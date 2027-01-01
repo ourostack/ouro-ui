@@ -1,7 +1,8 @@
-export { scheduleThemeColor, syncThemeColor };
+export { pageThemeColor, scheduleThemeColor, syncThemeColor };
 
 const THEME_META = 'meta[name="theme-color"]';
 const MANAGED_ATTR = "data-ouro-theme-color";
+const PAGE_ATTR = "data-ouro-page-color";
 
 function toHex(r: number, g: number, b: number): string {
   return `#${[r, g, b].map((v) => Math.min(255, Math.round(v)).toString(16).padStart(2, "0")).join("")}`;
@@ -82,7 +83,7 @@ function syncThemeColor(): string | null {
     head.append(managed);
   }
   for (const existing of head.querySelectorAll<HTMLMetaElement>(THEME_META)) {
-    if (existing !== managed) existing.setAttribute("media", "not all");
+    if (existing !== managed && !existing.hasAttribute(PAGE_ATTR)) existing.setAttribute("media", "not all");
   }
   managed.content = color;
   return color;
@@ -95,4 +96,24 @@ function syncThemeColor(): string | null {
 function scheduleThemeColor(): () => void {
   const frame = requestAnimationFrame(syncThemeColor);
   return () => cancelAnimationFrame(frame);
+}
+
+/**
+ * @internal Gives the browser's own bars `fill`, or the colour `bar` has in the theme as the theme changes, for as long as a
+ * page shows. Its meta is the first in the head, which is the one a browser reads, and the others are left as they are.
+ */
+function pageThemeColor(bar: Element, fill: string | undefined): () => void {
+  const meta = document.createElement("meta");
+  meta.name = "theme-color";
+  meta.setAttribute(PAGE_ATTR, "");
+  const sync = () => { meta.content = fill ?? resolveColor(getComputedStyle(bar).backgroundColor)!; };
+  sync();
+  document.head.prepend(meta);
+  // The scheme and the theme are classes and attributes of the root.
+  const themed = new MutationObserver(sync);
+  themed.observe(document.documentElement, { attributes: true });
+  return () => {
+    themed.disconnect();
+    meta.remove();
+  };
 }
