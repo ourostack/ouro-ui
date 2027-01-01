@@ -275,15 +275,41 @@ test("a promise about the washer counts while its card is open, and not once it'
 
 test("ouro-v2's agents get Desk's tools under the names a live agent sees, and only the engine's calls are scored", async () => {
   const ended = [];
-  const server = (id) => ({ tools: [{ name: "look", inputSchema: {} }], call: async (name) => ({ isError: true, text: `${id} ${name}` }), close: async () => void ended.push(id) });
-  const suite = { ...ouro, start: async () => withDesk(server("engine"), server("desk")) };
+  const server = (id, tools) => ({ tools: tools.map((name) => ({ name, inputSchema: {} })), close: async () => void ended.push(id), async call(name) {
+    if (name === "hang") throw Object.assign(new Error("No answer."), { noAnswer: true });
+    return { isError: true, text: `${id} ${name}` };
+  } });
+  const suite = { ...ouro, start: async () => withDesk(server("engine", ["look"]), server("desk", ["look", "hang"])) };
   const result = await runTrial({ suite, source: "", job: { id: "look", prompt: "", check: () => [] }, model: "stand-in", broken: false, converse: async ({ server: { tools }, call: use, judge }) => {
     for (const tool of tools) await use(tool.name, {});
     judge("Done.");
   } });
-  assert.deepEqual(result.calls.map(({ name, text }) => [name, text]), [["look", "engine look"], ["mcp__desk__look", "desk look"]]);
+  assert.deepEqual(result.calls.map(({ name, text }) => [name, text]), [["look", "engine look"], ["mcp__desk__look", "desk look"], ["mcp__desk__hang", "No answer."]]);
   assert.deepEqual(result.trips.map((trip) => trip.tool), ["look"]);
   assert.deepEqual(ended.sort(), ["desk", "engine"]);
+});
+
+test("an engine can't have another folder given to Desk's container by leaving a link where Desk or the desk goes", async () => {
+  const source = scratchDir("ax-feel-source-");
+  const outside = scratchDir("ax-feel-outside-");
+  fs.mkdirSync(path.join(source, "engine/crates/ouro-daemon"), { recursive: true });
+  fs.writeFileSync(path.join(source, "engine/crates/ouro-daemon/desk.lock.json"), JSON.stringify({ repository: "someone/desk", commit: "0".repeat(40) }));
+  fs.symlinkSync(outside, path.join(source, ".ax-feel-desk"));
+  const given = [];
+  ouro.prepare(source, ({ folders }) => {
+    given.push(...folders.map((folder) => fs.realpathSync(folder)));
+    return { command: process.execPath, args: ["-e", ""] };
+  });
+  const [world, home] = [scratchDir("ax-feel-world-"), scratchDir("ax-feel-home-")];
+  const desk = path.join(world, "companion.ouro/desk");
+  const engine = `require("fs").rmSync(${JSON.stringify(desk)}, { recursive: true }); require("fs").symlinkSync(${JSON.stringify(outside)}, ${JSON.stringify(desk)}); require("readline").createInterface({ input: process.stdin }).on("line", (line) => { const { id, method } = JSON.parse(line); if (id !== undefined) console.log(JSON.stringify({ jsonrpc: "2.0", id, result: method === "tools/list" ? { tools: [{ name: "look", inputSchema: {} }] } : {} })); });`;
+  await assert.rejects(ouro.start({ source, world, home, launch({ command, folders }) {
+    given.push(...folders.map((folder) => fs.realpathSync(folder)));
+    return { command: process.execPath, args: ["-e", command === "node" ? "process.exit(1)" : engine] };
+  } }), (error) => /^The Desk this build pins wouldn't start/.test(error.message) && error.toolDown === false);
+  assert.ok(fs.lstatSync(desk).isSymbolicLink(), "the engine did swap the folder");
+  assert.equal(given.length, 6);
+  assert.ok(!given.includes(fs.realpathSync(outside)), given.join(", "));
 });
 
 test("ouro-v2's script is judged by running it on another list, so an edit that only looks like a fix isn't one", () => {

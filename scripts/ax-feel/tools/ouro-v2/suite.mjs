@@ -149,7 +149,7 @@ export default {
     writeDesk(path.join(bundle, "desk"), env);
     const server = await startMcp({ ...launch({ command: path.join(source, "engine/target/debug/examples/serve_tools"), args: [bundle], cwd: bundle, env, folders: [world, home], readOnly: [source] }), cwd: bundle, env, timeoutMs: 150_000 }); // Longer than the 2 minutes its shell waits by default, and shorter than a job.
     try {
-      return withDesk(server, await startDesk({ source, bundle, home, launch }));
+      return withDesk(server, await startDesk({ source, world, bundle, home, launch }));
     } catch (error) {
       await server.close();
       throw error;
@@ -166,7 +166,9 @@ function installDesk(source, launch) {
   const cwd = path.join(source, DESK);
   const env = { HOME: "/tmp", PATH: process.env["PATH"] };
   const script = 'git init -q && git fetch -q --depth 1 "$1" "$2" && git checkout -q FETCH_HEAD && cd plugins/desk/mcp && exec npm ci --ignore-scripts --omit=dev --no-audit --no-fund';
-  fs.mkdirSync(cwd, { recursive: true });
+  // The engine's build could have left a link here, and the container would be given whatever it points to.
+  fs.rmSync(cwd, { recursive: true, force: true });
+  fs.mkdirSync(cwd);
   try {
     runOnce(launch({ command: "sh", args: ["-c", script, "sh", `https://github.com/${repository}.git`, commit], cwd, env, folders: [cwd], network: true, image: NODE }), { cwd, env });
   } catch (error) {
@@ -174,23 +176,27 @@ function installDesk(source, launch) {
   }
 }
 
-/** Starts Desk on the agent's own desk. */
-async function startDesk({ source, bundle, home, launch }) {
+/** Starts Desk on the agent's own desk. It's given all of `world`, because the engine is running by now and could have made the desk's folder a link out of it. */
+async function startDesk({ source, world, bundle, home, launch }) {
   const cwd = path.join(bundle, "desk");
   const env = trialEnvironment(home);
   try {
-    return await startMcp({ ...launch({ command: "node", args: [path.join(source, DESK, "plugins/desk/mcp/index.js"), "--root", cwd], cwd, env, folders: [cwd, home], readOnly: [path.join(source, DESK)], image: NODE }), cwd, env });
+    return await startMcp({ ...launch({ command: "node", args: [path.join(source, DESK, "plugins/desk/mcp/index.js"), "--root", cwd], cwd, env, folders: [world, home], readOnly: [path.join(source, DESK)], image: NODE }), cwd, env });
   } catch (error) {
     throw desksFault("wouldn't start", error);
   }
 }
 
-/** One server with the engine's tools and Desk's, each of Desk's under the name an agent sees. Desk has a suite of its own, so its calls are `aside`: they're kept but not scored here. */
+/** One server with the engine's tools and Desk's, each of Desk's under the name an agent sees. Desk has a suite of its own, so its calls are `aside`, even one it never answers: they're kept but not scored here. */
 export function withDesk(server, desk) {
   const prefix = "mcp__desk__";
   return {
     tools: [...server.tools, ...desk.tools.map((tool) => ({ ...tool, name: prefix + tool.name }))],
-    call: async (name, args) => (name.startsWith(prefix) ? { ...(await desk.call(name.slice(prefix.length), args)), runs: [] } : server.call(name, args)),
+    async call(name, args) {
+      if (!name.startsWith(prefix)) return server.call(name, args);
+      const reply = await desk.call(name.slice(prefix.length), args).catch((error) => ({ isError: true, text: error.message, noAnswer: error.noAnswer }));
+      return { ...reply, runs: [] };
+    },
     async close() {
       await Promise.allSettled([desk.close(), server.close()]);
     },
