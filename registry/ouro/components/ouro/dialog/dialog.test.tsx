@@ -1276,6 +1276,43 @@ describe("centered dialog", () => {
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
   });
 
+  it("rechecks whole-popup scrolling when a fixed-size scroller's child resizes", async () => {
+    await page.viewport(800, 320);
+    await render(
+      <DialogRoot open>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogViewport>
+            <DialogPopupUnchecked size="md" scrollFallback style={{ height: 288 }}>
+              <div data-ouro-dialog-header="" style={{ height: 240, width: 400, flexShrink: 0 }}>
+                <DialogTitle>Review recipe</DialogTitle>
+              </div>
+              <DialogContent tabIndex={-1} style={{ height: 48, width: 400, flex: "none" }}>
+                <div data-recipe-details="" style={{ height: 8 }}>Recipe details</div>
+              </DialogContent>
+            </DialogPopupUnchecked>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>,
+    );
+    await settled();
+    const element = popup()!;
+    const scroller = element.querySelector<HTMLElement>("[data-slot=dialog-scroller]")!;
+    const header = element.querySelector<HTMLElement>("[data-ouro-dialog-header]")!;
+    scroller.style.height = `${element.clientHeight - header.offsetHeight}px`;
+    await nextFrame();
+    await nextFrame();
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    const height = scroller.clientHeight;
+    const details = element.querySelector<HTMLElement>("[data-recipe-details]")!;
+    details.style.height = "300px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    expect(scroller.clientHeight).toBe(height);
+    details.style.height = "8px";
+    await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    expect(scroller.clientHeight).toBe(height);
+  });
+
   it("rechecks scrolling after an existing body child changes size without changing its text", async () => {
     await page.viewport(800, 320);
     const disconnectResize = vi.spyOn(ResizeObserver.prototype, "disconnect");
