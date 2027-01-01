@@ -1246,10 +1246,10 @@ describe("centered dialog", () => {
           <DialogBackdrop />
           <DialogViewport>
             <DialogPopupUnchecked size="md" scrollFallback style={{ height: 200 }}>
-              <div data-ouro-dialog-header="" style={{ height: 60, flexShrink: 0 }}>
+              <div data-ouro-dialog-header="" style={{ height: 60, width: 400, flexShrink: 0 }}>
                 <DialogTitle>Review recipe</DialogTitle>
               </div>
-              <DialogFooter style={{ height: 40, flexShrink: 0 }}><Button>Save changes</Button></DialogFooter>
+              <DialogFooter style={{ height: 80, width: 400, flexShrink: 0 }}><Button>Save changes</Button></DialogFooter>
             </DialogPopupUnchecked>
           </DialogViewport>
         </DialogPortal>
@@ -1266,11 +1266,13 @@ describe("centered dialog", () => {
     expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
     header.style.height = `${header.offsetHeight + 10}px`;
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
+    await nextFrame();
+    await nextFrame();
     element.style.height = `${element.clientHeight + 40}px`;
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
     footer.style.height = `${footer.offsetHeight + 100}px`;
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(true);
-    footer.style.height = "40px";
+    footer.style.height = "80px";
     await expect.poll(() => element.hasAttribute("data-ouro-scroll-all")).toBe(false);
   });
 
