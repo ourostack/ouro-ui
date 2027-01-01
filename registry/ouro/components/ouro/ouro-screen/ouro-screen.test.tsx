@@ -33,6 +33,80 @@ afterEach(async () => {
 });
 
 describe("OuroScreen", () => {
+  it("draws an item with independent content and action presses in reading order", async () => {
+    const tree = node("row", "Screen.Item", { title: "Maya", description: "6 minutes ago", pressable: true, media: "face", mediaSize: "icon", actions: ["react"] }, [
+      node("like", "Screen.Button", { label: "Like" }),
+      node("face", "Text", { text: "🙂" }),
+      node("react", "Screen.Button", { label: "React" }),
+      node("badge", "Badge", { text: "New" }),
+    ]);
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => tree);
+    const { host } = await mount(<OuroScreen {...props(tree, events)} />);
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.map((button) => button.textContent)).toEqual(["Maya", "Like", "React"]);
+    for (const button of buttons) {
+      await act(async () => button.click());
+      await expect.poll(() => events.mock.calls.length).toBe(buttons.indexOf(button) + 1);
+    }
+    expect(events.mock.calls.map(([event]) => event.id)).toEqual(["row", "like", "react"]);
+    expect(host.querySelector('[data-slot="item-content"]')?.textContent).toBe("LikeNew");
+    expect(host.querySelector('[data-slot="item-media"]')?.textContent).toContain("🙂");
+  });
+
+  it("draws a row's content in the tree's order, and speaks the row by its @label", async () => {
+    const row = (props: Record<string, unknown>) => node("row", "Screen.Item", { title: "Maya", "@label": "Maya, 6 minutes ago", ...props }, [
+      node("one", "Badge", { text: "One" }),
+      node("two", "Badge", { text: "Two" }),
+    ]);
+    const { host, root } = await mount(<OuroScreen {...props(row({}))} />);
+    expect(page.getByRole("group", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
+    expect(host.querySelector("button")).toBeNull();
+    const [one, two] = ["One", "Two"].map((text) => page.getByText(text, { exact: true }).element().closest('[data-slot="badge"]')!.getBoundingClientRect());
+    expect(Math.round(two!.top - one!.bottom)).toBe(8);
+    expect(two!.left).toBe(one!.left);
+    // Each badge is as wide as its words, not as the row.
+    expect(one!.width).toBeLessThan(host.querySelector('[data-slot="item-content"]')!.getBoundingClientRect().width / 2);
+    await act(async () => root.render(<OuroScreen {...props(row({ pressable: true }))} />));
+    expect(page.getByRole("button", { name: "Maya, 6 minutes ago", exact: true }).elements()).toHaveLength(1);
+  });
+
+  it("draws a row of words alone with no empty places", async () => {
+    const { host } = await mount(<OuroScreen {...props(node("row", "Screen.Item", { title: "Maya", variant: "outline", size: "sm" }))} />);
+    expect([...host.querySelectorAll('[data-slot^="item"]')].map((part) => part.getAttribute("data-slot"))).toEqual(["item", "item-body", "item-title"]);
+    const style = getComputedStyle(host.querySelector('[data-slot="item"]')!);
+    expect(style.borderTopWidth).toBe("1px");
+    expect(style.paddingTop).toBe("8px");
+  });
+
+  it("draws a static row as a group named by its title or @label, so its action says whose it is", async () => {
+    for (const [name, label] of [["Leo", {}], ["Leo, 2 hours ago", { "@label": "Leo, 2 hours ago" }]] as const) {
+      const { host } = await mount(<OuroScreen {...props(node("leo", "Screen.Item", { title: "Leo", actions: ["cheer"], ...label }, [node("cheer", "Screen.Button", { label: "Cheer" })]))} />);
+      const group = page.getByRole("group", { name, exact: true });
+      expect(group.element()).toBe(host.querySelector('[data-slot="item"]'));
+      expect(group.getByRole("button", { name: "Cheer" }).elements()).toHaveLength(1);
+    }
+  });
+
+  it("fits a row with content in a narrow column of nested stacks", async () => {
+    const { host } = await mount(<OuroScreen {...props(node("across", "Stack", { direction: "horizontal" }, [
+      node("down", "Stack", {}, [node("row", "Screen.Item", { title: "Maya" }, [node("words", "Text", { text: "Words" })])]),
+    ]))} />);
+    host.style.width = "280px";
+    await expect.poll(() => host.querySelector('[data-slot="item"]')!.getBoundingClientRect().width).toBeLessThanOrEqual(280);
+    expect(host.scrollWidth).toBe(host.clientWidth);
+  });
+
+  it("keeps focus on a row when the screen moves it", async () => {
+    const tree = (move: boolean) => node("root", "Stack", {}, [
+      node("left", "Stack", {}, move ? [] : [node("row", "Screen.Item", { title: "Maya", pressable: true })]),
+      node("right", "Stack", {}, move ? [node("row", "Screen.Item", { title: "Maya", pressable: true })] : []),
+    ]);
+    const { host, root } = await mount(<OuroScreen {...props(tree(false))} />);
+    host.querySelector("button")!.focus();
+    await act(async () => root.render(<OuroScreen {...props(tree(true))} />));
+    expect(document.activeElement).toBe(host.querySelector("button"));
+  });
+
   it("renders success and warning statuses with their theme colours", async () => {
     const tree = node("root", "Stack", {}, ["success", "warning"].flatMap((tone) => [
       node(`${tone}-badge`, "Badge", { text: tone, tone }),
