@@ -23,7 +23,7 @@ import {
 import { type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { screenCatalog, screenEventProblems, type ScreenCatalog, type ScreenPart } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-// Vendored from ourostack/ouro-ui-core v1.18.12: src/app-host-reference.mts, with its imports read from web's copies by scripts/core-bundle.mts.
+// Vendored from ourostack/ouro-ui-core v1.18.29: src/app-host-reference.mts, with its imports read from web's copies by scripts/core-bundle.mts.
 // Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 
@@ -792,7 +792,7 @@ const takeReply = (host: ReferenceHost, raw: unknown, now: Timestamp, effects: R
   } else {
     if (reply.canBack !== undefined) host.canBack = reply.canBack;
     if (reply.tree) {
-      // A field that comes back numbers its edits from the start again.
+      // A field that comes back counts on from its tree's edit, so it can send the same words with the same number again.
       const before = host.tree;
       host.lastWords = Object.fromEntries(Object.entries(host.lastWords).filter(([id]) => !holds(reply.tree!, id) || (before !== null && holds(before, id))));
       host.tree = clone(reply.tree);

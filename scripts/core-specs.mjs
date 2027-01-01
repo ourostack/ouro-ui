@@ -21,7 +21,7 @@ import { createSources } from "./current/current.mjs";
 import { GitHubError, createGitHub } from "./current/github.mjs";
 import { REPOS, coreDistAsset } from "./current/pins.mjs";
 
-export const FOLDERS = ["hx-components", "behaviour", "same-screen", "same-tree", "turn", "ideas"].map((name) => `test/fixtures/${name}`);
+export const FOLDERS = ["hx-components", "behaviour", "same-screen", "same-tree", "turn", "ideas", "action-reports"].map((name) => `test/fixtures/${name}`);
 const SPECS = "dist/hx/components/";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");

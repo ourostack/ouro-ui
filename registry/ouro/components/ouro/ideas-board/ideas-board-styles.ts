@@ -19,6 +19,7 @@ const handwritingClass =
  * the contrast of words over a filled `::before`. Everything shares one grid cell, so nothing here floats over the page.
  * The margin is room for the sheet's tilted corners, so a long idea doesn't make the page scroll sideways.
  *
+ * @claim "Everything shares one grid cell, so nothing here floats over the page." registry/ouro/components/ouro/ideas-board/ideas-board-styles.ts verify:fileLine(registry/ouro/components/ouro/ideas-board/ideas-board-styles.ts, /\*:\[grid-area:1\/1\]/)
  * @internal
  */
 const paperClass =

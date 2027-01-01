@@ -1805,7 +1805,7 @@ describe("what an agent is offered on an ideas board", () => {
     const ideas = make(service);
     const send = (words: string) => ideas.agent.run({ action: "send", words });
     const first = send("a hat");
-    await vi.waitFor(() => expect(ideas.getSnapshot()).toMatchObject({ isLoading: true, busy: new Set() }));
+    await expect.poll(() => ideas.getSnapshot()).toMatchObject({ isLoading: true, busy: new Set() });
     await ideas.takeDown(ideas.getSnapshot().page!.yours[0]!.id);
     const gate = hold();
     const { send: post } = service.store;

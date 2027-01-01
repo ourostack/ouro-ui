@@ -26,7 +26,7 @@ function wait() {
   /** What the observer says: how much of the element is on the screen, how tall that part is, and the screen's height. */
   const say = (...changes: [ratio: number, height: number, screen: number | null][]) =>
     report(
-      changes.map(([intersectionRatio, height, screen]) => ({ intersectionRatio, intersectionRect: { height }, rootBounds: screen === null ? null : { height: screen } }) as IntersectionObserverEntry),
+      changes.map(([intersectionRatio, height, screen]) => ({ intersectionRatio, intersectionRect: { height }, boundingClientRect: { height: intersectionRatio > 0 ? height / intersectionRatio : 0 }, rootBounds: screen === null ? null : { height: screen } }) as IntersectionObserverEntry),
       undefined as unknown as IntersectionObserver,
     );
   return { element, seen, stop, say, observe, disconnect, options };
@@ -54,14 +54,43 @@ describe("whenInView", () => {
   });
 
   it("counts an element much taller than the screen once it takes up half of it", () => {
-    const { seen, say, options } = wait();
+    const { seen, say } = wait();
     say([0.1, 399, 800]);
     expect(seen).not.toHaveBeenCalled();
     say([0.1, 400, 800]);
     expect(seen).toHaveBeenCalledTimes(1);
-    // It's told at every twentieth, so ten screens of one element can't pass by unheard.
-    expect(options.threshold).toEqual(expect.arrayContaining([0, 0.05, 0.1, 0.5, 1]));
-    expect(options.threshold).toHaveLength(21);
+  });
+
+  it("counts a thirty-screen element after incremental scrolling covers half the viewport", async () => {
+    const host = document.createElement("div");
+    const element = document.createElement("div");
+    const height = window.innerHeight;
+    host.style.paddingTop = `${height * 2}px`;
+    element.style.height = `${height * 30}px`;
+    host.append(element);
+    document.body.append(host);
+    const seen = vi.fn();
+    const stop = whenInView(element, seen);
+    const placed = () => new Promise<void>((resolve) => {
+      new IntersectionObserver((_, observer) => {
+        observer.disconnect();
+        resolve();
+      }).observe(element);
+    });
+    const { scrollX, scrollY } = window;
+    try {
+      await placed();
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo(0, top - height * 0.75);
+      await placed();
+      expect(seen).not.toHaveBeenCalled();
+      window.scrollTo(0, top - height * 0.5 + 1);
+      await expect.poll(() => seen.mock.calls.length).toBe(1);
+    } finally {
+      stop();
+      host.remove();
+      window.scrollTo(scrollX, scrollY);
+    }
   });
 
   it("goes by the element alone in a frame that isn't told the screen's size", () => {

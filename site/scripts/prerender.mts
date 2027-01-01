@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "vite";
 import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 import { docsDelta } from "./docs-css.mts";
 import { pageHeadings } from "./headings.mts";
@@ -47,6 +48,28 @@ interface ManifestEntry {
   imports?: string[];
 }
 const manifest = JSON.parse(readFileSync(join(dist, ".vite/manifest.json"), "utf8")) as Record<string, ManifestEntry>;
+
+const inlineScripts = new Map<string, Promise<string>>();
+function compactScript(code: string): Promise<string> {
+  const cached = inlineScripts.get(code);
+  if (cached) return cached;
+  const id = "\0ouro-inline-script";
+  const compiled = build({
+    configFile: false,
+    publicDir: false,
+    logLevel: "error",
+    plugins: [{ name: "ouro-inline-script", resolveId: (source) => source === id ? id : null, load: (source) => source === id ? code : null }],
+    build: { write: false, emptyOutDir: false, minify: true, rollupOptions: { input: id, output: { format: "iife" } } },
+  }).then((result) => {
+    if (Array.isArray(result) || !("output" in result)) throw new Error("The inline script build returned no bundle");
+    const chunk = result.output.find((part) => part.type === "chunk" && part.isEntry);
+    if (!chunk || chunk.type !== "chunk") throw new Error("The inline script build returned no entry");
+    if (/<\/script/i.test(chunk.code)) throw new Error("The inline script build returned an HTML closing tag");
+    return chunk.code;
+  });
+  inlineScripts.set(code, compiled);
+  return compiled;
+}
 
 /**
  * Each page kind's own chunk (site/src/app.tsx loads it before hydrating): its stylesheets, so the
@@ -159,16 +182,20 @@ async function docsAssets(path: string): Promise<string[]> {
   return [`<link rel="stylesheet" crossorigin href="/${sheet.file}" />`, ...(inline ? [`<style>${inline}</style>`] : []), ...pageAssets("docs")];
 }
 
+const fragmentFocus = await compactScript(fragmentFocusScript());
+
 async function page(route: Route, path: string, canonical: boolean): Promise<string> {
   const html = await render(path);
-  const head = headTags(route, canonical, showsMono(html)).join("\n    ");
+  const head = (await Promise.all(headTags(route, canonical, showsMono(html)).map(async (tag) =>
+    tag.startsWith("<script>") ? `<script>${await compactScript(tag.slice("<script>".length, -"</script>".length))}</script>` : tag,
+  ))).join("\n    ");
   const kind = pageKind(path);
   // Each page imports its own stylesheets (the entry has none), Tailwind's first, so a page's theme rules come later and win.
   const assets = (kind === "docs" ? await docsAssets(path) : voyageAssets(path)).join("\n    ");
   return template
     .replace("<!--head-->", () => head)
     .replace("</head>", () => `  ${assets}\n  </head>`)
-    .replace("<!--fragment-focus-->", () => `<script>${fragmentFocusScript()}</script>`)
+    .replace("<!--fragment-focus-->", () => `<script>${fragmentFocus}</script>`)
     .replace("<!--app-->", () => html);
 }
 

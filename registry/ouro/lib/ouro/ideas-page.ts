@@ -408,6 +408,8 @@ function nameFor(title: string, idea: { words?: string | undefined; line?: strin
 /**
  * The first of the person's own ideas that asks them something. One they have read and left gives way to news they
  * haven't seen, or leaving it would hide every later answer.
+ *
+ * @claim "One they have read and left gives way to news they haven't seen, or leaving it would hide every later answer." registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::the words on an ideas board > puts a question first in the news, then a finished idea, then any other answer)
  */
 const askedIn = (page: IdeasPage) =>
   page.yours.find((idea) => idea.state === "asked" && idea.unseen) ??
@@ -463,6 +465,7 @@ const shownAtOnce = 12;
  * news they've just seen, and one they've just stopped wanting, never go from under them.
  *
  * @claim "A board of more than twelve is cut to its first twelve" registry/ouro/lib/ouro/ideas-page.test.ts verify:testExists(registry/ouro/lib/ouro/ideas-page.test.ts::the sections of an ideas board > cuts a crowded board to twelve and any you want, until your words find the rest)
+ * @claim "`kept` are the ones that stay whatever comes of that: news they've just seen, and one they've just stopped wanting, never go from under them." registry/ouro/lib/ouro/ideas.test.ts verify:testExists(registry/ouro/lib/ouro/ideas.test.ts::getting around an ideas board > keeps what they saw news on or pressed on a crowded board, until the row is pressed again)
  */
 function sectionsFor(page: Pick<IdeasPage, "yours">, others: readonly IdeaOther[], draft: string, kept: ReadonlySet<string> = new Set()): IdeasSections {
   const all = {

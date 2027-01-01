@@ -12,16 +12,25 @@ function whenInView(element: Element, seen: () => void): () => void {
     seen();
     return () => {};
   }
-  const observer = new IntersectionObserver(
-    (observed) => {
-      const { intersectionRatio, intersectionRect, rootBounds } = observed.at(-1)!;
-      if (intersectionRatio < 0.5 && !(rootBounds && intersectionRect.height * 2 >= rootBounds.height)) return;
+  let threshold = 0.5;
+  const observe = () => new IntersectionObserver((observed) => {
+    const { intersectionRatio, intersectionRect, boundingClientRect, rootBounds } = observed.at(-1)!;
+    if (intersectionRatio >= 0.5 || (rootBounds && intersectionRect.height * 2 >= rootBounds.height)) {
       observer.disconnect();
       seen();
-    },
-    // Told often enough that a very tall one is heard of while it takes up the screen.
-    { threshold: Array.from({ length: 21 }, (_, step) => step / 20) },
-  );
+      return;
+    }
+    const next = rootBounds && boundingClientRect.height > rootBounds.height
+      ? rootBounds.height / (2 * boundingClientRect.height)
+      : 0.5;
+    if (next !== threshold) {
+      threshold = next;
+      observer.disconnect();
+      observer = observe();
+      observer.observe(element);
+    }
+  }, { threshold: [0, threshold] });
+  let observer = observe();
   observer.observe(element);
   return () => observer.disconnect();
 }

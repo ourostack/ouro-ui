@@ -1390,7 +1390,7 @@ describe("what counts as seen", () => {
       const { ideas, calls } = kitchen({ yours: [mine({ state: "asked", unseen: true, drawing: drawn })] });
       await act(() => ideas.refresh());
       ideas.ask("mine");
-      const { host } = await render(
+      const { host, rerender } = await render(
         <>
           <div style={{ height: "200vh" }} />
           <IdeasBoard ideas={ideas} headingLevel={2} />
@@ -1398,9 +1398,10 @@ describe("what counts as seen", () => {
       );
       if (drawn) await expect.poll(() => slot(host, "screen")?.querySelector("img")?.complete).toBe(true);
       await placed(slot(host, "question"));
-      expect(calls).toEqual(["load"]);
+      expect(calls).toEqual(["load", "load"]);
       await act(async () => slot(host, drawn ? "screen" : "question").scrollIntoView({ block: "center" }));
-      await expect.poll(() => calls).toEqual(["load", "saw mine"]);
+      await expect.poll(() => calls).toEqual(["load", "load", "saw mine"]);
+      await rerender(null);
     }
   });
 
@@ -1580,11 +1581,18 @@ describe("a drawing colouring in", () => {
     const { host } = await render(<IdeasSpot ideas={ideas} spot="recipe.timer">Timer</IdeasSpot>);
     const thing = slot(host, "thing");
     expect(thing.className).toBe("");
+    const decode = Image.prototype.decode;
+    let loaded: Promise<void> | undefined;
+    vi.spyOn(Image.prototype, "decode").mockImplementation(function () {
+      return loaded = decode.call(this);
+    });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       for (const isStaying of [true, false]) {
         await act(async () => ideas.show("mine"));
-        await expect.poll(() => slot(host, "pencil")).not.toBeNull();
+        expect(loaded).toBeDefined();
+        await act(async () => { await loaded; });
+        expect(slot(host, "pencil")).not.toBeNull();
         await act(async () => vi.advanceTimersByTime(899));
         expect(slot(host, "pencil").classList.contains("opacity-0")).toBe(false);
         expect(thing.classList.contains("opacity-0")).toBe(true);
