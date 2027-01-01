@@ -1,0 +1,1 @@
+- New: ImmersiveControls, a bar at the top and a bar at the foot over content that fills the screen, such as a photo or a page, which your app shows and hides while the content stays still.

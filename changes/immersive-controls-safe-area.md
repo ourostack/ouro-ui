@@ -1,0 +1,1 @@
+- ImmersiveControls [keeps physical safe-area padding in right-to-left layouts](registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx "verify:testExists(registry/ouro/components/ouro/immersive-controls/immersive-controls.test.tsx::ImmersiveControls > keeps physical safe-area padding with an asymmetric notch in %s)").
