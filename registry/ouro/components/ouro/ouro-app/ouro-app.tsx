@@ -170,9 +170,13 @@ interface View {
  * draws the screen it gives back with `OuroScreen`, and does the work it asks for: files, settings, keys, requests and the app's own jobs.
  * It keeps the app's storage in this browser, and one tab at a time writes to it.
  *
- * A notification arrives in a service worker, where no component runs. Open the page with its address as `link`.
+ * The Worker's file calls `serveBrain` from `@/lib/ouro/app-host-brain` with the shared code, once. A job of the app's own in `actions` or `appJobs`
+ * throws `new JobFailure("offline")`, from `@/lib/ouro/app-host-browser`, to choose the reason the shared code hears.
  *
- * Give back to the app on one OuroApp in a page at most, because a page has one history.
+ * A notification arrives in a service worker, where no component runs. Open the page with its address as `link`.
+ * A link opened in a second tab goes to the tab that has the app, as an `errand` message with the value `{ link }`.
+ *
+ * A page has one history, so only one OuroApp in a page can ask for the back button.
  *
  * Use `OuroScreen` instead for an app that holds its own state and only draws a shared screen.
  *

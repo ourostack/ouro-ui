@@ -1,9 +1,7 @@
 import { packAppHost, unpackAppHostMessage, type AppHostPacket, type Message, type Reply } from "@/registry/ouro/lib/ouro/app-host-core";
 
 /**
- * An app's shared code: it takes a message and gives back a reply, or a promise of one.
- *
- * @internal
+ * An app's shared code: it takes a message and gives back a reply, or a promise of one. `OuroApp` runs it.
  */
 export type Brain = (message: Message) => Reply | Promise<Reply>;
 
@@ -27,9 +25,8 @@ function answerPackets(brain: Brain): (packet: AppHostPacket) => Promise<AppHost
 }
 
 /**
- * Runs a brain in a Worker. Call it once, in the Worker's own file.
+ * Runs a brain in a Worker. Call it once, in the Worker's own file, and give `OuroApp` the Worker.
  *
- * @internal
  * @example
  * serveBrain((message) => decide(message));
  */

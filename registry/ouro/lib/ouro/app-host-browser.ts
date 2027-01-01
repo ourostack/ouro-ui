@@ -22,7 +22,8 @@ const OPEN_MS = 10_000;
 /**
  * Why a job failed. An app's own handler throws one to choose the reason its brain hears.
  *
- * @internal
+ * @example
+ * throw new JobFailure("offline");
  */
 export class JobFailure extends Error {
   readonly reason: JobError;
@@ -300,8 +301,6 @@ export class LockTicket {
 
 /**
  * What does an app's own job or declared action. Throw a `JobFailure` to choose the reason its brain hears.
- *
- * @internal
  */
 export type JobHandler = (input: Json, signal: AbortSignal) => Json | Promise<Json>;
 

@@ -620,6 +620,7 @@ Components:
 `navigation-rail`,
 `number-field`,
 `otp-field`,
+`ouro-app`,
 `ouro-mcp-app`,
 `ouro-screen`,
 `page-header`,
@@ -737,6 +738,13 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-a2ui-core`,
 `lib-action-reports`,
 `lib-announce`,
+`lib-app-host-back`,
+`lib-app-host-brain`,
+`lib-app-host-browser`,
+`lib-app-host-core`,
+`lib-app-host-device`,
+`lib-app-host-model`,
+`lib-app-host-runtime`,
 `lib-appearance-hints`,
 `lib-avatar-pictures`,
 `lib-bounded-cache`,
@@ -1135,12 +1143,14 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **measureInteraction** — Runs `fn` in an event handler and names the interaction it belongs to, so the reports `onInteraction` sends carry `name`. [Docs](docs/measureInteraction.md)
 - **onActionReport** — Plugs in the one place your app sends its action reports, and returns a function that unplugs it. [Docs](docs/onActionReport.md)
 - **onInteraction** — Sends the page's interactions to `sink`, measured from the input to the next paint, so an app can hold them to a budget. [Docs](docs/onInteraction.md)
+- **OuroApp** — Preview: runs an app whose screens and rules are written once and shared by every platform. [Docs](docs/OuroApp.md)
 - **OuroProvider** — Optional app-level provider that routes internal `href`s through your router's link and groups tooltips: once one `Tooltip` shows, its neighbours open instantly instead of each waiting its own delay. [Docs](docs/OuroProvider.md)
 - **reportAction** — Runs an action and reports what it was, whether it worked and how long it took, to whatever `onActionReport` plugged in. [Docs](docs/reportAction.md)
 - **settleHtml** — Settles a page's HTML against what is true now, as it is served or built, so nobody has to edit it when that changes. [Docs](docs/settleHtml.md)
 - **since** — Whether to show a line that is only true from when something happens. [Docs](docs/since.md)
 - **startActionReport** — Starts timing an action whose result arrives somewhere else in your code, and returns the function that finishes it. [Docs](docs/startActionReport.md)
 - **until** — Whether to show a line that is only true until something happens. [Docs](docs/until.md)
+- **useRefusedEvent** — Tells a part of `OuroApp` that an event it sent was refused, so the app never acted on it: the screen had changed, or the app stopped. [Docs](docs/useRefusedEvent.md)
 - **useViewTransition** — Runs a navigation as a same-document view transition, for a router adapter to call. [Docs](docs/useViewTransition.md)
 
 ### Parts

@@ -37,11 +37,6 @@
 @source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/action-reports.ts";
-@source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
-@source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
-@source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
-@source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
-@source not "../../../registry/ouro/lib/ouro/app-host-runtime.ts";
 @source not "../../../registry/ouro/lib/ouro/early-input.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
@@ -75,6 +70,8 @@
 @source not "calendar-demo.tsx";
 @source not "call-demo.tsx";
 @source not "chat-demo.tsx";
+@source not "demos/groceries.brain.ts";
+@source not "demos/groceries.worker.ts";
 @source not "markdown-table.tsx";
 @source not "spot-art.tsx";
 @source not "../early-input.ts";
