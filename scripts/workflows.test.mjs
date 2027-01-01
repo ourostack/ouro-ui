@@ -5983,11 +5983,17 @@ esac\n`, { mode: 0o755 });
   const both = run(spentQuota, "API rate limit exceeded for user ID 16390116.");
   assert.equal(both.status, 75, both.stderr);
   assert.match(both.stdout, /::notice::.*A later run opens it/);
-  for (const error of ["was submitted too quickly", "You have exceeded a secondary rate limit", "Resource not accessible by personal access token"]) {
-    const other = run(error);
-    assert.equal(other.status, 1, error);
-    assert.doesNotMatch(other.stderr, /api -X POST/, error);
-    assert.equal(run(spentQuota, error).status, 1, error);
+  const other = run("Resource not accessible by personal access token");
+  assert.equal(other.status, 1);
+  assert.doesNotMatch(other.stderr, /api -X POST/);
+  assert.equal(run(spentQuota, "Resource not accessible by personal access token").status, 1);
+  // A secondary limit pauses every write in the opener's name, so it isn't asked again at once and a later run opens it (2026-12-31).
+  for (const error of ["was submitted too quickly", "You have exceeded a secondary rate limit"]) {
+    const paused = run(error);
+    assert.equal(paused.status, 76, error);
+    assert.doesNotMatch(paused.stderr, /api -X POST/, error);
+    assert.match(paused.stdout, /::notice::.*A later run opens it/, error);
+    assert.equal(run(spentQuota, error).status, 75, error);
   }
 });
 
@@ -6012,6 +6018,8 @@ export -f gh`;
     assert.doesNotMatch(later.calls, /pr merge/, file);
     assert.equal(later.output.number, undefined, file);
     assert.notEqual(run({ REFUSED: "HTTP 502: Bad Gateway" }).status, 0, file);
+    // A secondary limit's pause is left to the next scheduled run too, so it doesn't turn main red (2026-12-31).
+    assert.equal(run({ APP_TOKEN: "", ARM_TOKEN: "", OPEN_TOKEN: "person", GH_TOKEN: "person", LEFT: "9", REFUSED: "GraphQL: was submitted too quickly (createPullRequest)" }).status, 0, file);
     if (file === "sync-brand.yml") continue;
     assert.match(stepBlock(text, "Start the pull request's CI, and fail when it has not started"), /steps\.pr\.outputs\.number != ''/, `${file} waits for no CI without a pull request`);
     // Without the app every call is the maintainer's, so nothing is tried on a spent quota.

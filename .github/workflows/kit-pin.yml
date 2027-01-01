@@ -169,7 +169,8 @@ jobs:
             opened=0
             GH_TOKEN="${ARM_TOKEN:-$GH_TOKEN}" FALLBACK_TOKEN="$APP_TOKEN" bash scripts/open-pin-pr.sh "$BRANCH" "$title" "$body" || opened=$?
             # 75: the maintainer's API quotas and the app's are spent. The branch is pushed, and the next run opens its pull request (#7248).
-            [ "$opened" != 75 ] || exit 0
+            # 76: a secondary limit paused it; the next scheduled run opens it.
+            [ "$opened" != 75 ] && [ "$opened" != 76 ] || exit 0
             [ "$opened" = 0 ] || exit "$opened"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
