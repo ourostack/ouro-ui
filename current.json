@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T07:33:48.551Z",
+  "generatedAt": "2027-01-01T08:00:48.042Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -47,12 +47,12 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1494",
+          "current": "v1.3.1502",
           "latest": "v1.3.1504",
           "behind": true
         },
@@ -66,15 +66,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.30",
+          "current": "v1.18.36",
           "latest": "v1.18.36",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1770,
-        "url": "https://github.com/ourostack/anyhoo/pull/1770"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -224,28 +221,25 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.32",
+          "current": "v1.18.36",
           "latest": "v1.18.36",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 44c0cfb",
-          "label": "the 31 Dec build",
+          "current": "commit 45fea41",
+          "label": "the 1 Jan build",
           "latest": "v1.3.1504",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1208,
-        "url": "https://github.com/ourostack/hackamore/pull/1208"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/housesitter",
@@ -443,7 +437,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": "engine/apps/apple/Package.swift",
@@ -455,9 +449,9 @@
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
-          "current": "0.27.0",
+          "current": "0.27.1",
           "latest": "v0.27.1",
-          "behind": true
+          "behind": false
         },
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
@@ -482,10 +476,7 @@
           "behind": true
         }
       ],
-      "pr": {
-        "number": 6218,
-        "url": "https://github.com/ourostack/ouroboros/pull/6218"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
