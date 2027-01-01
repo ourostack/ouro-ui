@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-01T15:31:49.040Z",
+  "generatedAt": "2027-01-01T16:01:26.752Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -162,24 +162,21 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1501",
+          "current": "v1.3.1506",
           "latest": "v1.3.1506",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2181,
-        "url": "https://github.com/ourostack/factory/pull/2181"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
@@ -198,7 +195,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1165,
+        "url": "https://github.com/ourostack/flow-review/pull/1165"
+      }
     },
     {
       "repo": "ourostack/friends",
@@ -413,7 +413,7 @@
     },
     {
       "repo": "ourostack/ouro-work-substrate",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -439,7 +439,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1242,
+        "url": "https://github.com/ourostack/ouro-work-substrate/pull/1242"
+      }
     },
     {
       "repo": "ourostack/ouroboros",
