@@ -2782,6 +2782,8 @@ test("the yield job's timeout is above the hard cap it waits to, so a starved me
   const cap = Number(job.match(/YIELD_HARD_CAP_MINUTES: (\d+)/)?.[1]);
   const timeout = Number(job.match(/timeout-minutes: (\d+)/)?.[1]);
   assert.ok(cap > 0, "the yield step sets its hard cap");
+  const wait = Number(job.match(/YIELD_CAP_MINUTES: (\d+)/)?.[1]);
+  assert.ok(wait > 0 && wait < 10, `a pull request waits under ten minutes for main's jobs, not ${wait}`);
   assert.ok(timeout > cap, `the yield job's timeout (${timeout}) must exceed YIELD_HARD_CAP_MINUTES (${cap})`);
 });
 
