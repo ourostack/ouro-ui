@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -104,4 +105,33 @@ test("the runner starts the longest files first, and one with no recorded time b
   };
   assert.deepEqual(run(short, long), { status: 0, started: "b-long a-short ", times: 2 });
   assert.deepEqual(run(short, long, failing), { status: 1, started: "b-long c-failing a-short ", times: 3 });
+});
+
+test("a failing file is named while a longer one before it still runs, and an interrupted run names that one and stops it", { skip: process.platform === "win32" }, async () => {
+  const dir = scratchDir("ouro-interrupt-");
+  const [hanging, failing] = [join(dir, "a-hanging.test.mjs"), join(dir, "b-failing.test.mjs")];
+  const pidFile = join(dir, "pid");
+  writeFileSync(hanging, `import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\ntest("hangs", () => new Promise(() => setInterval(() => {}, 1000)));\n`);
+  // It fails once the other file is running, so the interruption always finds that one started.
+  writeFileSync(failing, `import { existsSync } from "node:fs";\nimport { test } from "node:test";\ntest("fails", async () => {\n  while (!existsSync(${JSON.stringify(pidFile)})) await new Promise((done) => setTimeout(done, 20));\n  throw new Error("on purpose");\n});\n`);
+  const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+  const child = spawn(process.execPath, ["scripts/run-tests-in-order.mjs", "--test-concurrency=2", hanging, failing], { cwd: root, stdio: ["ignore", "ignore", "pipe"], env });
+  let said = "";
+  child.stderr.setEncoding("utf8").on("data", (text) => {
+    said += text;
+    if (/Failed: .*b-failing/.test(text)) child.kill("SIGTERM");
+  });
+  const [status] = await once(child, "close");
+  assert.equal(status, 1);
+  assert.match(said, /Interrupted before these files ended: [^,]*a-hanging\.test\.mjs\n/);
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  const alive = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 100 && alive(); i++) await new Promise((done) => setTimeout(done, 50));
+  assert.equal(alive(), false);
 });

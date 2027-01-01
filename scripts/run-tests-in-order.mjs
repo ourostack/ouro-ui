@@ -4,7 +4,7 @@
 //   node scripts/run-tests-in-order.mjs [--test-concurrency=<n>] [--test-reporter=<name or path>
 //     --test-reporter-destination=<stdout, stderr or path>]... <test files>
 import { createWriteStream } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { run } from "node:test";
@@ -33,11 +33,25 @@ const loaded = await Promise.all(reporters.map(load));
 // A run that ends before its summary has failed.
 process.exitCode = 1;
 let failed = false;
-const events = run({ files: positionals.map((file) => resolve(file)), concurrency: Number(values["test-concurrency"]) || true });
+const unfinished = new Set(positionals.map((file) => resolve(file)));
+const interrupted = new AbortController();
+const events = run({ files: [...unfinished], concurrency: Number(values["test-concurrency"]) || true, signal: interrupted.signal });
+// The reports keep the files' order, so a failure would wait there for the long files before it.
+events.on("test:complete", ({ name, details }) => {
+  const file = resolve(name);
+  if (!unfinished.delete(file) || details.passed || interrupted.signal.aborted) return;
+  console.error(`Failed: ${relative("", file)}. Its report comes after those of the files before it.`);
+});
 events.on("test:summary", ({ success, file }) => {
   failed ||= !success;
   if (file === undefined && !failed) process.exitCode = 0;
 });
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    console.error(`Interrupted before these files ended: ${[...unfinished].map((file) => relative("", file)).join(", ")}`);
+    interrupted.abort();
+  });
+}
 await Promise.all(loaded.map((reporter, i) => {
   const copy = events.pipe(new PassThrough({ objectMode: true }));
   const to = destinations[i];
