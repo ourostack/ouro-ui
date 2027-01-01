@@ -1,4 +1,4 @@
-export {};
+export { keepEarlyInput, earlyInputScript };
 
 /** The controls whose press needs the page's JavaScript, Select's div trigger among them. Links answer on their own. */
 export const EARLY_CONTROLS = 'button, input[type="button"], input[type="submit"], [role="button"], [role="combobox"], [role="checkbox"], [role="switch"], [role="radio"], [role="tab"], input[type="checkbox"], input[type="radio"]';
@@ -46,7 +46,7 @@ export type EarlyInputWindow = Window & { __ouroEarlyInput?: number; __ouroEarly
  * @example
  * keepEarlyInput(window, EARLY_CONTROLS, EARLY_POINTS, EARLY_FIELDS, "html", EARLY_PATIENCE, EARLY_ANSWER, { mode: "fifo" })
  */
-export function keepEarlyInput(
+function keepEarlyInput(
   page: EarlyInputWindow,
   controls: string,
   points: string,
@@ -542,7 +542,7 @@ export function keepEarlyInput(
  * @claim "`answerWithin` defaults to `1000` milliseconds" registry/ouro/lib/ouro/early-input.ts verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_ANSWER = 1000/) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > serializes the head script with its scope and defaults)
  * @claim "after replay, pressed feedback clears when the page responds or that time elapses; the action is not repeated" site/src/early-input.test.ts verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps the pressed look until the page answers the press, or for at most its limit)
  */
-export function earlyInputScript(options: EarlyInputOptions & { scope?: string; patience?: number; answerWithin?: number } = {}): string {
+function earlyInputScript(options: EarlyInputOptions & { scope?: string; patience?: number; answerWithin?: number } = {}): string {
   const scope = options.scope ?? "html";
   const patience = options.patience ?? EARLY_PATIENCE;
   const answerWithin = options.answerWithin ?? EARLY_ANSWER;
