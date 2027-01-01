@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { readTimings } from "./shard.mjs";
-import { SUBSET_MAX_WORKERS, SUBSET_WATCHDOG_BUDGET_MS, formsSet, setKey, sets, setsTouching, shardSets, subset, vitestArgs, vitestEnv } from "./subset-coverage.mjs";
+import { SUBSET_MAX_WORKERS, SUBSET_WATCHDOG_BUDGET_MS, coverageRuns, formsSet, runKey, runsTouching, sets, shardRuns, subset, vitestArgs, vitestEnv } from "./subset-coverage.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const registry = JSON.parse(readFileSync(join(root, "registry.json"), "utf8"));
@@ -50,30 +50,55 @@ test("installing the button with its tests brings only the helpers it imports, e
   }
 });
 
-test("a pull request's reduced run checks only the sets that install a selected component", () => {
-  assert.deepEqual(setsTouching(registry, ["checkbox-group"]), [formsSet, sets[4]]);
-  assert.deepEqual(setsTouching(registry, ["radio-group"]), sets);
-  assert.ok(setsTouching(registry, ["dialog"]).some((set) => set.length === 1 && set[0] === "dialog"));
-  assert.ok(!setsTouching(registry, ["dialog"]).includes(formsSet) || subset(registry, formsSet).items.includes("dialog"));
-  assert.deepEqual(setsTouching(registry, ["chart"]), []);
-  assert.deepEqual(setsTouching(registry, []), []);
+test("the runs hold every set's install to what it would take alone: each test once, each file measured with only its set's tests", () => {
+  const runs = coverageRuns(registry);
+  assert.deepEqual(runs.flatMap((run) => run.sets).map(String).sort(), sets.map(String).sort());
+  for (const set of sets) {
+    const install = subset(registry, set);
+    // The runs wholly inside this install: each file in one of them, measured by tests this install brings.
+    const inside = runs.filter((run) => [...run.runtime, ...run.tests].every((path) => install.runtime.includes(path) || install.tests.includes(path)));
+    assert.deepEqual([...new Set(inside.flatMap((run) => run.runtime))].sort(), install.runtime, String(set));
+    assert.deepEqual([...new Set(inside.flatMap((run) => run.tests))].sort(), install.tests, String(set));
+  }
+  const ran = runs.flatMap((run) => run.tests);
+  assert.equal(new Set(ran).size, ran.length, "a test file runs twice");
 });
 
-test("CI's browser test shards share the sets out: each set in exactly one shard, whatever the count", () => {
-  for (const count of [1, 2, 5, 6, 8]) {
-    const shards = Array.from({ length: count }, (_, position) => shardSets(sets, { index: position + 1, count }));
-    assert.equal(shards.flat().length, sets.length);
-    for (const set of sets) assert.equal(shards.filter((shard) => shard.includes(set)).length, 1, `${set.join(",")} with ${count} shards`);
-  }
+test("sets with the same install share a run, a larger install runs only the rest, and sets that only overlap each run whole", () => {
+  const item = (name, deps = []) => [
+    { name, files: [{ path: `${name}.ts` }] },
+    { name: `${name}-tests`, registryDependencies: [name, ...deps.flatMap((dep) => [dep, `${dep}-tests`])], files: [{ path: `${name}.test.ts` }] },
+  ];
+  const made = { items: [...item("a"), ...item("b"), ...item("big", ["a"]), { name: "alias-tests", registryDependencies: ["a-tests"] }, { name: "untested", files: [{ path: "untested.ts" }] }, { name: "gap-tests", registryDependencies: ["a-tests", "untested"] }] };
+  const plan = (chosen) => coverageRuns(made, chosen).map(({ sets: proven, runtime, tests }) => [proven.map(String), runtime, tests]);
+  assert.deepEqual(plan([["a"], ["alias"], ["big"]]), [[["a", "alias"], ["a.ts"], ["a.test.ts"]], [["big"], ["big.ts"], ["big.test.ts"]]]);
+  assert.deepEqual(plan([["a", "b"], ["big"]]), [[["a,b"], ["a.ts", "b.ts"], ["a.test.ts", "b.test.ts"]], [["big"], ["a.ts", "big.ts"], ["a.test.ts", "big.test.ts"]]]);
+  // A file no test came with still fails its set: the run keeps the whole install rather than lose its tests.
+  assert.deepEqual(plan([["a"], ["gap"]])[1], [["gap"], ["a.ts", "untested.ts"], ["a.test.ts"]]);
 });
 
-test("every set has a recorded time, and the subsets jobs place each set once, longest first", () => {
-  assert.deepEqual(Object.keys(readTimings("subset")).sort(), sets.map(setKey).sort());
-  for (const count of [2, 5]) {
-    const shards = Array.from({ length: count }, (_, position) => shardSets(sets, { index: position + 1, count }).map(setKey));
-    assert.deepEqual(shards.flat().sort(), sets.map(setKey).sort());
+test("a pull request's reduced run makes only the runs whose install has a selected component", () => {
+  const runs = coverageRuns(registry);
+  const proven = (items) => runsTouching(runs, items).flatMap((run) => run.sets);
+  assert.deepEqual(proven(["checkbox-group"]), [formsSet, sets[4]]);
+  assert.deepEqual(proven(["radio-group"]), sets);
+  assert.ok(proven(["dialog"]).some((set) => set.length === 1 && set[0] === "dialog"));
+  assert.ok(!proven(["dialog"]).includes(formsSet) || subset(registry, formsSet).items.includes("dialog"));
+  assert.deepEqual(proven(["chart"]), []);
+  assert.deepEqual(proven([]), []);
+});
+
+test("CI's subsets jobs share the runs out: each run in exactly one shard, whatever the count, and every shard has one", () => {
+  const runs = coverageRuns(registry);
+  for (const times of [undefined, {}]) {
+    for (const count of [1, 2, 5, 6, 8]) {
+      const shards = Array.from({ length: count }, (_, position) => shardRuns(runs, { index: position + 1, count }, times));
+      assert.deepEqual(shards.flat().map(runKey).sort(), runs.map(runKey).sort(), `${count} shards`);
+    }
   }
-  assert.ok(Array.from({ length: 5 }, (_, position) => shardSets(sets, { index: position + 1, count: 5 })).every((shard) => shard.length === 1));
+  const jobs = Number(/^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/(\d+)\)$/m.exec(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))[1]);
+  assert.equal(jobs, runs.length, "CI needs one subsets job for each run");
+  assert.deepEqual(Object.keys(readTimings("subset")).sort(), runs.map(runKey).sort());
 });
 
 test("subset coverage caps browser workers in sharded/CI runs and attaches StallReporter in CI (#4739)", () => {

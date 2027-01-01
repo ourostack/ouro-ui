@@ -1512,11 +1512,8 @@
     "site/e2e/same-tree.spec.ts": 120000
   },
   "subset": {
-    "button": 208556,
-    "button,dialog,sheet,field,fieldset,text-field,text-area,checkbox,checkbox-group,radio-group,switch,form,select,native-select,combobox": 287969,
-    "dialog": 213587,
-    "field,fieldset,text-field,text-area,checkbox,checkbox-group,radio-group,switch,form,select,native-select,combobox": 267618,
-    "sheet": 225086
+    "button": 350000,
+    "field,fieldset,text-field,text-area,checkbox,checkbox-group,radio-group,switch,form,select,native-select,combobox": 205000
   },
   "install": {
     "e2e/ouro/a2ui-surface.spec.ts": 14100,

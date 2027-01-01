@@ -1011,7 +1011,8 @@ jobs:
   subsets:
     # An app that installs some components with their tests reaches 100% of what it installed (the
     # button, the dialog, the sheet and the forms set, each alone and together; on a reduced pull
-    # request, the sets that install a selected component): one job per set, beside the browser
+    # request, the sets that install a selected component): one job for each different install among
+    # them, beside the browser
     # shards instead of after their tests, so no browser shard waits for one (scripts/subset-coverage.mjs).
     # Part of the ci check. Skipped with the browser shards (the plan's `browser`).
     needs: [plan, yield]
@@ -1035,12 +1036,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
-    name: subsets (${{ matrix.shard }}/5)
+        shard: [1, 2]
+    name: subsets (${{ matrix.shard }}/2)
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/5
+      SHARD: ${{ matrix.shard }}/2
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
