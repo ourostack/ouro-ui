@@ -1,6 +1,7 @@
 import { StrictMode, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { cdp, server } from "vitest/browser";
 import { OuroApp, useRefusedEvent, type OuroAppOwnProps } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
 import type { OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import type { ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
@@ -371,5 +372,48 @@ describe("OuroApp and the browser's back", () => {
     history.back();
     await until(() => (history.state as { before?: boolean } | null)?.before);
     expect(kinds()).toEqual(["start", "event", "device back"]);
+  });
+});
+
+// Only Chromium lets a page ask for its memory to be cleared.
+describe.skipIf(server.browser !== "chromium")("OuroApp and the page's memory", () => {
+  const kept = async (things: WeakRef<object>[]) => {
+    await cdp().send("HeapProfiler.collectGarbage");
+    return things.filter((thing) => thing.deref()).length;
+  };
+
+  it("keeps nothing of 200 screens that were replaced", { timeout: 60_000 }, async () => {
+    let count = 0;
+    const screen = () => stack(text(`Screen ${count}`), node(`only-${count}`, "Card", {}, [button(`next-${count}`, "Next")]));
+    const { host } = await mount(app(appName(), (message) => {
+      if (message.type === "event") count += 1;
+      return message.type === "start" || message.type === "event" ? { v: 2, tree: screen() } : { v: 2 };
+    }));
+    const old: WeakRef<object>[] = [];
+    for (let turn = 0; turn < 200; turn += 1) {
+      await until(() => at(host, `next-${turn}`));
+      old.push(new WeakRef(at(host, `only-${turn}`)));
+      await press(at(host, `next-${turn}`));
+    }
+    await until(() => at(host, "next-200"));
+    // React keeps the last drawing beside the one on screen.
+    await expect.poll(() => kept(old)).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps nothing of 50 apps that were closed while they saved", { timeout: 60_000 }, async () => {
+    const name = appName();
+    const old: WeakRef<object>[] = [];
+    const { host, root } = await mount(null);
+    for (let turn = 0; turn < 50; turn += 1) {
+      const brain: Brain = (message) => message.type === "start"
+        ? { v: 2, tree: stack(button("one", "One")), jobs: [{ id: "save", kind: "file-write", input: { path: "list", bytes: new Uint8Array(100_000) } }] }
+        : { v: 2 };
+      old.push(new WeakRef(brain));
+      await act(async () => root.render(app(name, brain)));
+      await until(() => at(host, "one"));
+      old.push(new WeakRef(at(host, "one")));
+      await act(async () => root.render(null));
+    }
+    await expect.poll(() => kept(old)).toBeLessThanOrEqual(4);
   });
 });
