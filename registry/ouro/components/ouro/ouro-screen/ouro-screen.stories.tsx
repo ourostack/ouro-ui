@@ -308,13 +308,11 @@ function NativeSheetGallery({ height, footer = false, large = false }: { height:
     node("choose", "Screen.Button", { label: "Choose a cookbook" }),
   ]), []);
   const opened = (choice: string) => ({ ...base, children: [...base.children, node("cookbook", "Screen.Sheet", {
-    title: "Choose a cookbook", height, description: "Keep tonight's recipe somewhere easy to find.",
+    title: "Choose a cookbook", height,
+    ...(!footer && { description: "Your recipe saves when you choose." }),
     ...(footer && { footer: ["save"] }),
   }, [
-    ...(footer ? [node("choices", "App.Cookbooks", { label: "Cookbook", selected: choice })] :
-      [["weeknight", "Weeknight dinners", "Quick meals for busy evenings."], ["weekend", "Weekend cooking", "Recipes to take your time over."]].map(([id, title, description]) => node(id!, "Screen.Item", {
-        title: title!, description: description!, pressable: true,
-      }))),
+    node("choices", "App.Cookbooks", { label: "Cookbook", selected: footer ? choice : "" }),
     ...(footer ? [node("save", "Screen.Button", { label: "Save recipe" })] : []),
   ])] });
   return <OuroScreen catalog={cookbookCatalog} components={cookbookParts} tree={open ? opened(selected) : base} onEvent={(event) => {
