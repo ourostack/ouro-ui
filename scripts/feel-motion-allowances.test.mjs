@@ -187,6 +187,25 @@ test("a failed allowance handoff fails the sweep but keeps the other pass and si
   }
 });
 
+test("a slot the gate frees starts the next pass while two still run", async () => {
+  // Every pass waits until three are running, which two slots never reach.
+  const dir = fixture({ stories: ["button/Example", "button/Other"], fault: `
+    import { appendFileSync, readFileSync } from "node:fs";
+    if (process.argv.includes("--internal-story")) {
+      appendFileSync("started", "x");
+      while (readFileSync("started", "utf8").length < 3) await new Promise((done) => setTimeout(done, 20));
+    }
+  ` });
+  const child = fork(join(dir, "feel/motion.mts"), ["--reuse-build", "--workers", "2", "--story-timeout", "10", "--engine", "webkit", ...gates], {
+    cwd: dir, timeout: 30_000, stdio: ["ignore", "ignore", "inherit", "ipc"], env: { ...process.env, OURO_FEEL_WORK: dir, GITHUB_STEP_SUMMARY: "" },
+  });
+  child.send({ freeSlot: true });
+  const [code] = await once(child, "exit");
+  assert.equal(code, 0);
+  const { attempts } = JSON.parse(readFileSync(join(dir, "motion/motion-report.json"), "utf8"));
+  assert.deepEqual(attempts.map((a) => a.story), [...Array(4).fill("button/Example"), ...Array(4).fill("button/Other")]);
+});
+
 test("after receipt a story error still allows its sibling to prove the component", () => {
   const { run, report } = sweep(["--workers", "2"], { stories: ["button/Partial", "button/Other"] });
   assert.equal(run.status, 0, run.stderr + run.stdout);
