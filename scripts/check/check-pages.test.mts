@@ -96,9 +96,15 @@ describe("Ouro check", () => {
     const folder = site("large-text-empty", {});
     const webkit = await check({ targets: [folder], out: dir("large-text-webkit"), sizes: [[390, 844]], themes: ["light"], largeText: true, engine: "webkit", chromium, log: quiet });
     assert.equal(webkit.textSize?.notRun, "Chromium is required");
-    const dark = await check({ targets: [folder], out: dir("large-text-dark"), sizes: [[390, 844]], themes: ["dark"], largeText: true, chromium, log: quiet });
+    const darkOut = dir("large-text-dark");
+    const dark = await check({ targets: [folder], out: darkOut, sizes: [[390, 844]], themes: ["dark"], largeText: true, chromium, log: quiet });
     assert.equal(dark.textSize?.notRun, "the light theme is not in this run");
     assert.match(summary(webkit), /Chromium default font size 32px not run: Chromium is required/);
+    const empty = await check({ targets: [folder], out: dir("large-text-no-sizes"), sizes: [], themes: ["light"], largeText: true, chromium, log: quiet });
+    assert.deepEqual(empty.textSize, { defaultFontSize: 32, width: 0, height: 0, visits: 0, notRun: "no screen sizes are in this run" });
+    const merged = await merge({ dirs: [darkOut], out: dir("large-text-unavailable-merged"), chromium, executablePath: browser });
+    assert.equal(merged.textSize?.notRun, dark.textSize?.notRun);
+    assert.match(summary(merged), /not run: the light theme is not in this run/);
   });
   test("does not call content that reflows below the fold disappeared", async () => {
     const folder = site("large-text-reflow", {
@@ -129,11 +135,12 @@ describe("Ouro check", () => {
     assert.ok(result.findings.some(({ rule, detail }) => rule === "text-size-unapplied" && detail.includes("26px root, not twice the normal 18px root")));
   });
   test("finds disappearing text in generic containers", async () => {
+    const text = "Container text ".repeat(6).trim();
     const folder = site("large-text-generic", {
-      "index.html": page('<div id="lost">Container text</div><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("lost").hidden = true;</script>'),
+      "index.html": page(`<div id="lost">${text}</div><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("lost").hidden = true;</script>`),
     });
     const result = await check({ targets: [folder], out: dir("large-text-generic"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
-    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Container text" disappeared')));
+    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail === `visible content "${text.slice(0, 60)}…" disappeared`));
   });
   test("reports a larger-text page that never becomes ready without stopping the sweep", async () => {
     const folder = site("large-text-unready", {
@@ -152,8 +159,8 @@ describe("Ouro check", () => {
     assert.ok(result.findings.some(({ rule, detail, defaultFontSize }) => rule === "text-size-unapplied" && defaultFontSize === 32 && detail.includes("did not produce a ready content baseline")));
     assert.ok(result.findings.some(({ rule, defaultFontSize }) => rule === "off-screen" && defaultFontSize === 32));
   });
-  for (const fault of ["throw", "reject", "hang"] as const) {
-    test(`reports a larger-text measurement that ${fault === "throw" ? "throws" : fault === "reject" ? "rejects with a non-Error" : "hangs"} and continues to the next page`, async () => {
+  for (const fault of ["open", "throw", "reject", "hang"] as const) {
+    test(`reports a larger-text ${fault === "open" ? "page that cannot open" : `measurement that ${fault === "throw" ? "throws" : fault === "reject" ? "rejects with a non-Error" : "hangs"}`} and continues to the next page`, async () => {
       const folder = site(`large-text-${fault}`, { "broken.html": page("<h1>Broken</h1>"), "fine.html": page("<h1>Fine</h1>") });
       const acting = Object.create(chromium, {
         launch: {
@@ -166,6 +173,18 @@ describe("Ouro check", () => {
               const newPage = context.newPage.bind(context);
               context.newPage = async () => {
                 const tab = await newPage();
+                if (fault === "open") {
+                  const goto = tab.goto.bind(tab);
+                  tab.goto = async (...args) => {
+                    const response = await goto(...args);
+                    if (args[0].endsWith("/broken.html") && response) {
+                      response.ok = () => false;
+                      response.status = () => 503;
+                    }
+                    return response;
+                  };
+                  return tab;
+                }
                 const evaluate = tab.evaluate.bind(tab);
                 tab.evaluate = (async (fn: unknown, arg?: unknown) => {
                   if (typeof fn === "function" && fn.name === "visibleContent" && tab.url().endsWith("/broken.html")) {
@@ -186,7 +205,7 @@ describe("Ouro check", () => {
       const result = await check({ targets: [folder], out: dir(`large-text-${fault}`), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, pageDeadline: 5000, executablePath: browser, chromium: acting, log: quiet });
       const failed = result.findings.filter(({ page, defaultFontSize }) => page === "/broken.html" && defaultFontSize === 32);
       assert.deepEqual(failed.map(({ rule, gated, timedOut }) => [rule, gated, timedOut]), [["not-ready", false, fault === "hang" ? true : undefined]]);
-      assert.match(failed[0]!.detail, fault === "hang" ? /did not finish its checks in 5 s/ : /stopped while checking larger text: measurement failed/);
+      assert.match(failed[0]!.detail, fault === "open" ? /could not open the page: answered 503/ : fault === "hang" ? /did not finish its checks in 5 s/ : /stopped while checking larger text: measurement failed/);
       assert.ok(result.shots.some(({ page, defaultFontSize }) => page === "/fine.html" && defaultFontSize === 32));
       assert.equal(result.textSize?.visits, 2);
     });
