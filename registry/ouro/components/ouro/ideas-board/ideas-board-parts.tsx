@@ -53,6 +53,7 @@ export function ChevronEnd(): JSX.Element {
 }
 
 // A button that is off for a moment keeps focus: the board ignores the press itself.
+// Stryker disable next-line StringLiteral: data-disabled is a presence marker; its text is never read.
 const off = (isOff: boolean) => (isOff ? { "aria-disabled": true, "data-disabled": "" } : {});
 
 // Paper looks the same in the dark, on purpose.
@@ -60,7 +61,10 @@ const isPaper = { "data-ouro-allow": "dark-miss", "data-ouro-allow-why": "paper 
 
 /** Tells the board the news on an idea has been seen, once what says it has been on the screen. */
 function useSeen(place: RefObject<HTMLElement | null>, ideas: Ideas, news: string | undefined): void {
-  useEffect(() => (news === undefined ? undefined : whenInView(place.current!, () => ideas.saw([news]))), [place, ideas, news]);
+  useEffect(() => {
+    if (news === undefined) return;
+    return whenInView(place.current!, () => ideas.saw([news]));
+  }, [place, ideas, news]);
 }
 
 const takeFocus = (element: HTMLElement | null): void => element?.focus();
@@ -151,7 +155,8 @@ function useQuestion(questions: readonly string[], isStill: boolean): string | u
   const [at, setAt] = useState(0);
   const count = questions.length;
   useEffect(() => {
-    if (isStill || count < 2) return;
+    if (isStill) return;
+    if (count < 2) return;
     const timer = setInterval(() => setAt((now) => now + 1), 4500);
     return () => clearInterval(timer);
   }, [isStill, count]);
@@ -404,7 +409,7 @@ function ShowMe({ ideas, idea }: { ideas: Ideas; idea: IdeaMine | IdeaOther }): 
   return (
     <Button
       size="sm"
-      variant={"state" in idea ? "solid" : "soft"}
+      variant={"state" in idea ? undefined : "soft"}
       data-ouro-control="ideas-board"
       data-ouro-part="show"
       data-ax-action="show"
@@ -474,7 +479,7 @@ export function OtherRow({ ideas, snap, idea }: PartProps & { idea: IdeaOther })
         {canWant && (
           <Button
             size="sm"
-            variant={idea.wanted ? "solid" : "soft"}
+            variant={idea.wanted ? undefined : "soft"}
             startIcon={idea.wanted ? Check : undefined}
             data-ouro-control="ideas-board"
             data-ouro-part="want"

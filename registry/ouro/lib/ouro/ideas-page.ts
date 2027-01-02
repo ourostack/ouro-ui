@@ -242,9 +242,8 @@ function readable<T>(value: unknown, read: (fields: Fields) => T): T | undefined
   try {
     // What isn't fields throws at the first one that is read.
     return read(value as Fields);
-    // Stryker disable next-line BlockStatement: a function that returns nothing gives undefined too.
   } catch {
-    return undefined;
+    // The unreadable part is left out.
   }
 }
 
