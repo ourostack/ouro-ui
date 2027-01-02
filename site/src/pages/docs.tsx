@@ -22,7 +22,7 @@ import { loadMarkdown, markdown } from "../docs/content";
 import { docsItems, GITHUB, installedPaths, itemFiles, itemMarkdown, partsSection, type DocsItem } from "../docs/items";
 import { Markdown, parse, inline, type Block } from "../docs/markdown";
 import { docsPages, exportPages, guidePages, pageMarkdown, publishedName, repositoryLink, type DocsPage } from "../docs/pages";
-import { href, routeFor } from "../routes";
+import { href, normalizePath } from "../paths";
 import { latestRelease } from "../latest-release";
 import spoonjoy from "../docs/spoonjoy.json";
 import shipComponents from "../docs/ship-components.json";
@@ -324,7 +324,7 @@ export function DocsPageView({ page }: { page: DocsPage }): JSX.Element {
   return (
     <DocsShell
       current={`/docs/${page.name}/`}
-      opener={{ scene: sceneFor(page), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : title, tall: page.kind === "platform" }}
+      opener={{ ...(page.name === "reader-place" ? {} : { scene: sceneFor(page) }), eyebrow: page.group, title: page.kind === "platform" ? <PlatformTitle title={page.title} /> : title, tall: page.kind === "platform" }}
     >
       <Lead>{inline(lead.text, link)}</Lead>
       {/* A guide an agent can act on hands it the task first, as a component page does under Install. */}
@@ -675,7 +675,7 @@ export function NotFound(): JSX.Element {
 
 /** The component's or the page's entry for a path, if it is one's page. */
 function docFor(path: string): { item: DocsItem } | { page: DocsPage } | undefined {
-  const route = routeFor(path)?.path;
+  const route = normalizePath(path);
   const item = docsItems.find((doc) => route === `/docs/${doc.name}/`);
   if (item) return { item };
   const page = docsPages.find((doc) => route === `/docs/${doc.name}/`);
@@ -684,7 +684,7 @@ function docFor(path: string): { item: DocsItem } | { page: DocsPage } | undefin
 
 /** Loads the Markdown a path's page shows, before it renders or hydrates (`loadPage` calls it). */
 export async function prepare(path: string): Promise<void> {
-  if (routeFor(path)?.path === "/docs/updating/") return loadMarkdown(["UPGRADING.md"]);
+  if (normalizePath(path) === "/docs/updating/") return loadMarkdown(["UPGRADING.md"]);
   const doc = docFor(path);
   if (doc) await loadMarkdown("item" in doc ? itemFiles(doc.item) : [doc.page.file]);
   else if (lost(path)) LostAtSea ??= (await import("../components/lost-at-sea")).LostAtSea;
@@ -692,13 +692,13 @@ export async function prepare(path: string): Promise<void> {
 
 /** Whether the docs module has no page for a path, so it shows Not found. */
 function lost(path: string): boolean {
-  const route = routeFor(path)?.path;
+  const route = normalizePath(path);
   return route !== "/docs/" && route !== "/docs/demo/" && route !== "/docs/switching-from-shadcn/" && route !== "/docs/updating/" && route !== "/docs/chat-demo/" && route !== "/docs/call-demo/" && route !== "/docs/calendar-demo/" && !docFor(path);
 }
 
 /** The docs module's page for a path: the index, a guide, a component's page, or Not found. */
 export default function DocsRoute({ path }: { path: string }): JSX.Element {
-  const route = routeFor(path)?.path;
+  const route = normalizePath(path);
   if (route === "/docs/") return <DocsIndex />;
   if (route === "/docs/demo/") return <DemoFrame />;
   if (route === "/docs/switching-from-shadcn/") return <Switching />;

@@ -1,0 +1,1 @@
+- New: [Keep a reader's text line and row across single-page and split-pane layouts with useReaderPlace](https://github.com/ourostack/ouro-ui/blob/main/registry/ouro/lib/ouro/use-reader-place.test.tsx "verify:testExists(registry/ouro/lib/ouro/use-reader-place.test.tsx::reader place shared views > $id)").

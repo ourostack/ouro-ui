@@ -512,7 +512,10 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
       // The voyage pages never pull the docs' generated Markdown or the docs page.
       expect(modules.filter((module) => /site\/src\/(docs\/|pages\/docs\.tsx)/.test(module))).toEqual([]);
     }
-    if (kind === "docs") expect(modules).not.toContain("site/src/pages/voyage.tsx");
+    if (kind === "docs") {
+      expect(modules).not.toContain("site/src/pages/voyage.tsx");
+      expect(modules).not.toContain("site/src/routes.ts");
+    }
     // Each docs page loads only its own Markdown, so the docs do not grow with every page they add.
     if (kind === "docs") expect(modules.filter((module) => /^(?:docs\/.*\.md|UPGRADING\.md)\?raw$/.test(module)), `${kind} loads the docs' Markdown first`).toEqual([]);
     // The Nautilus's page asks for Chapter I's island as soon as it is live, the chapter being near the top.

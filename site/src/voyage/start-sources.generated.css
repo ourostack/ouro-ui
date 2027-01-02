@@ -129,6 +129,7 @@
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/press-origin.ts";
+@source not "../../../registry/ouro/lib/ouro/reader-place.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
 @source not "../../../registry/ouro/lib/ouro/show-more-fit.ts";
 @source not "../../../registry/ouro/lib/ouro/size-observer.ts";
@@ -143,6 +144,7 @@
 @source not "../../../registry/ouro/lib/ouro/use-loading-visible.ts";
 @source not "../../../registry/ouro/lib/ouro/use-person.ts";
 @source not "../../../registry/ouro/lib/ouro/use-prefetch-intent.ts";
+@source not "../../../registry/ouro/lib/ouro/use-reader-place.ts";
 @source not "../../../registry/ouro/lib/ouro/use-resting-caret.ts";
 @source not "../../../registry/ouro/lib/ouro/use-timer.ts";
 @source not "../../../registry/ouro/lib/ouro/use-view-transition.ts";

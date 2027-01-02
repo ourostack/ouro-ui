@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type JSX, type MouseEvent } from "react";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { docsItems } from "../docs/items";
 import { tries } from "../docs/tries";
-import { href } from "../routes";
+import { href } from "../paths";
 
 /** The components Surprise me opens: the ones whose page says what to try with the demo, so a visitor lands on a trick. */
 export const SURPRISES: readonly { name: string; title: string }[] = docsItems.filter((item) => item.name in tries);

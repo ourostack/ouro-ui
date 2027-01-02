@@ -1,7 +1,7 @@
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode, type RefObject } from "react";
 import { moduleLoadFailed } from "@/registry/ouro/lib/ouro/lazy-import";
 import { pageDemos as demos } from "../docs/demos";
-import { href } from "../routes";
+import { href } from "../paths";
 
 export { moduleLoadFailed };
 

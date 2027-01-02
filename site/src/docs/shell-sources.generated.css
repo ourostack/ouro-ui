@@ -169,6 +169,7 @@
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/press-origin.ts";
+@source not "../../../registry/ouro/lib/ouro/reader-place.ts";
 @source not "../../../registry/ouro/lib/ouro/row-hover.ts";
 @source not "../../../registry/ouro/lib/ouro/scroll-header.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
@@ -191,6 +192,7 @@
 @source not "../../../registry/ouro/lib/ouro/use-optimistic-action.ts";
 @source not "../../../registry/ouro/lib/ouro/use-person.ts";
 @source not "../../../registry/ouro/lib/ouro/use-prefetch-intent.ts";
+@source not "../../../registry/ouro/lib/ouro/use-reader-place.ts";
 @source not "../../../registry/ouro/lib/ouro/use-resize.ts";
 @source not "../../../registry/ouro/lib/ouro/use-resting-caret.ts";
 @source not "../../../registry/ouro/lib/ouro/use-timer.ts";
@@ -222,6 +224,7 @@
 @source not "../platforms";
 @source not "../proof";
 @source not "../render-html.ts";
+@source not "../routes.ts";
 @source not "../themes/fonts.json";
 @source not "../themes/themes.json";
 @source not "../virtual.d.ts";
