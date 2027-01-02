@@ -67,10 +67,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/blob/fc2d50cc675c9de3d9bd6b66454f3b91cdfde594/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://dequeuniversity.com/rules/axe/4.10/scrollable-region-focusable": {
     "status": 200,
     "checked": "2026-12-14"
@@ -98,10 +94,6 @@
   "https://developer.android.com/jetpack/androidx/releases/appfunctions": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-android/blob/fc2d50cc675c9de3d9bd6b66454f3b91cdfde594/core-provenance.json": {
-    "status": 200,
-    "checked": "2027-01-01"
   },
   "https://developer.apple.com/design/human-interface-guidelines/alerts": {
     "status": 200,
@@ -951,6 +943,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.33.0": {
+    "status": 200,
+    "checked": "2027-01-02"
+  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49106356179/job/151056073540": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1198,6 +1194,10 @@
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.7": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/c4239863b22ebb019c53fbc2d46fb3607af87775/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.85": {
     "status": 200,
@@ -1555,10 +1555,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.32.0": {
-    "status": 200,
-    "checked": "2027-01-01"
-  },
   "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1598,6 +1594,10 @@
   "https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/README.md": {
     "status": 200,
     "checked": "2026-12-29"
+  },
+  "https://github.com/ourostack/ouro-ui-android/blob/c4239863b22ebb019c53fbc2d46fb3607af87775/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/974c3d4690f83bb974e9e9b12f686603db236eb5/src/Ouro.UI.Windows/OuroListButton.cs": {
     "status": 200,
