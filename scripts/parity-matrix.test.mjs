@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { appleComponents, claimMatrix, componentMatrix, gapText, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents, pieceNames, PIECES } from "./parity-matrix.mjs";
+import { scratchDir } from "./scratch.mjs";
 
 const real = (path) => readFileSync(path, "utf8");
 /** GitHub's answer: a file's text as it is, any other value as JSON. */
@@ -9,6 +12,32 @@ const body = (value, status = 200) => new globalThis.Response(typeof value === "
 
 test("the parity page shows what its data renders", () => {
   assert.equal(renderPage(real(PAGE), readData()), real(PAGE));
+});
+
+test("branches that each add a component or move a kit's version merge cleanly into the page the merged data renders (#8040)", () => {
+  const data = readData();
+  const addsOnWeb = (name) => ({ web, ...rest }) => ({ ...rest, web: { ...web, names: [...web.names, name] } });
+  const bumps = (kit, name, web) => ({ platforms, ...rest }) => ({ ...rest, platforms: { ...platforms, [kit]: { ...platforms[kit], tag: "v9.9.9", components: [...platforms[kit].components, { name, web }] } } });
+  const branches = {
+    "a web component": addsOnWeb("a-new-part"),
+    "another web component": addsOnWeb("zz-new-part"),
+    "an Apple release with a part only it has": bumps("apple", "OuroGNewPart", "g-new-part"),
+    "an Android release with web's text-area": bumps("android", "OuroTextArea", "text-area"),
+    "a Windows release with a part only it has": bumps("windows", "OuroMNewPart", "m-new-part"),
+  };
+  const dir = scratchDir("ouro-parity-merge-");
+  const file = (name, change) => {
+    writeFileSync(join(dir, name), renderPage(real(PAGE), change(data)));
+    return join(dir, name);
+  };
+  for (const [first, ours] of Object.entries(branches)) {
+    for (const [second, theirs] of Object.entries(branches)) {
+      if (first === second) continue;
+      const merged = spawnSync("git", ["merge-file", "-p", file("ours", ours), file("base", (same) => same), file("theirs", theirs)], { encoding: "utf8" });
+      assert.equal(merged.status, 0, `${second} conflicts with ${first}`);
+      assert.equal(merged.stdout, renderPage(real(PAGE), theirs(ours(data))), `the page after ${first} and then ${second}`);
+    }
+  }
 });
 
 test("the pinned composed surfaces name their own platform implementations", () => {
@@ -188,9 +217,9 @@ test("every platform gets a cell for every component, and a component only one p
   const platforms = { apple: { components: [{ name: "OuroButton", web: "button" }, { name: "OuroToast", web: "toast" }, { name: "OuroDuoHinge", web: "duo-hinge" }] }, android: { components: [] } };
   assert.deepEqual(componentMatrix(web, platforms), [
     { name: "button", web: "button", apple: "OuroButton", android: null, windows: null },
-    { name: "toaster", web: "toaster", apple: "OuroToast", android: null, windows: null },
     { name: "dialog", web: "dialog", apple: null, android: null, windows: null },
     { name: "duo-hinge", web: null, apple: "OuroDuoHinge", android: null, windows: null },
+    { name: "toaster", web: "toaster", apple: "OuroToast", android: null, windows: null },
   ]);
 });
 
@@ -239,7 +268,6 @@ test("a component's empty cell says whether it is not built, covered or not need
   });
   assert.match(page, /\| `skip-link` \| Doesn't apply: web pages only \| `OuroSkipLink` \| Not built yet \|/);
   assert.match(page, /\| `stack` \| Covered by VStack \| Not built yet \| Not built yet \|/);
-  assert.match(page, /Apple 0 not built yet, 2 covered, 1 not needed; Android 3 not built yet, 0 covered, 0 not needed/);
   assert.match(page, /\| `nav-button` \| Covered by tabs, whose tab it is \| Not built yet \| Not built yet \|/);
 });
 
