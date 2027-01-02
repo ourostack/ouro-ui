@@ -5,7 +5,26 @@
     "ouro-screen": [
       { "part": "button", "role": "button", "portal": false },
       { "part": "refresh", "role": "button", "portal": false },
-      { "part": "tab", "role": "button", "portal": false }
+      { "part": "tab", "role": "button", "portal": false },
+      { "part": "confirm-popup", "role": "alertdialog", "portal": true },
+      { "part": "confirm-close", "role": "button", "portal": true },
+      { "part": "confirm", "role": "button", "portal": true }
     ]
+  },
+  "motion": {
+    "ouro-screen": {
+      "states": {
+        "data-starting-style": {
+          "kind": "motion",
+          "parts": { "confirm-popup": { "properties": ["transform", "opacity"], "reduced": ["opacity"] } },
+          "tests": ["registry/ouro/components/ouro/ouro-screen/ouro-screen.two-pages.test.tsx::OuroScreen TwoPages > uses Dialog motion for a hidden-page question and removes transforms under reduced motion"]
+        },
+        "data-ending-style": {
+          "kind": "motion",
+          "parts": { "confirm-popup": { "properties": ["transform", "opacity"], "reduced": ["opacity"] } },
+          "tests": ["registry/ouro/components/ouro/ouro-screen/ouro-screen.two-pages.test.tsx::OuroScreen TwoPages > uses Dialog motion for a hidden-page question and removes transforms under reduced motion"]
+        }
+      }
+    }
   }
 }
