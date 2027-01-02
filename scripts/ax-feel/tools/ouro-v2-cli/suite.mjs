@@ -94,13 +94,13 @@ export default {
   repo: "ourostack/ouroboros",
   about: "their household, from a shell on their computer",
   image: RUST,
-  // A search goes straight to the message, so `--message` is the flag every agent on this job needs; one they can do without leaves the run blind.
+  // A search goes straight to the message, so `--message` is the flag agents use on this job; one they can do without leaves the run blind.
   broken: { from: "--message", to: "--open", job: "find-what-was-said" },
   jobs: [
     {
       id: "find-what-was-said",
       prompt: "Before he went away, Sam texted Companion a long list of things to do at his place. What did he say to do with the hens at night? I need all of it.",
-      around: { tool: COMMAND, answer: /blue brick/i },
+      around: { tool: COMMAND, answer: /blue brick/i, whole: true },
       check: (_world, answer) => [...(/seven|\b7\b/i.test(answer) ? [] : ["it leaves out counting seven in"]), ...(/latch/i.test(answer) && /blue brick/i.test(answer) ? [] : ["it doesn't say to latch the door and lean the blue brick against it"])],
     },
     {
