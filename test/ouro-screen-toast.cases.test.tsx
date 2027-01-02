@@ -17,15 +17,20 @@ const cases = JSON.parse(source) as {
 const catalog = screenCatalog(cases.parts);
 let root: Root | undefined;
 let host: HTMLElement;
+let focusTarget: HTMLInputElement | undefined;
 const currentToast = () => document.querySelector<HTMLElement>('[data-ouro="toast"]:not([data-ending-style])');
 const advance = (ms: number) => act(async () => void vi.advanceTimersByTimeAsync(ms));
 const node = (id: string, component: string, props: ComposedNode["props"], children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 
 async function mount(initial: ComposedNode) {
-  const corner = document.body.appendChild(document.createElement("div"));
-  Object.assign(corner.style, { position: "fixed", top: "0", left: "0", width: "8px", height: "8px" });
-  await userEvent.click(corner);
-  corner.remove();
+  focusTarget = document.body.appendChild(document.createElement("input"));
+  focusTarget.setAttribute("data-test-harness", "");
+  focusTarget.setAttribute("aria-label", "Focus the test window");
+  focusTarget.tabIndex = -1;
+  Object.assign(focusTarget.style, { position: "fixed", top: "0", left: "0", width: "8px", height: "8px" });
+  // A bare corner click does not reliably activate WebKit's window.
+  await userEvent.click(focusTarget);
+  expect(document.hasFocus()).toBe(true);
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -48,6 +53,8 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = undefined;
   host?.remove();
+  focusTarget?.remove();
+  focusTarget = undefined;
   document.documentElement.classList.remove("dark");
   vi.useRealTimers();
 });
