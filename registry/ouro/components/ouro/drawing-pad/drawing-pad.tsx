@@ -160,7 +160,9 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
     current.current = next;
     setDrawing(next);
     tell.current?.(next);
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: the callback reads only refs, so any constant list keeps it stable.
+  []);
 
   /** Keeps the line being drawn, however it ended. */
   const finish = useCallback(() => {
@@ -168,11 +170,15 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
     if (!line) return;
     live.current = undefined;
     change({ ...current.current, lines: [...current.current.lines, { color: line.color, points: line.points }] });
-  }, [change]);
+  },
+  // Stryker disable next-line ArrayDeclaration: it never changes, so any constant list keeps the first one.
+  [change]);
 
   const paint = useCallback(() => {
     paintLines(canvas.current!, live.current ? [...current.current.lines, live.current] : current.current.lines);
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: the callback reads only refs, so any constant list keeps it stable.
+  []);
 
   useLayoutEffect(paint, [paint, drawing]);
 
@@ -180,19 +186,19 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
     const node = canvas.current!;
     const fit = () => {
       const side = Math.max(1, Math.round(node.clientWidth * window.devicePixelRatio));
-      if (node.width === side) return;
       node.width = side;
       node.height = side;
       paint();
     };
     fit();
     return observeSize(node, fit);
-  }, [paint]);
+  },
+  // Stryker disable next-line ArrayDeclaration: it never changes, so any constant list runs this once.
+  [paint]);
 
   // A line being drawn is kept when the pad goes or stops taking any.
-  useEffect(() => {
-    if (off) finish();
-  }, [off, finish]);
+  useEffect(finish, [off, finish]);
+  // Stryker disable next-line ArrayDeclaration: it never changes, so any constant list runs this once.
   useLayoutEffect(() => finish, [finish]);
 
   // A control that turns off under the person's focus hands it on: to Done while it waits, and to the chosen pen once
@@ -200,7 +206,7 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
   useLayoutEffect(() => {
     const focused = document.activeElement;
     if (!root.current!.contains(focused) || !focused!.matches(":disabled")) return;
-    focusIn(root.current!, off ? "done" : "pen");
+    focusIn(root.current!, off ? doneButton : chosenPen);
   });
 
   const point = ({ clientX, clientY }: { clientX: number; clientY: number }): DrawingPoint => {
@@ -211,7 +217,7 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (off || live.current || event.button !== 0) return;
     // Pressing the paper puts focus in the pad, where the undo shortcut is heard.
-    if (!root.current!.contains(document.activeElement)) focusIn(root.current!, "pen");
+    if (!root.current!.contains(document.activeElement)) focusIn(root.current!, chosenPen);
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
@@ -224,14 +230,14 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
   const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const line = live.current;
     if (line?.pointer !== event.pointerId) return;
-    const from = line.points.length - 1;
     const moves = event.nativeEvent.getCoalescedEvents();
     for (const move of moves.length > 0 ? moves : [event]) {
       const next = point(move);
       const last = line.points.at(-1)!;
-      if (next.x !== last.x || next.y !== last.y) line.points.push(next);
+      if (next.x === last.x && next.y === last.y) continue;
+      line.points.push(next);
+      paintLine(canvas.current!.getContext("2d")!, line, line.points.length - 2);
     }
-    if (line.points.length - 1 > from) paintLine(canvas.current!.getContext("2d")!, line, from);
   };
 
   const onPointerEnd = (event: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -335,7 +341,11 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
   );
 }
 
-/** Puts focus on the chosen pen or on Done, and leaves the page where it is. */
-function focusIn(pad: HTMLElement, on: "pen" | "done") {
-  pad.querySelector<HTMLElement>(on === "done" ? "[data-ouro-drawing-pad-done]" : "[data-ouro-part=pen][aria-pressed=true]")?.focus({ preventScroll: true });
+const doneButton = "[data-ouro-drawing-pad-done]";
+/** None when the drawing came with a pen that isn't the pad's. */
+const chosenPen = "[data-ouro-part=pen][aria-pressed=true]";
+
+/** Puts focus on a control of the pad, and leaves the page where it is. */
+function focusIn(pad: HTMLElement, control: string) {
+  pad.querySelector<HTMLElement>(control)?.focus({ preventScroll: true });
 }

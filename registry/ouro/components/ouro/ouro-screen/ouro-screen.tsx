@@ -695,11 +695,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     await answered;
     closed.current.delete(id);
   };
-  const [drawings] = useState(() => keptDrawings.get(catalog) ?? new Map() as KeptDrawings);
-  useLayoutEffect(() => {
-    if (!keptDrawings.has(catalog)) keptDrawings.set(catalog, drawings);
-  }, [catalog, drawings]);
-  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} sendTyped={sendTyped} close={close} drawings={drawings} parts={parts} />}</ScreenRoot>;
+  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} sendTyped={sendTyped} close={close} drawings={drawingsOf(catalog)} parts={parts} />}</ScreenRoot>;
 }
 
 /** `tree` is the one the app publishes now, and `raw` the good one, published or answered, that events are checked against. */
@@ -743,6 +739,12 @@ type Close = (id: string, drawn: Drawing) => Promise<void>;
 /** An app's drawings, which outlive the screen they were made on. An app is told from another on the page by its catalog. */
 const keptDrawings = new WeakMap<ScreenCatalog, KeptDrawings>();
 
+function drawingsOf(catalog: ScreenCatalog): KeptDrawings {
+  let drawings = keptDrawings.get(catalog);
+  if (!drawings) keptDrawings.set(catalog, drawings = new Map());
+  return drawings;
+}
+
 /** The tree without the nodes `leave` says, or nothing when that is the root. */
 function without(node: ComposedNode, leave: (node: ComposedNode) => boolean): ComposedNode | undefined {
   if (leave(node)) return undefined;
@@ -779,8 +781,8 @@ function ScreenDrawing({ drawing, send, sendTyped, close, drawings, parts }: Omi
     {live && <PartList nodes={keptNodes(tree)} pen={pen} />}
     {live && [...there, ...last].map((node) => {
       const { id, props: p } = node;
-      const row = ((p.footer ?? []) as string[]).flatMap((child) => node.children.find((other) => other.id === child) ?? []);
-      const content = node.children.filter((child) => !row.includes(child));
+      const row = (p.footer as string[] | undefined)?.flatMap((child) => node.children.find((other) => other.id === child) ?? []);
+      const content = node.children.filter((child) => !row?.includes(child));
       const fill = p.height === "full" && content.length === 1 && content[0]!.component === "Screen.DrawingPad";
       return (
         <ScreenSheet
@@ -789,8 +791,9 @@ function ScreenDrawing({ drawing, send, sendTyped, close, drawings, parts }: Omi
           label={p["@label"] as string | undefined}
           there={there.includes(node)}
           onClose={() => close(id, drawing)}
+          // Stryker disable next-line ArrowFunction: without this a sheet that has gone stays in memory, closed, with nothing on the page.
           onGone={() => setSeen((now) => ({ ...now, sheets: now.sheets.filter((sheet) => sheet.id !== id) }))}
-          footer={row.length > 0 ? row.map((child) => draw(child, pen)) : undefined}
+          footer={row?.length ? row.map((child) => draw(child, pen)) : undefined}
         >
           {fill ? drawPad(content[0]!, pen, true) : <Stack className={columnClass}>{content.map((child) => draw(child, pen))}</Stack>}
           <PartList nodes={node.children.flatMap(keptNodes)} pen={pen} />

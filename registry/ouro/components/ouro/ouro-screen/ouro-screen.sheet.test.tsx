@@ -66,6 +66,18 @@ const isOpen = () => !!dialog()?.hasAttribute("data-open");
 const settled = () => expect.poll(() => dialog()!.getAnimations({ subtree: true }).length).toBe(0);
 const gone = () => expect.poll(dialog).toBe(null);
 
+const partCatalog = screenCatalog({
+  "App.Note": { description: "A note.", namedBy: "label", props: { label: { description: "Name.", required: true, type: { kind: "string" } } } },
+  "App.Box": { description: "A box.", namedBy: "label", props: { children: { description: "What it holds.", type: { kind: "children" } }, label: { description: "Name.", required: true, type: { kind: "string" } } } },
+});
+function Note({ node: { id } }: OuroScreenPartProps) {
+  const [count, setCount] = useState(0);
+  return <Button data-note={id} onClick={() => setCount(count + 1)}>{`${id} ${count}`}</Button>;
+}
+const Box = ({ children }: OuroScreenPartProps) => <div data-box="">{children}</div>;
+const note = (id: string) => node(id, "App.Note", { label: id });
+const box = (...children: ComposedNode[]) => node("box", "App.Box", { label: "Box" }, children);
+
 describe("OuroScreen's sheet", () => {
   it("opens over the screen, named and described by the tree, and takes no space in it", async () => {
     const { host } = await mount(<App sheet={sheetNode({ description: "For this recipe.", closeLabel: "Not now" })} />);
@@ -77,6 +89,15 @@ describe("OuroScreen's sheet", () => {
     expect(named("Not now")).toBeTruthy();
     expect(host.offsetHeight).toBe(before);
     expect(host.querySelector("[data-ouro=ouro-screen]")!.textContent).toBe("Draw your own");
+    expect(host.querySelector("[data-ouro-screen-slot]")).toBe(null);
+    expect(document.querySelector("[data-slot=sheet-footer]")).toBe(null);
+  });
+
+  it.each([[true, 1], [false, 20]])("with hideTitle %s shows its title %spx tall or so, and is named by it", async (hideTitle, height) => {
+    await mount(<App open sheet={sheetNode({ hideTitle })} />);
+    await settled();
+    await expect.element(page.getByRole("dialog", { name: "Draw a reaction", exact: true })).toBeInTheDocument();
+    expect(Math.abs(document.querySelector<HTMLElement>("[data-slot=sheet-title]")!.offsetHeight - height)).toBeLessThan(height / 2);
   });
 
   it("is spoken as its @label where it shows its title", async () => {
@@ -147,6 +168,52 @@ describe("OuroScreen's sheet", () => {
     await expect.poll(() => told.mock.calls.map(([{ id, event }]) => `${id} ${event}`)).toEqual(["sheet close", "open press"]);
   });
 
+  it("hears nothing more from a person who has closed it, until it is back", async () => {
+    const told = vi.fn();
+    const tree = screen(sheetNode());
+    await mount(<OuroScreen catalog={catalog} tree={tree} onProblems={() => {}} onEvent={(event) => { told(event.id, event.event); return tree; }} />);
+    await settled();
+    const [close, choose] = [named("Close"), named("Choose")];
+    close.click();
+    close.click();
+    choose.click();
+    await expect.poll(isOpen).toBe(true);
+    await settled();
+    expect(told.mock.calls).toEqual([["sheet", "close"]]);
+    await press("Choose");
+    await expect.poll(() => told.mock.calls.at(-1)).toEqual(["pick", "press"]);
+  });
+
+  it("comes back at the height the answer gives it, and keeps that one until it closes again", async () => {
+    let answer!: () => void;
+    const shown = (height: string) => <OuroScreen catalog={catalog} tree={screen(sheetNode({ height }))} onProblems={() => {}} onEvent={() => new Promise((resolve) => (answer = () => resolve(screen(sheetNode({ height: "full" })))))} />;
+    const { render } = await mount(shown("content"));
+    await settled();
+    await press("Close");
+    await gone();
+    await act(async () => answer());
+    const top = () => dialog()!.getBoundingClientRect().top;
+    await expect.poll(top).toBeLessThan(0.12 * innerHeight);
+    await settled();
+    const before = top();
+    await render(shown("partial"));
+    await settled();
+    expect(top()).toBe(before);
+  });
+
+  it("slides away by itself, also after another sheet has gone", async () => {
+    const two = (id: string) => node(id, "Screen.Sheet", { title: id }, [button(`pick-${id}`, `Choose ${id}`)]);
+    const shown = (...sheets: ComposedNode[]) => <OuroScreen catalog={catalog} tree={screen(...sheets)} onProblems={() => {}} onEvent={() => screen()} />;
+    const { render } = await mount(shown(two("one"), two("two")));
+    await settled();
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(2);
+    await render(shown(two("one")));
+    await expect.poll(() => document.querySelectorAll("[role=dialog]").length).toBe(1);
+    await render(shown());
+    expect(dialog()!.textContent).toContain("Choose one");
+    await gone();
+  });
+
   it("opens to each height, and takes a new one only when it opens again", async () => {
     const shown = (height: string, held = true) => <OuroScreen catalog={catalog} tree={held ? screen(sheetNode({ height })) : screen()} onProblems={() => {}} onEvent={() => screen()} />;
     const top = () => Math.round(dialog()!.getBoundingClientRect().top) / innerHeight;
@@ -179,18 +246,7 @@ describe("OuroScreen's sheet", () => {
   });
 
   it("holds an app's own parts, which hear presses once, keep their state as they move in it, and go with it", async () => {
-    const partCatalog = screenCatalog({
-      "App.Note": { description: "A note.", namedBy: "label", props: { label: { description: "Name.", required: true, type: { kind: "string" } } } },
-      "App.Box": { description: "A box.", namedBy: "label", props: { children: { description: "What it holds.", type: { kind: "children" } }, label: { description: "Name.", required: true, type: { kind: "string" } } } },
-    });
     const around = vi.fn();
-    function Note({ node: { id } }: OuroScreenPartProps) {
-      const [count, setCount] = useState(0);
-      return <Button data-note={id} onClick={() => setCount(count + 1)}>{`${id} ${count}`}</Button>;
-    }
-    const Box = ({ children }: OuroScreenPartProps) => <div data-box="">{children}</div>;
-    const note = (id: string) => node(id, "App.Note", { label: id });
-    const box = (...children: ComposedNode[]) => node("box", "App.Box", { label: "Box" }, children);
     const shown = (...children: ComposedNode[]) => (
       <div onClick={around}>
         <OuroScreen catalog={partCatalog} components={{ "App.Note": Note, "App.Box": Box }} tree={screen(note("page"), ...children)} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} onEvent={() => screen()} />
@@ -219,6 +275,26 @@ describe("OuroScreen's sheet", () => {
     expect(document.querySelectorAll("[data-note=inner]")).toHaveLength(1);
     expect(host.contains(document.querySelector("[data-note=inner]"))).toBe(true);
     await gone();
+  });
+
+  it("slides away without a part the app has stopped having", async () => {
+    const shown = (sheet: boolean) => <OuroScreen catalog={sheet ? partCatalog : catalog} components={sheet ? { "App.Note": Note } : {}} tree={sheet ? screen(sheetNode({}, [button("pick", "Choose"), note("inner")])) : screen()} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} onEvent={() => screen()} />;
+    const { render } = await mount(shown(true));
+    await settled();
+    await render(shown(false));
+    expect(dialog()!.textContent).toContain("Choose");
+    expect(document.querySelector("[data-note]")).toBe(null);
+    await gone();
+  });
+
+  it("leaves the page's own parts watched once its parts have gone", async () => {
+    const shown = (...sheets: ComposedNode[]) => <OuroScreen catalog={partCatalog} components={{ "App.Note": Note, "App.Box": Box }} tree={screen(box(note("page")), ...sheets)} onProblems={() => {}} onEvent={() => screen()} />;
+    const { render } = await mount(shown(sheetNode({}, [note("inner")])));
+    await settled();
+    await render(shown());
+    await gone();
+    // Its own method is how the screen hears that the box moves what it holds.
+    expect(Object.hasOwn(document.querySelector("[data-box]")!, "appendChild")).toBe(true);
   });
 });
 
@@ -267,10 +343,31 @@ describe("a field in OuroScreen's sheet", () => {
     await render(shown(field("Ana", "1")));
     await expect.element(input()).toHaveValue("Ana");
   });
+
+  it("takes no more words while it slides away, also when the app draws again", async () => {
+    const onEvent = vi.fn(() => screen());
+    const without = screen();
+    const shown = (tree: ComposedNode) => <OuroScreen catalog={catalog} tree={tree} onProblems={() => {}} onEvent={onEvent} />;
+    const { render } = await mount(shown(screen(field("Maya", "1"))));
+    await settled();
+    const control = input().element() as HTMLInputElement;
+    await render(shown(without));
+    await render(shown(without));
+    expect(control.isConnected).toBe(true);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(control, "Late");
+      control.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    });
+    await gone();
+    // Longer than the pause after which words are sent.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await press("Draw your own");
+    await expect.poll(() => onEvent.mock.calls.length).toBe(1);
+  });
 });
 
 describe("OuroScreen's drawing pad", () => {
-  const padSheet = (props: ComposedNode["props"] = {}, id = "drawing-1") => sheetNode({ height: "full" }, [node(id, "Screen.DrawingPad", { label: "Draw a reaction", doneLabel: "Send", ...props })]);
+  const padSheet = (props: ComposedNode["props"] = {}, id = "drawing-1", height = "full") => sheetNode({ height }, [node(id, "Screen.DrawingPad", { label: "Draw a reaction", doneLabel: "Send", ...props })]);
   const paper = () => document.querySelector<HTMLCanvasElement>("canvas")!;
   const count = () => paper().getAttribute("aria-label");
 
@@ -303,6 +400,20 @@ describe("OuroScreen's drawing pad", () => {
       const scroller = document.querySelector<HTMLElement>("[data-slot=sheet-scroller]")!;
       expect(paper().offsetWidth).toBe(200);
       expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    } finally {
+      await page.viewport(...before);
+    }
+  });
+
+  it("has its own size in a sheet that isn't full height", async () => {
+    const before = [innerWidth, innerHeight] as const;
+    await page.viewport(390, 600);
+    try {
+      await mount(<App open sheet={padSheet({}, "drawing-1", "partial")} />);
+      await settled();
+      const pad = document.querySelector<HTMLElement>("[data-ouro=drawing-pad]")!;
+      expect(paper().offsetWidth).toBe(pad.offsetWidth);
+      expect(paper().offsetWidth).toBeGreaterThan(300);
     } finally {
       await page.viewport(...before);
     }

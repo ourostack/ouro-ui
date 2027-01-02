@@ -127,7 +127,7 @@ const PICTURE = 192;
 /** What share of the paper's side the picture shows at the closest, so a dot stays a dot. */
 const LEAST = 1 / 4;
 /** How many points stand for a line's round end. */
-const ROUND = 32;
+const ROUND = 16;
 
 /** Draws a line, or its points from `from` on, in shares of the paper's side. @internal */
 function paintLine(context: CanvasRenderingContext2D, line: DrawingLine, from = 0): void {
@@ -175,7 +175,9 @@ function onPaper(shape: DrawingPoint[]): DrawingPoint[] {
   let points = shape;
   for (const axis of ["x", "y"] as const) {
     for (const edge of [0, 1] as const) {
-      const inside = (point: DrawingPoint) => (edge === 0 ? point[axis] >= 0 : point[axis] <= 1);
+      const room = (point: DrawingPoint) => (edge === 0 ? point[axis] : 1 - point[axis]);
+      // Stryker disable next-line EqualityOperator: a corner right on the edge is kept either way, as itself or as where the shape crosses.
+      const inside = (point: DrawingPoint) => room(point) >= 0;
       const kept: DrawingPoint[] = [];
       points.forEach((point, index) => {
         const before = points.at(index - 1)!;
@@ -194,22 +196,16 @@ function onPaper(shape: DrawingPoint[]): DrawingPoint[] {
 /** The box round the ink that is on the paper, with the lines' full width and round ends. Undefined for blank paper. @internal */
 function inkBox(lines: readonly DrawingLine[]): InkBox | undefined {
   let box: InkBox | undefined;
-  const add = (left: number, top: number, right: number, bottom: number) => {
-    box = box
-      ? { left: Math.min(box.left, left), top: Math.min(box.top, top), right: Math.max(box.right, right), bottom: Math.max(box.bottom, bottom) }
-      : { left, top, right, bottom };
-  };
   for (const { points } of lines) {
-    points.forEach((b, index) => {
-      const a = points[index - 1] ?? b;
-      const left = Math.min(a.x, b.x) - RADIUS;
-      const top = Math.min(a.y, b.y) - RADIUS;
-      const right = Math.max(a.x, b.x) + RADIUS;
-      const bottom = Math.max(a.y, b.y) + RADIUS;
-      if (left >= 0 && top >= 0 && right <= 1 && bottom <= 1) add(left, top, right, bottom);
-      // Over an edge, the ink that is left can be narrower than the paper's share of its box.
-      else for (const { x, y } of onPaper(outline(a, b))) add(x, y, x, y);
-    });
+    let from = points[0]!;
+    for (const to of points) {
+      for (const { x, y } of onPaper(outline(from, to))) {
+        box = box
+          ? { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x), bottom: Math.max(box.bottom, y) }
+          : { left: x, top: y, right: x, bottom: y };
+      }
+      from = to;
+    }
   }
   return box;
 }
@@ -232,10 +228,9 @@ function drawingPicture(lines: readonly DrawingLine[]): string {
     context.translate(PICTURE / 2, PICTURE / 2);
     context.scale(scale, scale);
     context.translate(-(box.left + box.right) / 2, -(box.top + box.bottom) / 2);
-    context.beginPath();
     context.rect(0, 0, 1, 1);
     context.clip();
     for (const line of lines) paintLine(context, line);
   }
-  return canvas.toDataURL("image/png");
+  return canvas.toDataURL();
 }

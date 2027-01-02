@@ -163,6 +163,17 @@ describe("header actions", () => {
     expect(sheet.querySelector('[data-slot="sheet-actions"]')?.textContent).toContain("Share");
   });
 
+  it("gives its whole title on hover beside header actions, when the title is plain text", async () => {
+    const plain = await openUncontrolled({ actions: <Button>Share</Button> });
+    expect(plain.querySelector('[data-slot="sheet-heading"]')!.getAttribute("title")).toBe("Save to cookbook");
+  });
+
+  it("gives no title on hover when the title holds elements", async () => {
+    await render(<SheetFrame side="bottom" open title={<em>Save to cookbook</em>} actions={<Button>Share</Button>} closeLabel="Close"><Body /></SheetFrame>);
+    await settled();
+    expect(popup()!.querySelector('[data-slot="sheet-heading"]')!.hasAttribute("title")).toBe(false);
+  });
+
   it("does not render a description when none is supplied", async () => {
     const sheet = await openUncontrolled();
     expect(sheet.querySelector('[data-slot="sheet-description"]')).toBeNull();

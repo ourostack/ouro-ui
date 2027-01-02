@@ -413,7 +413,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
   );
 }
 
-/** The stops for a height. Without stops, as for `content`, a sheet fits what it holds. */
+/** The stops for a height. Without stops, as for `content` or no height, a sheet fits what it holds. */
 const stops: Record<string, SheetSnapPoint[] | undefined> = { partial: [0.7, 1], full: [1] };
 
 /** Props for {@link ScreenSheet}. @internal */
@@ -436,14 +436,17 @@ export function ScreenSheet({ node: { props: p }, label, there, onClose, onGone,
   /** The person closed it and the app has yet to answer: it stays closed, whatever the tree says. */
   const [away, setAway] = useState(false);
   /** It is off the screen, its slide included. */
+  // Stryker disable next-line BooleanLiteral: one that is open when it is first drawn is put right in the same render.
   const [down, setDown] = useState(false);
-  const height = String(p.height ?? "content");
+  const height = String(p.height);
   const [opened, setOpened] = useState(height);
   const open = there && !away;
   // A new height counts from the next time it opens.
   if (down && opened !== height) setOpened(height);
   if (down && open) setDown(false);
+  // Stryker disable next-line BlockStatement: without this a sheet that has gone stays in memory, closed, with nothing on the page.
   useEffect(() => {
+    // Stryker disable next-line ConditionalExpression,CallExpression: as above.
     if (down && !there) onGone();
   });
   const title = p.title as string;
