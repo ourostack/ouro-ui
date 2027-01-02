@@ -133,6 +133,34 @@ describe("OuroScreen's sheet", () => {
     await expect.poll(() => document.activeElement).toBe(document.querySelector('[data-ouro="ouro-screen"]'));
   });
 
+  it("keeps what a person reads in its place as the page behind it changes", async () => {
+    const row = (id: string) => node(id, "Text", { text: id });
+    const rows = Array.from({ length: 80 }, (_, index) => row(`row ${index}`));
+    const pageOf = (...children: ComposedNode[]) => node("page", "Screen.Page", { title: "Week" }, children);
+    const draw = (tree: ComposedNode) => <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={vi.fn()} />;
+    const top = () => [...document.querySelectorAll('[data-slot="ouro-screen-text"]')].find(({ textContent }) => textContent === "row 40")!.getBoundingClientRect().top;
+    // First, so that it would put every row after it off by one.
+    const { render } = await mount(draw(pageOf(sheetNode(), ...rows)));
+    await settled();
+    window.scrollTo({ top: 600, behavior: "instant" });
+    const before = top();
+    await render(draw(pageOf(sheetNode(), row("new"), ...rows)));
+    expect(top()).toBeCloseTo(before, 0);
+    await render(draw(pageOf(...rows, sheetNode())));
+    await render(draw(pageOf(row("new"), ...rows)));
+    expect(top()).toBeCloseTo(before, 0);
+  });
+
+  it("leaves no gap where a centred group holds nothing else", async () => {
+    const around = (...held: ComposedNode[]) => <OuroScreen catalog={catalog} tree={node("root", "Stack", {}, [button("above", "Above"), node("group", "Screen.Centered", {}, held), button("below", "Below")])} onEvent={vi.fn()} onProblems={vi.fn()} />;
+    const { render } = await mount(around());
+    const top = () => [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Below")!.getBoundingClientRect().top;
+    const before = top();
+    await render(around(sheetNode()));
+    await expect.poll(isOpen).toBe(true);
+    expect(top()).toBe(before);
+  });
+
   it("slides away with what it held when the tree leaves it out", async () => {
     await mount(<App open sheet={sheetNode({}, [node("words", "Text", { text: "Pick one" }), button("pick", "Choose")])} answer={() => {}} />);
     await settled();
@@ -537,7 +565,7 @@ const core = JSON.parse(coreCases) as {
 // From its text, as some of the trees aren't well formed.
 const componentsIn = (tree: ComposedNode): string[] => [...JSON.stringify(tree).matchAll(/"component":"([^"]*)"/g)].map(([, name]) => name!);
 /** The parts these cases hold that OuroScreen draws by itself. */
-const drawn = new Set(["Screen.Page", "Screen.Sheet", "Screen.DrawingPad", "Screen.ReactionRing", "Screen.Reaction", "Screen.Button", "Screen.TextField", "Heading", "Text"]);
+const drawn = new Set(["Screen.Page", "Screen.Centered", "Screen.Sheet", "Screen.DrawingPad", "Screen.ReactionRing", "Screen.Reaction", "Screen.Button", "Screen.TextField", "Heading", "Text"]);
 const isOurs = (tree: ComposedNode) => {
   const parts = componentsIn(tree);
   return parts.some((part) => part === "Screen.Sheet" || part === "Screen.DrawingPad") && parts.every((part) => drawn.has(part));

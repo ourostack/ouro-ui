@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="760" viewBox="0 0 560 760">
+  <rect width="560" height="760" fill="#fbfaf6"/>
+  <g font-family="sans-serif">
+    <text x="36" y="104" font-size="20" font-weight="bold" fill="#5b6472">Ladle</text>
+    <text x="36" y="176" font-size="34" font-weight="bold" fill="#20242c">Leek soup with white beans</text>
+    <text x="36" y="210" font-size="20" font-weight="normal" fill="#20242c">By Nora</text>
+    <text x="36" y="268" font-size="20" font-weight="normal" fill="#20242c">A thick soup for a cold evening.</text>
+    <text x="36" y="302" font-size="20" font-weight="normal" fill="#20242c">Serves 4. Takes 35 minutes.</text>
+    <rect x="36" y="328" width="250" height="50" rx="14" fill="#374c9b"/>
+    <text x="56" y="360" font-size="20" font-weight="bold" fill="white">Start cooking</text>
+  </g>
+</svg>

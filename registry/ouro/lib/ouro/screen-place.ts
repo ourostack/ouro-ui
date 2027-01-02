@@ -21,11 +21,11 @@ function boxOf(element: Element): DOMRect {
   return drawn.getBoundingClientRect();
 }
 
-/** The page's rows from the top down. The column's elements stand in the tree's order, so they pair up by index; a nested column counts as its rows. */
+/** The page's rows from the top down. The column's elements stand in the tree's order, so they pair up by index; a nested column counts as its rows. A sheet is over the screen, so it has no element there. */
 function rowsIn(children: readonly ComposedNode[], column: Element): [string, Element][] {
-  return children.flatMap((child, index): [string, Element][] => {
+  return children.filter(({ component }) => component !== "Screen.Sheet").flatMap((child, index): [string, Element][] => {
     const element = column.children[index]!;
-    return child.component === "Stack" && child.props.direction !== "horizontal" ? rowsIn(child.children, element) : [[child.id, element]];
+    return child.component === "Screen.Centered" || (child.component === "Stack" && child.props.direction !== "horizontal") ? rowsIn(child.children, element) : [[child.id, element]];
   });
 }
 
