@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { runScriptTests } from "./run-script-tests.mjs";
+import { longestFirst, runScriptTests } from "./run-script-tests.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { treeFiles } from "./tree.mjs";
 
@@ -85,4 +87,53 @@ test("pnpm test:scripts and the script test shards warn about anything a run lea
   assert.equal(clean.logged, "");
   assert.deepEqual(temps(), before, "each run removes its temp folder");
   assert.equal(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["test:scripts"], "node scripts/run-script-tests.mjs");
+});
+
+test("the runner starts the longest files first, and one with no recorded time before them", () => {
+  assert.deepEqual(longestFirst(["a", "b", "new", "c"], { a: 1, b: 3, c: 2 }), ["new", "b", "c", "a"]);
+  const dir = scratchDir("ouro-order-");
+  const started = join(dir, "started.txt");
+  const [short, long, failing] = ["a-short", "b-long", "c-failing"].map((name) => {
+    const file = join(dir, `${name}.test.mjs`);
+    writeFileSync(file, `import { appendFileSync } from "node:fs";\nimport { test } from "node:test";\nappendFileSync(${JSON.stringify(started)}, "${name} ");\ntest("${name}", () => { if (${name === "c-failing"}) throw new Error("on purpose"); });\n`);
+    return file;
+  });
+  const run = (...files) => {
+    writeFileSync(started, "");
+    const reports = ["spec", "./scripts/timings-node-reporter.mjs"].flatMap((reporter, i) => [`--test-reporter=${reporter}`, `--test-reporter-destination=${join(dir, `report-${i}`)}`]);
+    const status = runScriptTests(["--test-concurrency=1", ...reports, ...files], { timings: { [short]: 1, [long]: 3, [failing]: 2 } });
+    return { status, started: readFileSync(started, "utf8"), times: Object.keys(JSON.parse(readFileSync(join(dir, "report-1"), "utf8"))).length };
+  };
+  assert.deepEqual(run(short, long), { status: 0, started: "b-long a-short ", times: 2 });
+  assert.deepEqual(run(short, long, failing), { status: 1, started: "b-long c-failing a-short ", times: 3 });
+});
+
+test("a failing file is named while a longer one before it still runs, and an interrupted run names that one and stops it", { skip: process.platform === "win32" }, async () => {
+  const dir = scratchDir("ouro-interrupt-");
+  const [hanging, failing] = [join(dir, "a-hanging.test.mjs"), join(dir, "b-failing.test.mjs")];
+  const pidFile = join(dir, "pid");
+  writeFileSync(hanging, `import { writeFileSync } from "node:fs";\nimport { test } from "node:test";\nwriteFileSync(${JSON.stringify(pidFile)}, String(process.pid));\ntest("hangs", () => new Promise(() => setInterval(() => {}, 1000)));\n`);
+  // It fails once the other file is running, so the interruption always finds that one started.
+  writeFileSync(failing, `import { existsSync } from "node:fs";\nimport { test } from "node:test";\ntest("fails", async () => {\n  while (!existsSync(${JSON.stringify(pidFile)})) await new Promise((done) => setTimeout(done, 20));\n  throw new Error("on purpose");\n});\n`);
+  const env = { ...process.env };
+  delete env["NODE_TEST_CONTEXT"];
+  const child = spawn(process.execPath, ["scripts/run-tests-in-order.mjs", "--test-concurrency=2", hanging, failing], { cwd: root, stdio: ["ignore", "ignore", "pipe"], env });
+  let said = "";
+  child.stderr.setEncoding("utf8").on("data", (text) => {
+    said += text;
+    if (/Failed: .*b-failing/.test(text)) child.kill("SIGTERM");
+  });
+  const [status] = await once(child, "close");
+  assert.equal(status, 1);
+  assert.match(said, /Interrupted before these files ended: [^,]*a-hanging\.test\.mjs\n/);
+  const pid = Number(readFileSync(pidFile, "utf8"));
+  const alive = () => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  for (let i = 0; i < 100 && alive(); i++) await delay(50);
+  assert.equal(alive(), false);
 });

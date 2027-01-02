@@ -8,6 +8,8 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
+- **Pending release (OuroScreen):** A hidden list returns to its kept offset when the part shows it, and a parent's own reorder keeps scroll and selection changes made just before it.[^upgrade-screen-places] A moved part's layout-effect scroll choice stays when deeper content arrives.[^upgrade-screen-effects]
+
 - **Pending release (AX X-ray):** State values moved between fields now count as unplanned writes, and the report names the changed field.[^upgrade-xray-state-fields]
 - **After v1.3.1472 (corners inside a control):** a control's corner is now the frame of what nests in it, so SegmentedControl's segments follow its track.[^upgrade-control-frame] If your stylesheet still has the old `@utility rounded-ouro-control`, add `--ouro-fr: var(--ouro-control-r)` to it after `--ouro-control-r`; without it the segments take the corner of the box around the control.
 
@@ -218,6 +220,8 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 
 [^upgrade-test]: scripts/install-test.sh; scripts/upgrade-note.mjs verify:testExists(scripts/upgrade-note.test.mjs::the upgrade install test runs the note's commands and copies none) verify:ciJob(install-upgrade)
 [^upgrade-releases]: https://github.com/ourostack/ouro-ui/releases; .github/workflows/release.yml; scripts/release-commit.sh verify:urlOk(https://github.com/ourostack/ouro-ui/releases) verify:fileLine(.github/workflows/release.yml, /scripts\/release-commit\.sh "\$VERSION"/) verify:fileLine(scripts/release-commit.sh, /changes\.mjs assemble/)
+[^upgrade-screen-places]: registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen's places in less common moves > keeps a list hidden by its own part's state %s, as soon as it shows) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen's places in less common moves > keeps the scroll and selection a click chooses immediately before a parent's reorder)
+[^upgrade-screen-effects]: registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen's places in less common moves > keeps a deeply nested list's chosen place after a move, with an effect: %s) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen's places in less common moves > keeps the outer place while tall content arrives in a later panel, with an effect: %s)
 [^upgrade-v0.1.0]: https://github.com/ourostack/ouro-ui/releases/tag/v0.1.0 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v0.1.0)
 [^upgrade-v0.2.0]: https://github.com/ourostack/ouro-ui/releases/tag/v0.2.0 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v0.2.0)
 [^upgrade-v0.3.0]: https://github.com/ourostack/ouro-ui/releases/tag/v0.3.0 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v0.3.0) verify:fileLine(registry/ouro/theme/ouro-base.css, /--ouro-layer: 50;/)

@@ -85,8 +85,48 @@ async function readUpdates(gh, repos) {
   return out;
 }
 
+/** A comment's lines outside its code blocks. `plain` is false when a fence is indented, quoted, in a list or never closed, or when there is HTML: then
+ * nobody can tell here what is code, so every line is given, and that doubt leaves a hold standing. Desk reads it the same way (relays.js). */
+function outsideCode(body) {
+  const all = body.split(/\r\n?|\n/);
+  const lines = [];
+  let open = null;
+  for (const line of all) {
+    const fence = /^(?:`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[0];
+    if (/^[\s>*+\-\d.)]+(?:`{3}|~{3})/.test(line) || (!open && /^[\s>*+\-\d.)]*</.test(line) && !/^ {0,3}<!-- [^<>]* -->[ \t]*$/.test(line))) return { lines: all, plain: false };
+    if (open) {
+      if (fence?.startsWith(open) && /^[ \t]*$/.test(line.slice(fence.length))) open = null;
+    } else if (fence) open = fence;
+    else lines.push(line);
+  }
+  return open ? { lines: all, plain: false } : { lines, plain: true };
+}
+/** Whether a comment holds a merge. "Waiting for" does only with a time to look again, passed or not, and in no claim. */
+function holds(said, body) {
+  if (!/^waiting for(?![a-z])/i.test(said)) return /^waiting on/i.test(said);
+  const { lines, plain } = outsideCode(body);
+  return lines.some((line) => /^ {0,3}Look again by:[ \t]*\d{4}-\d\d-\d\dT\d\d:\d\dZ[ \t]*$/.test(line)) && !(plain && lines.some((line) => /^ {0,3}<!-- ouro-claim: [\w.-]+ -->[ \t]*$/.test(line)));
+}
+const MARKER = /^ {0,3}<!-- ouro-hold-ended: (\d+) -->[ \t]*$/;
+/** The hold that comment `id` ends: null for the only one standing, "" when it may mean another than it shows, or undefined when it ends none. What
+ * somebody typed stands above the marker and can hold an open code block, so the two forms `gh ouro-pr` writes are known by what else they say. */
+function holdEnded(id, said, body) {
+  if (!/^no longer waiting( (?:on|for)(?![a-z])|:|$)/i.test(said)) return undefined;
+  const all = body.trimEnd().split(/\r\n?|\n/);
+  if (all[0].startsWith("No longer waiting: ")) {
+    if (all.includes(`<!-- ouro-hold-ended: ${id} -->`)) return String(id);
+    const last = MARKER.exec(all.at(-1))?.[1];
+    if (last && all.at(-2) === "" && all.at(-3)?.startsWith("That ends [this wait](") && all.at(-3).endsWith(`#issuecomment-${last}).`)) return last;
+  }
+  const { lines, plain } = outsideCode(body);
+  const named = lines.map((line) => MARKER.exec(line)?.[1]).find(Boolean);
+  if (named && plain) return named;
+  if (body.includes("ouro-hold-ended:")) return "";
+  return /^no longer waiting for/i.test(said) ? undefined : null;
+}
+
 /**
- * The first "Waiting on …" comment nobody has ended, or null. `gh ouro-pr wait` holds a pull request with one, and it is
+ * The first "Waiting on …" comment nobody has ended, or "Waiting for …" one with a `Look again by:` time on its own line, or null. `gh ouro-pr wait` holds a pull request with one, and it is
  * the hold's only trace on an update, whose auto-merge is off already. Read as that command reads them (its `holds`).
  */
 function standingWait(comments) {
@@ -95,12 +135,12 @@ function standingWait(comments) {
   for (const { url, body, authorAssociation, author } of comments) {
     if (!["OWNER", "MEMBER", "COLLABORATOR"].includes(authorAssociation) && author?.login !== "arimendelow") continue;
     const said = body.split("\n")[0].replace(/\*\*|^[\s*_]+|\s+$/g, "");
-    if (/^waiting on/i.test(said)) standing.push({ id: url.split("-").at(-1), said });
-    else if (/^no longer waiting( on|:|$)/i.test(said)) {
-      const id = body.match(/<!-- ouro-hold-ended: (\d+) -->/)?.[1];
+    if (holds(said, body)) standing.push({ id: url.split("-").at(-1), said });
+    else if (holdEnded(url.split("-").at(-1), said, body) !== undefined) {
+      const id = holdEnded(url.split("-").at(-1), said, body);
       if (id) standing = standing.filter((hold) => hold.id !== id);
-      else if (standing.length === 1 && !named) standing = [];
-      named ||= Boolean(id);
+      else if (id === null && standing.length === 1 && !named) standing = [];
+      named ||= id !== null;
     }
   }
   return standing[0]?.said ?? null;
