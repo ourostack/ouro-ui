@@ -712,6 +712,10 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   },
   // Stryker disable next-line ArrayDeclaration: enqueue stays the same for good.
   [enqueue]);
+  /** Queues what a field that goes away says, unless that was queued before. */
+  const sendUnsent = useCallback((field: Typing) => { if (field.sent !== field.edit) sendTyped(field); },
+  // Stryker disable next-line ArrayDeclaration: it stays the same for good.
+  [sendTyped]);
   /** Queues what the current page's fields say, before the app hears anything else. One the app still has by its turn is not sent again. */
   const sendAllTyped = useCallback(() => {
     typedIn.current?.current.parts.typing.forEach((field) => {
@@ -728,13 +732,13 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       const current = parts === shown!.current.parts;
       parts.typing.forEach((field, key) => {
         if (current && fieldIn(shown!.current.drawing.tree, field)) return;
-        if (field.sent !== field.edit) sendTyped(field);
+        sendUnsent(field);
         // A page that fades out keeps what was typed, in case it comes back before it has gone.
         if (current) parts.typing.delete(key);
       });
     });
     typedIn.current = shown;
-  }, [shown, sendTyped]);
+  }, [shown, sendUnsent]);
   useEffect(() => {
     // The page may never run again after this.
     const hidden = () => { if (document.visibilityState === "hidden") sendAllTyped(); };
@@ -748,14 +752,14 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   useInsertionEffect(() => {
     gone.current = false;
     return () => {
-      typedIn.current?.layers.forEach(({ parts }) => parts.typing.forEach((field) => { if (field.sent !== field.edit) sendTyped(field); }));
+      typedIn.current?.layers.forEach(({ parts }) => parts.typing.forEach(sendUnsent));
       gone.current = true;
       // The tree it waits for never comes now, and the last words are behind it.
       unreached.current?.reached();
     };
   },
   // Stryker disable next-line ArrayDeclaration: it stays the same for good.
-  [sendTyped]);
+  [sendUnsent]);
   useEffect(() => {
     // By what they say, not by tree: an app that draws again when it is told may build an equal tree each time.
     if (!problems.length) told.current = null;

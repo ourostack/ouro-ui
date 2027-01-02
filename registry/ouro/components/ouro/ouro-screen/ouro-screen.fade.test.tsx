@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
@@ -54,7 +54,11 @@ const pageOf = (title: string) => pages().find((element) => titleOf(element).tex
 const opacity = (title: string) => Number(getComputedStyle(pageOf(title)).opacity);
 const fades = () => pages().flatMap((element) => element.getAnimations());
 
-/** Stops every fade at a part of its time, so a slow machine can't end it while a test looks. */
+/** Stops a fade in its first frame, so a slow machine can't end it before a test holds it. */
+const stop = ({ target }: Event) => (target as Element).matches('[data-slot="ouro-screen-page"]') && (target as Element).getAnimations().forEach((fade) => fade.pause());
+beforeEach(() => document.addEventListener("transitionrun", stop));
+
+/** Puts every fade at a part of its time. */
 const hold = (at = 0.5) => fades().forEach((fade) => {
   fade.pause();
   fade.currentTime = Number(fade.effect!.getComputedTiming().duration) * at;
@@ -69,6 +73,7 @@ async function end() {
 }
 
 afterEach(async () => {
+  document.removeEventListener("transitionrun", stop);
   await act(async () => root?.unmount());
   root = undefined;
   host?.remove();
@@ -129,6 +134,7 @@ describe("OuroScreen's fade between pages", () => {
   });
 
   it("ends by itself", async () => {
+    document.removeEventListener("transitionrun", stop);
     await show(screen("One"));
     await show(screen("Two"));
     await expect.poll(() => pages().map((element) => titleOf(element).textContent)).toEqual(["Two"]);
@@ -204,6 +210,23 @@ describe("OuroScreen's fade between pages", () => {
     await act(() => userEvent.keyboard("{Enter}"));
     await expect.poll(() => onEvent.mock.calls.map(([{ event }]) => event)).toContain("press");
     expect(onEvent.mock.calls.map(([{ event }]) => event)).toEqual(["change", "press"]);
+  });
+
+  it("keeps the text of a field whose page comes back before it has gone", async () => {
+    const form = screen("Form", {}, [node("name", "Screen.TextField", { label: "Name", text: "" })]);
+    const field = () => pageOf("Form").querySelector("input")!;
+    await show(form);
+    await act(() => userEvent.fill(field(), "Kip"));
+    await show(screen("One"));
+    hold();
+    await show(form);
+    hold();
+    expect(field().value).toBe("Kip");
+    await show(screen("One"));
+    await end();
+    await show(form);
+    hold();
+    expect(field().value).toBe("");
   });
 
   it("leaves a page where it was scrolled to, starts the new one at its top, and brings the first back to its place", async () => {
