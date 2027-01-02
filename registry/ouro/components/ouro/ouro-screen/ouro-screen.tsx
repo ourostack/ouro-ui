@@ -890,7 +890,7 @@ function draw(node: ComposedNode, pen: Pen, centered = false): ReactNode {
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
     case "Screen.Centered":
       // Hidden rather than left out: what keeps a reader's place pairs elements with the tree by their position.
-      return <Stack key={key} align="center" gap={gaps[String(p.gap)]} hidden={holdsNothing(node)} className={centeredClass}>{node.children.map((child) => draw(child, pen, true))}</Stack>;
+      return <Stack key={key} align="center" gap={gaps[String(p.gap)]} hidden={holdsNothing(node)} className={centeredClass} data-ouro-allow="heading-hierarchy" data-ouro-allow-why="The title here is the page's message, drawn large on purpose; the page's own title sits in its bar at the bar's size.">{node.children.map((child) => draw(child, pen, true))}</Stack>;
     case "Screen.Page":
       return <PageNode key={key} node={node} label={label} pen={pen} />;
     default: {

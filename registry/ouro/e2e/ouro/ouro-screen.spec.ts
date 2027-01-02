@@ -1,5 +1,5 @@
 import { expect, test } from "../ouro-fixtures";
-import { openStory } from "./story";
+import { openStory, pressTab } from "./story";
 
 test("an app screen draws its button and updates after a press", async ({ page }) => {
   await openStory(page, "display-ouroscreen--recipe");
@@ -54,6 +54,6 @@ test("a centred group is read from the top down, and is no stop of its own", asy
       - paragraph: Most people like the evening.
       - paragraph: It takes a minute.
   `);
-  await page.keyboard.press("Tab");
+  await pressTab(page);
   await expect(page.getByRole("button", { name: "Not now" })).toBeFocused();
 });
