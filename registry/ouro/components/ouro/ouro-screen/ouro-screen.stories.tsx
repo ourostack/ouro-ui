@@ -1,8 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
-import { RadioGroup } from "@/registry/ouro/components/ouro/radio-group/radio-group";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 
 const catalog = screenCatalog();
@@ -36,27 +35,6 @@ function Note({ node: { props } }: OuroScreenPartProps) {
 }
 
 const plannerParts = { "App.Note": Note };
-
-const cookbookCatalog = screenCatalog({
-  "App.Cookbooks": {
-    description: "Choose where to save a recipe.",
-    namedBy: "label",
-    props: {
-      label: { description: "The choice's name.", required: true, type: { kind: "string" } },
-      selected: { description: "The chosen cookbook.", required: true, type: { kind: "string" } },
-    },
-    events: { change: { description: "Choose a cookbook.", value: { choice: { description: "The chosen cookbook.", type: "string" } } } },
-  },
-});
-
-function CookbookChoices({ node: { props }, emit }: OuroScreenPartProps) {
-  return <RadioGroup legend={String(props.label)} hideLegend value={String(props.selected)} options={[
-    { value: "weeknight", label: "Weeknight dinners" },
-    { value: "weekend", label: "Weekend cooking" },
-  ]} onValueChange={(choice) => emit("change", { choice })} />;
-}
-
-const cookbookParts = { "App.Cookbooks": CookbookChoices };
 
 function planner(day: "Today" | "Tomorrow") {
   return node("planner", "Stack", { gap: "large" }, [
@@ -120,7 +98,6 @@ function CodeScreen() {
 }
 
 const people = ["Maya", "Leo", "Ana", "Sam", "Noor", "Kai", "Ines", "Theo", "Uma", "Ravi"];
-const updates = ["Walked home through the park.", "Cooked dinner with a friend.", "Read a chapter before work.", "Took a quiet lunch break.", "Called someone I had missed.", "Finished a sketch on the train.", "Made time for a swim.", "Left the phone at home for a walk.", "Found a new place for coffee.", "Played a song I used to love."];
 
 function visits(count: number, props: ComposedNode["props"]) {
   return node("visits", "Screen.Page", { title: "Market", refreshable: true, ...props }, Array.from({ length: count }, (_, index) => count - index).flatMap((number) => [
@@ -147,184 +124,13 @@ const settings = node("settings", "Screen.Page", { title: "Settings" }, [
 
 /** The page at twice the browser's text size, as somebody who needs it sets it. */
 function LargestText({ tree }: { tree: ComposedNode }) {
-  const [shown, setShown] = useState(tree);
   useLayoutEffect(() => {
     const { style } = document.documentElement;
     const before = style.fontSize;
     style.fontSize = "200%";
     return () => { style.fontSize = before; };
   }, []);
-  return <OuroScreen catalog={catalog} tree={shown} onEvent={(event) => {
-    const next = event.event === "select" && typeof event.value?.tab === "string" ? { ...shown, props: { ...shown.props, current: event.value.tab } } : shown;
-    setShown(next);
-    return next;
-  }} onProblems={() => {}} />;
-}
-
-function mainTabs(current: string): ComposedNode {
-  return node("main", "Screen.TabView", { label: "Main", current }, [
-    node("drop", "Screen.Tab", { label: "Drop", icon: "target" }, [
-      node("drop-page", "Screen.Page", { title: "A moment for yourself" }, [
-        node("drop-words", "Text", { text: "Take a breath. There is no hurry." }),
-        node("start", "Screen.Button", { label: "Start" }),
-      ]),
-    ]),
-    node("feed", "Screen.Tab", { label: "Feed", icon: "chat" }, [
-      node("feed-page", "Screen.Page", { title: "The Toilet" }, [
-        node("share", "Screen.Button", { label: "Share" }),
-        ...people.map((person, index) => node(`person-${index}`, "Screen.Item", { title: person, description: updates[index]! })),
-      ]),
-    ]),
-    node("me", "Screen.Tab", { label: "Me", icon: "person" }, [
-      node("me-page", "Screen.Page", { title: "My page" }, [
-        node("me-words", "Text", { text: "Maya Chen" }),
-        node("edit", "Screen.Button", { label: "Edit profile", variant: "soft" }),
-      ]),
-    ]),
-  ]);
-}
-
-function MainTabsScreen() {
-  const [tree, setTree] = useState(() => mainTabs("feed"));
-  return <OuroScreen catalog={catalog} tree={tree} onEvent={(event) => {
-    const next = event.event === "select" ? mainTabs(event.value!.tab as string) : tree;
-    setTree(next);
-    return next;
-  }} onProblems={() => {}} />;
-}
-
-function pairedTabs(): ComposedNode {
-  return node("main", "Screen.TabView", { label: "Main", current: "drafts" }, [
-    node("drafts", "Screen.Tab", { label: "Drop", icon: "book" }, [
-      node("both", "Screen.TwoPages", { main: "wheel", top: "feed" }, [
-        node("wheel", "Screen.Page", { title: "Drop" }, [
-          node("draft-note", "App.Note", { label: "A note for yourself" }),
-          node("drop", "Screen.Button", { label: "Drop it" }),
-        ]),
-        node("feed", "Screen.Page", { title: "The Toilet" }, [
-          node("find", "App.Note", { label: "Find a friend" }),
-          node("feed-share", "Screen.Button", { label: "Share" }),
-          ...people.map((person, index) => node(`friend-${index}`, "Screen.Item", { title: person, description: updates[index]! })),
-        ]),
-      ]),
-    ]),
-    node("me", "Screen.Tab", { label: "Me", icon: "person" }, [settings]),
-  ]);
-}
-
-function TwoPagesGallery({ one = false, folded = false, largest = false }: { one?: boolean; folded?: boolean; largest?: boolean }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  const [tree, setTree] = useState(pairedTabs);
-  useLayoutEffect(() => {
-    const element = frame.current!;
-    const measure = () => setWidth(element.clientWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  useLayoutEffect(() => {
-    if (!largest) return;
-    const before = document.documentElement.style.fontSize;
-    document.documentElement.style.fontSize = "200%";
-    return () => { document.documentElement.style.fontSize = before; };
-  }, [largest]);
-  return <div ref={frame} data-ouro-allow={largest ? "giant-text" : undefined} data-ouro-allow-why={largest ? "This specimen applies the person's 200% text setting, not a viewport-dependent app font size." : undefined} style={{ width: one ? "min(100%,390px)" : "100%", height: folded ? 951 : 844 }}>
-    <OuroScreen catalog={plannerCatalog} components={plannerParts} tree={tree} fold={folded ? {
-      hinge: { kind: "partiallyOpen", angleDegrees: 90 },
-      regions: [{ frame: { x: 0, y: 475, width, height: 1 }, isActive: true }],
-    } : undefined} onEvent={(event) => {
-      const next = event.event === "select" ? { ...tree, props: { ...tree.props, current: event.value!.tab as string } } : tree;
-      setTree(next);
-      return next;
-    }} onProblems={(found) => { throw new Error(JSON.stringify(found)); }} />
-  </div>;
-}
-
-function NativeToastGallery({ action = false, largest = false }: { action?: boolean; largest?: boolean }) {
-  const [shown, setShown] = useState<string | undefined>(action ? "secondary" : undefined);
-  const screen = (tone: string | undefined) => node("toast-page", "Screen.Page", { title: "Recipe notes" }, [
-    node("toast-words", "Text", { text: largest ? "Your recipe notes." : "Choose a message to see it over the screen." }),
-    ...(largest ? [] : ["secondary", "primary", "success", "warning", "destructive"].map((tone) => node(`show-${tone}`, "Screen.Button", { label: `Show ${tone}`, tone, variant: "soft" }))),
-    ...(tone ? [node("message", "Screen.Toast", {
-      message: action ? "Recipe deleted" : "Recipe note updated",
-      description: largest ? "Your note is ready to find again when you return to this recipe." : "Find it in your cookbook.",
-      tone, ...(action && { actionLabel: "Undo" }),
-    })] : []),
-  ]);
-  useLayoutEffect(() => {
-    if (!largest) return;
-    const before = document.documentElement.style.fontSize;
-    document.documentElement.style.fontSize = "200%";
-    return () => { document.documentElement.style.fontSize = before; };
-  }, [largest]);
-  return <OuroScreen catalog={catalog} tree={screen(shown)} onEvent={(event) => {
-    const next = event.id.startsWith("show-") ? event.id.slice(5) : undefined;
-    setShown(next);
-    return screen(next);
-  }} onProblems={() => {}} />;
-}
-
-const confirmationBase = node("recipes", "Screen.Page", { title: "Recipes" }, [
-  node("delete", "Screen.Button", { label: "Delete recipe", tone: "destructive" }),
-]);
-
-function Confirmation({ busy = false, large = false }: { busy?: boolean; large?: boolean }) {
-  useLayoutEffect(() => {
-    if (!large) return;
-    const previous = document.documentElement.style.fontSize;
-    document.documentElement.style.fontSize = "200%";
-    return () => { document.documentElement.style.fontSize = previous; };
-  }, [large]);
-  const tree = useMemo(() => ({ ...confirmationBase, children: [...confirmationBase.children, node("sure", "Screen.ConfirmDialog", {
-    title: "Delete recipe?", description: busy ? "Deleting the recipe." : "This cannot be undone.",
-    confirmLabel: "Delete", tone: "destructive", busy,
-  })] }), [busy]);
-  return <OuroScreen catalog={catalog} components={{}} tree={tree} onEvent={(event) => event.id === "delete" ? tree : confirmationBase} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
-}
-
-function NativeSheetGallery({ height, footer = false, large = false }: { height: "content" | "partial" | "full"; footer?: boolean; large?: boolean }) {
-  const [selected, setSelected] = useState("weeknight");
-  const [open, setOpen] = useState(true);
-  useLayoutEffect(() => {
-    if (!large) return;
-    const root = document.documentElement;
-    const previous = root.style.fontSize;
-    const allowed = root.getAttribute("data-ouro-allow");
-    const reason = root.getAttribute("data-ouro-allow-why");
-    root.style.fontSize = "200%";
-    root.setAttribute("data-ouro-allow", `${allowed ?? ""} giant-text`.trim());
-    root.setAttribute("data-ouro-allow-why", "This specimen applies the person's 200% text setting, not a viewport-dependent app font size.");
-    return () => {
-      root.style.fontSize = previous;
-      if (allowed === null) root.removeAttribute("data-ouro-allow");
-      else root.setAttribute("data-ouro-allow", allowed);
-      if (reason === null) root.removeAttribute("data-ouro-allow-why");
-      else root.setAttribute("data-ouro-allow-why", reason);
-    };
-  }, [large]);
-  const base = useMemo(() => node("cookbooks", "Screen.Page", { title: "Cookbooks" }, [
-    node("choose", "Screen.Button", { label: "Choose a cookbook" }),
-  ]), []);
-  const opened = (choice: string) => ({ ...base, children: [...base.children, node("cookbook", "Screen.Sheet", {
-    title: "Choose a cookbook", height,
-    ...(!footer && { description: "Your recipe saves when you choose." }),
-    ...(footer && { footer: ["save"] }),
-  }, [
-    node("choices", "App.Cookbooks", { label: "Cookbook", selected: footer ? choice : "" }),
-    ...(footer ? [node("save", "Screen.Button", { label: "Save recipe" })] : []),
-  ])] });
-  return <OuroScreen catalog={cookbookCatalog} components={cookbookParts} tree={open ? opened(selected) : base} onEvent={(event) => {
-    if (event.id === "cookbook" || event.id === "save" || !footer && event.id !== "choose") {
-      setOpen(false);
-      return base;
-    }
-    const choice = event.event === "change" ? String(event.value!.choice) : selected;
-    setSelected(choice);
-    setOpen(true);
-    return opened(choice);
-  }} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+  return <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
 }
 
 const meta = {
@@ -377,122 +183,4 @@ export const PageLargestText: Story = {
 export const PageOwnColorLargestText: Story = {
   render: () => <LargestText tree={visits(3, { title: "Notifications and sounds", fill: "#6b3f1d", layout: "edge" })} />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color-largest-text" } },
-};
-
-/** Main pages with immediate navigation and a separate scroll place for each. */
-export const MainTabs: Story = {
-  render: () => <MainTabsScreen />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-main-tabs", forcedColors: true } },
-};
-
-export const MainTabsEnd: Story = {
-  render: () => <MainTabsScreen />,
-  play: async () => {
-    await document.fonts.ready;
-    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
-  },
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-main-tabs-end" } },
-};
-
-/** The profile page with the browser's text size doubled. */
-export const MainTabsLargestText: Story = {
-  render: () => <LargestText tree={mainTabs("me")} />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-main-tabs-largest-text" } },
-};
-
-/** Paired drafts in a phone-sized frame: only the main page is available. */
-export const TwoPagesOnePage: Story = {
-  render: () => <TwoPagesGallery one />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-two-pages-one" } },
-};
-
-/** Paired drafts in the main tabs, side by side when the window has room. */
-export const TwoPagesSideBySide: Story = {
-  render: () => <TwoPagesGallery />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-two-pages-wide", forcedColors: true } },
-};
-
-/** A simulated horizontal fold: the feed is above it, while Drop remains first in reading order. */
-export const TwoPagesAboveBelowFold: Story = {
-  render: () => <TwoPagesGallery folded />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-two-pages-fold" } },
-};
-
-/** Paired drafts at twice the browser's text size. */
-export const TwoPagesLargestText: Story = {
-  render: () => <TwoPagesGallery largest />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-two-pages-largest-text" } },
-};
-
-/** Native screen messages in each tone, from the page's own controls. */
-export const NativeToastTones: Story = {
-  render: () => <NativeToastGallery />,
-  parameters: { layout: "fullscreen" },
-};
-
-/** A native screen message with an Undo action. */
-export const NativeToastAction: Story = {
-  render: () => <NativeToastGallery action />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-native-toast-action" } },
-};
-
-/** A native screen message with an action at twice the browser's text size. */
-export const NativeToastLargestText: Story = {
-  render: () => <NativeToastGallery action largest />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-native-toast-largest-text" } },
-};
-
-export const ConfirmationRest: Story = {
-  render: () => <Confirmation />,
-  parameters: { layout: "fullscreen" },
-};
-
-export const ConfirmationBusy: Story = {
-  render: () => <Confirmation busy />,
-  parameters: { layout: "fullscreen" },
-};
-
-export const ConfirmationLargestText: Story = {
-  render: () => <Confirmation large />,
-  parameters: { layout: "fullscreen" },
-};
-
-export const NativeSheetContent: Story = {
-  render: () => <NativeSheetGallery height="content" />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-content" } },
-};
-
-export const NativeSheetPartial: Story = {
-  render: () => <NativeSheetGallery height="partial" />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-partial" } },
-};
-
-export const NativeSheetFull: Story = {
-  render: () => <NativeSheetGallery height="full" />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-full" } },
-};
-
-export const NativeSheetFooter: Story = {
-  render: () => <NativeSheetGallery height="content" footer />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-footer" } },
-};
-
-export const NativeSheetContentLargestText: Story = {
-  render: () => <NativeSheetGallery height="content" large />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-content-largest-text" } },
-};
-
-export const NativeSheetPartialLargestText: Story = {
-  render: () => <NativeSheetGallery height="partial" large />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-partial-largest-text" } },
-};
-
-export const NativeSheetFullLargestText: Story = {
-  render: () => <NativeSheetGallery height="full" large />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-full-largest-text" } },
-};
-
-export const NativeSheetFooterLargestText: Story = {
-  render: () => <NativeSheetGallery height="content" footer large />,
-  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-footer-largest-text" } },
 };
