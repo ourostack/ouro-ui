@@ -114,7 +114,7 @@ See [earlyInputScript](../earlyInputScript.md) for the options. A Content Securi
 Add `lib-crash-reports` to hear on your own server where the app's code stopped on somebody's device:
 
 ```sh
-npx shadcn@latest add @ouro/lib-crash-reports
+npx shadcn@latest add @ouro/ouro-base @ouro/lib-crash-reports
 ```
 
 Start it before the rest of the app, so a start that fails is reported too. On a server, as in Next.js, it does nothing:
