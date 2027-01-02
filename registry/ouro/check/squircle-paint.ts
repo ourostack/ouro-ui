@@ -1199,7 +1199,9 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             if (!single) continue;
           }
         }
-        const first = forceSingle[position] ? null : batchCandidate(position, single);
+        const covered = obscured([position]).has(position);
+        if (inTurn && covered) readAgain(el);
+        const first = forceSingle[position] || covered ? null : batchCandidate(position, single);
         if (first) {
           if (inTurn && !shown(el)) readAgain(el);
           const group = [first];

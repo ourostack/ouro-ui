@@ -4394,7 +4394,30 @@ describe("a bar fixed over a rounded panel", () => {
   });
 });
 
-it("never passes a surface in a shared round for lying under a bar or being cut off by its scroller", async () => {
+it("reads a covered surface again when a later surface's capture removes its cover", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>
+    <div id="b" style="position:absolute;left:20px;top:40px;width:100px;height:60px;background:#eef4fa;${shape}"><div style="position:absolute;inset:0;background:#f40"></div></div>
+    <div id="c" style="position:absolute;left:300px;top:40px;width:100px;height:60px;background:#eef4fa;${shape}"></div>`);
+  root.style.position = "absolute";
+  const capture = state.__ouroPaintCapture!;
+  let uncovered = false;
+  state.__ouroPaintCapture = (clip) => {
+    if (clip.x > 200 && root.querySelector("#toast")) {
+      root.querySelector("#toast")!.remove();
+      uncovered = true;
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#b"]);
+    expect(uncovered).toBe(true);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it.each(["covered", "popups", "returning"] as const)("never passes a surface in a shared round for lying under a bar or being cut off by its scroller (%s)", async (part) => {
   const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
   const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
   const card = (id: string, inside = "") => `<div id="${id}" style="position:relative;width:100px;height:60px;background:#eef4fa;${shape}">${inside}</div>`;
@@ -4404,7 +4427,7 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
   root.style.position = "absolute";
   const capture = state.__ouroPaintCapture!;
   let captures = 0;
-  let captured = (_clip: { x: number }) => {};
+  let captured: (clip: { x: number }) => void = () => {};
   state.__ouroPaintCapture = (clip) => {
     captures++;
     captured(clip);
@@ -4416,7 +4439,10 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     return (await findSquirclePaint()).map((issue) => issue.element);
   };
   const gap = `<div style="height:${innerHeight - 160}px"></div>`;
+  const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
+  const follow = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - scrollY}px`; };
   try {
+    if (part === "covered") {
     // A title its own box cuts off is no paint past the card, so the cards still share a round.
     const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
     expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
@@ -4439,7 +4465,6 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     // One in view under a bar is looked at again after the tall card around it, whose scroll uncovers it.
     expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div><div id="tall" style="position:relative;width:200px;height:${innerHeight * 1.5}px;background:#dde;${shape}"><div style="position:absolute;left:40px;top:${innerHeight - 100}px">${card("b", leak)}</div></div>`)).toEqual(["div#b"]);
     // One a header covers at the start is read where the scrolls to the ones before it leave it clear.
-    const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
     const bars = `<div style="position:fixed;z-index:9;inset:0 0 auto;${bar}"></div><div style="position:fixed;z-index:9;inset:auto 0 0;${bar}"></div>`;
     const start = innerHeight;
     for (const [of, leaks] of [["", ["div#b"]], [leak, ["div#a", "div#b"]]] as const) {
@@ -4450,10 +4475,8 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
       expect(scrollY).toBe(start);
     }
     scrollTo(0, 0);
-    // So is one whose cover goes while a later surface is read, with nothing scrolled.
-    captured = ({ x }) => { if (x > 200) root.querySelector("#toast")?.remove(); };
-    expect(await scan(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>${at("b", 20, 40, leak)}${at("c", 300, 40, "")}<div style="position:absolute;left:390px;top:30px;width:20px;height:20px;background:#07c"></div>`)).toEqual(["div#b"]);
-    captured = () => {};
+    }
+    if (part === "popups") {
     // A fixed panel's scroll closes an open menu, so the panel waits for its turn: with the menu in view or half below the window, and
     // with what is in view in the menu covered until the page scrolls.
     const panel = `<div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:200px;overflow:auto">${space}${card("p")}</div>`;
@@ -4468,7 +4491,6 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     document.removeEventListener("scroll", closeMenu, true);
     removeEventListener("scroll", uncover);
     // A popup that follows its trigger off the window is back when the page is, so what its scroller hides is read then.
-    const follow = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - scrollY}px`; };
     addEventListener("scroll", follow);
     expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="popup" style="position:fixed;left:200px;top:20px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`)).toEqual(["div#i"]);
     removeEventListener("scroll", follow);
@@ -4478,6 +4500,8 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     const hidden = `width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`;
     expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
     document.removeEventListener("scroll", followPane, true);
+    }
+    if (part === "returning") {
     // One that slides back, at once or after a delay, is read once it is there, and one still sliding after 3 s is left out, though
     // the end of its slide is so slow that it looks still. One that jumps back with a
     // countdown running on it is read, as are two that fade out where they are, and one whose top alone is cut off.
@@ -4558,6 +4582,7 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     expect(await scan(`<div style="position:fixed;z-index:9;inset:0 0 auto;height:32px;background:#fff"></div>${space}${card("a", '<div style="position:absolute;left:10px;top:-10px;width:6px;height:70px;background:#f40"></div>')}${space}`)).toEqual(["div#a"]);
     // A leak found in a shared round is looked at again where it can be seen, though another surface moved the page between.
     expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}<div style="position:relative;width:100px;margin-top:20px">${card("c")}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div><div style="height:${innerHeight - 372}px"></div>${card("b", leak)}${space}`)).toContain("div#b");
+    }
   } finally {
     state.__ouroPaintCapture = capture;
     scrollTo(0, 0);
