@@ -363,6 +363,8 @@ interface FigureProps {
   zoomLabel: string;
   /** How soon its image is fetched: `high` for the image shown, `low` for those more than one step away. */
   priority: "high" | "low" | undefined;
+  /** Whether the viewer should fetch this image yet. */
+  load: boolean;
   /** Whether the image is drawn as large as the figure holds, even past its own size. */
   fit: boolean;
 }
@@ -563,7 +565,7 @@ function releaseWhenHidden(thumbnail: HTMLImageElement | null): () => void {
  * finger, a trackpad or the arrow keys move around it, and a swipe there pans instead of turning
  * the page. A double-tap zooms to the image's own size at the tap and back; a pinch zooms it too.
  */
-function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, priority, fit }: FigureProps): JSX.Element {
+function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, priority, load, fit }: FigureProps): JSX.Element {
   const figure = useRef<HTMLElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -626,7 +628,7 @@ function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, p
       className={figureClass}
       {...taps}
     >
-      <img data-slot="lightbox-image" ref={picture} src={image.src} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, fit && shown && "[anchor-name:--ouro-lightbox-picture]", zoomed && "invisible")} style={fill} />
+      <img data-slot="lightbox-image" ref={picture} src={load ? image.src : undefined} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, fit && shown && "[anchor-name:--ouro-lightbox-picture]", zoomed && "invisible")} style={fill} />
       {/* Zoomed, the image covers the caption, so the caption steps aside until it is fitted again. */}
       {(image.title !== undefined || image.caption !== undefined) && (
         <figcaption data-slot="lightbox-caption" className={cn(captionClass, fit && "text-foreground", zoomed && "invisible")}>
@@ -662,8 +664,8 @@ function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, p
 }
 
 /**
- * How soon the viewer fetches an image: the one shown first, then the ones a step either side
- * (around the ends with `loop`), at the browser's own priority, then the rest.
+ * The shown image has high priority; neighbours (around the ends with `loop`) have the browser's
+ * default priority, and the rest have low priority if they are requested.
  */
 function priorityOf(position: number, shown: number, total: number, loop: boolean): "high" | "low" | undefined {
   const away = Math.abs(position - shown);
@@ -770,6 +772,20 @@ function LightboxViewer({
   });
   // The position names the image chosen; the carousel announces it once the image has arrived.
   const chosen = target === null ? shown : Math.min(target, total - 1);
+  const [prefetchCenter, setPrefetchCenter] = useState<number | null>(null);
+  useEffect(() => {
+    // Let the chosen image's request start before adding its neighbours.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPrefetchCenter(chosen);
+  }, [chosen]);
+  const shouldLoad = (position: number): boolean => {
+    // Stryker disable next-line ConditionalExpression: shown is always chosen before the first center is set; afterwards the prefetch center covers shown.
+    const isShown = position === shown;
+    const isChosen = position === chosen;
+    // Stryker disable next-line ConditionalExpression: the opening commit's effect sets the center before image requests start, so a null center is unobservable.
+    const isNearPrefetch = prefetchCenter !== null && priorityOf(position, prefetchCenter, total, loop) !== "low";
+    return isShown || isChosen || isNearPrefetch;
+  };
   const href = images[shown]?.href;
   // Only the image in view is zoomed, and moving to another image draws it fitted again.
   const [zoom, setZoom] = useState<{ index: number; scale: number } | null>(null);
@@ -939,6 +955,7 @@ function LightboxViewer({
             onMaxScale={(max) => setMaxima((list) => ({ ...list, [position]: max }))}
             zoomLabel={zoomLabel}
             priority={priorityOf(position, shown, total, loop)}
+            load={shouldLoad(position)}
             fit={fit}
           />
         ))}
@@ -962,7 +979,7 @@ function LightboxViewer({
  * when the reader scrolls to them. Pressing a thumbnail starts fetching its full image before the
  * viewer opens (a finger's or pen's tap, as it lifts without having moved, so a scroll that starts
  * on a thumbnail fetches nothing), and the viewer fetches the image shown first, then the ones a
- * step either side, then the rest.
+ * step either side. Other full-size images wait until the viewer approaches them.
  * On a phone it runs edge to edge, and an image drawn smaller than its own size zooms to that
  * size with a double-tap or the zoom button, or as far as two fingers pinch it; zoomed, a swipe
  * moves around the image rather than to the next one.
@@ -1002,7 +1019,8 @@ function LightboxViewer({
  * />
  * @claim "so a scroll that starts on a" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox fetching > waits for a finger or pen to lift without moving, so a scroll that starts on a thumbnail fetches nothing)
  * @claim "Pressing a thumbnail starts fetching its" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox fetching > starts fetching the full image as its thumbnail is pressed, before the viewer opens)
- * @claim "the viewer fetches the image shown first" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox fetching > fetches the image shown first, then the ones a step either side, then the rest)
+ * @claim "the viewer fetches the image shown first" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox fetching > requests only the selected image and its neighbours in a large album)
+ * @claim "Other full-size images wait until the viewer approaches them" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox fetching > requests only the selected image and its neighbours in a large album)
  * @claim "The thumbnails are fetched as they" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox thumbnails > is a named list of thumbnail buttons, each named by its image and opening a dialog, fetched as they are drawn)
  * @claim "Step through the images with the" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox navigation > steps with the arrow keys from anywhere in the viewer, in reading order)
  * @claim "Step through the images with the" registry/ouro/components/ouro/lightbox/lightbox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.touch.test.tsx::Lightbox on a touch screen > moves to the next image with a swipe)

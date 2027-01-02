@@ -1,5 +1,32 @@
 import { spawnSync, type ChildProcess } from "node:child_process";
 
+/** Runs passes in the order given, at most `size` at once. `grow` adds a slot, which takes the next waiting pass at once. */
+export function passSlots(size: number) {
+  const waiting: (() => Promise<void>)[] = [];
+  let running = 0;
+  const fill = () => {
+    while (running < size && waiting.length > 0) {
+      running++;
+      void waiting.shift()!().finally(() => {
+        running--;
+        fill();
+      });
+    }
+  };
+  return {
+    grow() {
+      size++;
+      fill();
+    },
+    run<T>(pass: () => Promise<T>) {
+      return new Promise<T>((resolve, reject) => {
+        waiting.push(() => pass().then(resolve, reject));
+        fill();
+      });
+    },
+  };
+}
+
 /** Tracks isolated workers and terminates their process trees on timeout or parent interruption. */
 export function motionWorkers() {
   const active = new Set<ChildProcess>();

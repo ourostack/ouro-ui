@@ -807,7 +807,7 @@ async function retry(args, { dryRun = false } = {}) {
       if (summary) appendFileSync(summary, `- ${line}\n`);
     }
     for (const one of unjudgedOfRun) {
-      const line = `Retried once, as its runner was too slow to judge: ${one.job} (${one.url}): ${one.why}${by ? ` By ${by}.` : ""}`;
+      const line = `Retried once, as it could not judge everything: ${one.job} (${one.url}): ${one.why}${by ? ` By ${by}.` : ""}`;
       console.log(`::warning title=Unjudged job retried::${line}`);
       if (summary) appendFileSync(summary, `- ${line}\n`);
     }

@@ -44,6 +44,10 @@ test("the Feel gate overlaps a long motion sweep after one build, keeps both rep
       if (process.env.WAIT === "${kind}") {
         await waitFor(() => existsSync("summary") && readFileSync("summary", "utf8").includes(peer.split(".")[0]));
         if ("${kind}" === "motion" && !existsSync(".tmp/feel/gate/stability-report.json")) throw new Error("stability report still missing");
+        if ("${kind}" === "motion") {
+          const { freeSlot } = await new Promise(resolve => process.once("message", resolve));
+          if (!freeSlot || !existsSync("stability.done")) throw new Error("expected stability's slot once it ended");
+        }
       }
     } else if ("${kind}" === "motion" && !existsSync("stability.done")) throw new Error("expected serial sweeps");
     if ("${kind}" !== "motion" || process.env.FAIL !== "missing") {
@@ -144,7 +148,7 @@ test("the Feel gate's jobs pass every gated measure to the sweep, and every stor
   assert.deepEqual(gatedMeasures, ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips", "splitContainerMotion", "splitContentMotion"]);
   assert.deepEqual(engines, ["chromium", "webkit"]);
   assert.equal(stabilityWorkers, 3);
-  assert.equal(fullShards, 12);
+  assert.equal(fullShards, 18);
   assert.equal(storiesPerShard, 65);
   assert.deepEqual(sweepArgs({ engine: "webkit", shard: "2/3", stories: [], out: "o" }), [
     "feel/stability.mts", "--engine", "webkit", "--shard", "2/3", "--all", "--gate", "focusRingDrops", "--gate", "restingOffPixelElements", "--gate", "capsuleOverflows", "--gate", "radiusSnaps", "--gate", "scrollAffordanceMissing", "--gate", "pinnedControlDrift", "--gate", "subpixelShifts", "--gate", "postSettleSnaps", "--gate", "textControlCollisions", "--gate", "controlOverlaps", "--gate", "containerEdgeEscapes", "--gate", "textOverSkeleton", "--gate", "fadeMaskedJumps", "--gate", "textNudges", "--gate", "unframedScrollClips", "--gate", "splitContainerMotion", "--gate", "splitContentMotion",

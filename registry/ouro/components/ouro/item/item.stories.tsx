@@ -257,7 +257,7 @@ export const WithContent: Story = {
           mediaSize="icon"
           onSelect={() => {}}
           content={
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--ouro-gap-min, 0.5rem)" }}>
               <Badge>Lakeside</Badge>
               <Badge tone="success">First visit</Badge>
             </div>

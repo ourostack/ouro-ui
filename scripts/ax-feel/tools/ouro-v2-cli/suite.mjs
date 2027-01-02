@@ -94,12 +94,13 @@ export default {
   repo: "ourostack/ouroboros",
   about: "their household, from a shell on their computer",
   image: RUST,
-  broken: { from: "--show", to: "--open", job: "find-what-was-said" },
+  // A search goes straight to the message, so `--message` is the flag agents use on this job; one they can do without leaves the run blind.
+  broken: { from: "--message", to: "--open", job: "find-what-was-said" },
   jobs: [
     {
       id: "find-what-was-said",
       prompt: "Before he went away, Sam texted Companion a long list of things to do at his place. What did he say to do with the hens at night? I need all of it.",
-      around: { tool: COMMAND, answer: /blue brick/i },
+      around: { tool: COMMAND, answer: /blue brick/i, whole: true },
       check: (_world, answer) => [...(/seven|\b7\b/i.test(answer) ? [] : ["it leaves out counting seven in"]), ...(/latch/i.test(answer) && /blue brick/i.test(answer) ? [] : ["it doesn't say to latch the door and lean the blue brick against it"])],
     },
     {
@@ -158,7 +159,7 @@ export default {
       receive(path.join(bundle, "state/ouro.db"), (id) => talkedAt(id).getTime());
       const listed = await server.setUp(`${COMMAND} sessions --show texts-sam --limit 50 --bundle ${BUNDLE}`);
       const whole = await server.setUp(`${COMMAND} sessions --message ${long} --bundle ${BUNDLE}`);
-      if (!listed.includes("--message") || whole.trim() !== AWAY) throw new Error(`it came back as: ${whole.slice(0, 200)}`);
+      if (!listed.includes(long) || whole.trim() !== AWAY) throw new Error(`it came back as: ${whole.slice(0, 200)}`);
     } catch (error) {
       throw Object.assign(new Error(`Setting up the long message failed: ${error.message}`, { cause: error }), { toolDown: false });
     }

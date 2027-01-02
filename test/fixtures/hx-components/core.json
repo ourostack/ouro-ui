@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.29",
+  "coreTag": "v1.18.42",
   "note": "Copied from the ouro-ui-core release's dist/hx/components, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/hx-components/avatar.spec.json": {
@@ -13,7 +13,7 @@
     },
     "test/fixtures/hx-components/button.spec.json": {
       "from": "dist/hx/components/button.spec.json",
-      "sha256": "469c4146e29961e7283059209c892df2658f1fa88d2da1c5273d4b1cb1ef14ff"
+      "sha256": "8a7e37853282f16506c242c1702ee1edd9be0486a36cffa1b27c7fc506b4f859"
     },
     "test/fixtures/hx-components/card.spec.json": {
       "from": "dist/hx/components/card.spec.json",
@@ -25,7 +25,7 @@
     },
     "test/fixtures/hx-components/component.schema.json": {
       "from": "dist/hx/components/component.schema.json",
-      "sha256": "7bfbe85e2c7ac447a6a762b35691a55f6ae35cb1b294c3f551e64a8028289000"
+      "sha256": "daae07f49ba082d21d6a210ac7d93b2227503128eca66a4512c7db7197dd6c17"
     },
     "test/fixtures/hx-components/composer.spec.json": {
       "from": "dist/hx/components/composer.spec.json",
@@ -75,6 +75,10 @@
       "from": "dist/hx/components/page-header.spec.json",
       "sha256": "b55dbf74acced1a6edb073344588c68eaf9d5c0253709c5ba078e44d5db7b6f5"
     },
+    "test/fixtures/hx-components/page.spec.json": {
+      "from": "dist/hx/components/page.spec.json",
+      "sha256": "29aacf97a5eff8f7cbb14365452a704174c79b8ce1bec2e43c742570d966148c"
+    },
     "test/fixtures/hx-components/progress.spec.json": {
       "from": "dist/hx/components/progress.spec.json",
       "sha256": "dde723282a6cb502551077d329789179b53e5e6c7a0f37c867c654dfb6cf5550"
@@ -82,6 +86,14 @@
     "test/fixtures/hx-components/reaction-bar.spec.json": {
       "from": "dist/hx/components/reaction-bar.spec.json",
       "sha256": "8d8e55860739573c82ff8c608d56fd9f16b4da0be6673cc843a72a23828aa8d2"
+    },
+    "test/fixtures/hx-components/reaction-ring.spec.json": {
+      "from": "dist/hx/components/reaction-ring.spec.json",
+      "sha256": "b01680f4abe30a9b657c4ce5cade5552c41a9d7f517c8eacb26053dd248b2f47"
+    },
+    "test/fixtures/hx-components/reaction.spec.json": {
+      "from": "dist/hx/components/reaction.spec.json",
+      "sha256": "dcc703bdda1b50bf727e0206e0e3e1cf2b33c4480afdb31da1ae328df3f1f7e2"
     },
     "test/fixtures/hx-components/reorderable.spec.json": {
       "from": "dist/hx/components/reorderable.spec.json",

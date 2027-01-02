@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1476 ourostack/ouro-ui/ouro-source-rules#v1.3.1476
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.1514 ourostack/ouro-ui/ouro-source-rules#v1.3.1514
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -193,6 +193,7 @@ While a modal is open (`aria-modal="true"` or a modal `<dialog>`), the layout, t
 | `broken-image` | A picture that loaded empty: a missing file, or one that is no picture.[^check-pages] |
 | `http-error` | A page that answered with a status other than 2xx, or did not answer.[^check-pages] Waive it for an address asked for on purpose, such as one that reaches your site's own 404 page, and that page is checked like any other.[^check-own-404] |
 | `not-ready` | A page that gave no ready signal in time.[^check-pages] It is checked as it is, but never passes.[^check-pages] |
+| `text-size-unapplied` | The `--large-text` visit could not confirm that the page's root text size doubled, or its normal-size baseline was unavailable.[^check-large-text] |
 | `console-error` | An uncaught error or rejection, or a `console.error` or `console.warn`, React's warnings among them, while the page loads and is checked, and while the check presses it and walks its popups, named by its first line, once a visit.[^check-runtime][^check-runtime-walk] |
 | `failed-request` | A request to the page's own origin that answered 400 or more, or got no answer, such as a missing data file or a framed page that isn't there.[^check-runtime] The page's own document is `http-error`'s and a picture is `broken-image`'s, and Chromium's own "Failed to load resource" line is the request's, so one failure makes one finding; a request to another origin, or one the page cancels, is not its server's failure.[^check-runtime] |
 | `fragment-focus` | A page with a stylesheet but without [fragmentFocusScript](../fragmentFocusScript.md) after it, with the script before a stylesheet in `<head>`, or with one that ran after the page was parsed (a copy a script adds, such as `next/script`'s). Opened at a place on it (`#install`), Safari jumps back there as later stylesheets load, and takes focus with it. It reads the page once, at the size `inp` runs at, and a reason on `<html>` or `<body>` allows it.[^check-fragment-focus] |
@@ -354,7 +355,7 @@ Misses a person spotted on a screen before a rule knew them, now rules.
 | `bad-icon` | A tab's, home screen's or manifest's icon that doesn't load or isn't square, or a home-screen icon that is clear in its corners or whose art just touches the edge of a plain ground.[^check-bad-icon] Art that fills the icon, or that the edge crops, passes.[^check-bad-icon-pass] |
 | `moves-under-press` | A checkbox, switch, radio or toggle button that is somewhere else once it is pressed, as when the line that counts what is checked appears above it.[^check-moves-under-press] |
 | `still-toggle` | A checkbox or switch the page draws itself that changes with nothing moving: no transition, no animation and no script drawing it frame by frame.[^check-still-toggle] The browser's own box passes, and so does a mark that fades.[^check-still-toggle-pass] |
-| `uneven-rows` | A row of a list that sits well nearer or further from its neighbour than the list's other rows do, as when a second line fills a height set for one.[^check-uneven-rows] Rows with the same padding pass, whatever their heights.[^check-uneven-rows-pass] |
+| `uneven-rows` | A row of a list that sits well nearer or further from its neighbour than the list's other rows do, as when a second line fills a height set for one.[^check-uneven-rows] Rows with the same padding pass, whatever their heights.[^check-uneven-rows-pass] A picture drawn in HTML beside the words counts as part of its row when it is `aria-hidden` and `inert`, unless it is placed with `absolute` or `fixed`.[^check-uneven-rows-drawn] |
 | `unused-width` | On a wide screen, a section that uses under 60% of the width its page fills, with nothing beside it.[^check-unused-width] An article's column, a centred section and a page that is narrow throughout pass.[^check-unused-width-pass] |
 | `idle-card` | Two or more framed or raised boxes together that hold only words and nothing to press, so they look like buttons that do nothing.[^check-idle-card] One box alone, a box that opens something and a box around a picture pass.[^check-idle-card-pass] |
 
@@ -440,7 +441,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1476
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.1514
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -559,7 +560,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1476
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1514
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -569,7 +570,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1476
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1514
         with:
           merge: "true"
 ```
@@ -584,7 +585,7 @@ An app that is served rather than built to a folder is checked inside the job to
 
 ```yaml
       # Start the app on port 8787 first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1476
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1514
         with:
           targets: http://localhost:8787/
           crawl: "true"
@@ -610,7 +611,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1476
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.1514
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -796,7 +797,7 @@ A walk with fewer than three seats, fewer than three candidates for a piece of c
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1476
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.1514
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -978,6 +979,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^fades-ok]: test:scripts/check/fades.test.mts::the fade check > passes a gradient mask that says why on its line or the line before, and only with a reason verify:testExists(scripts/check/fades.test.mts::the fade check > passes a gradient mask that says why on its line or the line before, and only with a reason) verify:testExists(scripts/check/fades.test.mts::the fade check > passes a gradient mask whose reason is anywhere in the comment just above it, a block comment's continuation lines too) verify:testExists(scripts/check/fades.test.mts::the fade check > passes a wash that says why, on its line, in the comment above it, or at its rule's start, and only with a reason)
 [^fades-ci]: test:scripts/check/fades.test.mts::the fade check > keeps Ouro HX's own masks, which fade text and controls, each with its reason; .github/workflows/ci.yml verify:testExists(scripts/check/fades.test.mts::the fade check > keeps Ouro HX's own masks, which fade text and controls, each with its reason) verify:fileLine(.github/workflows/ci.yml, /^      - run: node registry\/ouro\/check\/fades\.ts registry site$/) verify:ciJob(ci)
 [^check-allow]: test:test/check-in-page.test.ts::findSizeIssues: sideways-scroll > names the page when only an allowed element sticks out, and passes a page that allows it with a reason verify:testExists(test/check-in-page.test.ts::findSizeIssues: sideways-scroll > names the page when only an allowed element sticks out, and passes a page that allows it with a reason)
+[^check-large-text]: test:scripts/check/check-pages.test.mts::Ouro check > doubles Chromium's default text size at one narrow light size, finding vanished content verify:testExists(scripts/check/check-pages.test.mts::Ouro check > doubles Chromium's default text size at one narrow light size, finding vanished content)
 [^check-floor]: https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/3410bcdc81d46ffb88a35d0b2d605bae3d68a575/docs/decisions/2026-11-19-evidence-from-people.md)
 [^check-sizes]: registry/ouro/check/run.ts verify:fileLine(registry/ouro/check/run.ts, /^  \[320, 640\], /) verify:fileLine(registry/ouro/check/run.ts, /\[3840, 2160\],$/) verify:fileLine(registry/ouro/check/run.ts, /^  \[640, 360\], \[720, 420\], \[900, 500\], \[1000, 600\],$/) verify:fileLine(registry/ouro/check/run.ts, /^const dprAt = \(width: number\) => \(width <= 3072 \? 2 : 1\);$/) verify:testExists(scripts/check/check-pages.test.mts::Ouro check > draws a screen wider than 3072px at density 1, holds its pictures to that, and records the density of each finding)
 [^check-clipped]: test:test/check-in-page.test.ts::findSizeIssues: clipped-text, cut by an ancestor's box > finds a title pushed partly out of the card that hides its overflow, named with how much shows; test:test/check-in-page.test.ts::findSizeIssues: clipped-text, cut by an ancestor's box > finds a title cut by a card hidden on one axis, whose other axis computes to auto; test:test/check-in-page.test.ts::findSizeIssues: clipped-text, cut by an ancestor's box > passes a picture cropped by object-fit inside a frame whose box fits it, and finds one whose box the frame cuts verify:testExists(test/check-in-page.test.ts::findSizeIssues: clipped-text, cut by an ancestor's box > finds a title pushed partly out of the card that hides its overflow, named with how much shows) verify:testExists(test/check-in-page.test.ts::findSizeIssues: clipped-text, cut by an ancestor's box > finds a title cut by a card hidden on one axis, whose other axis computes to auto) verify:testExists(test/check-in-page.test.ts::findSizeIssues: clipped-text, cut by an ancestor's box > passes a picture cropped by object-fit inside a frame whose box fits it, and finds one whose box the frame cuts)
@@ -1064,6 +1066,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-still-toggle-pass]: test:test/check-eye-in-page.test.ts::watchToggle and toggleStill: still-toggle > passes a mark that fades, a script that moves it, a press that changes nothing, the browser's own box, a plain button and a page that never had one verify:testExists(test/check-eye-in-page.test.ts::watchToggle and toggleStill: still-toggle > passes a mark that fades, a script that moves it, a press that changes nothing, the browser's own box, a plain button and a page that never had one)
 [^check-uneven-rows]: test:test/check-eye-in-page.test.ts::findEyeIssues: uneven-rows > finds the row whose second line fills a set height, and says how many more verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: uneven-rows > finds the row whose second line fills a set height, and says how many more)
 [^check-uneven-rows-pass]: test:test/check-eye-in-page.test.ts::findEyeIssues: uneven-rows > passes even padding, a short list, rows side by side, a divider, a line held open and rows whose extra words are cut off or read only aloud verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: uneven-rows > passes even padding, a short list, rows side by side, a divider, a line held open and rows whose extra words are cut off or read only aloud)
+[^check-uneven-rows-drawn]: test:test/check-eye-in-page.test.ts::findEyeIssues: uneven-rows > counts a picture drawn in HTML, hidden from screen readers and presses, as part of its row verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: uneven-rows > counts a picture drawn in HTML, hidden from screen readers and presses, as part of its row)
 [^check-unused-width]: test:test/check-eye-in-page.test.ts::findEyeIssues: unused-width > finds a section that stops short of the page's width with nothing beside it, on a wide screen only verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: unused-width > finds a section that stops short of the page's width with nothing beside it, on a wide screen only)
 [^check-unused-width-pass]: test:test/check-eye-in-page.test.ts::findEyeIssues: unused-width > passes a full section, one with a line across it, a picture or a form beside it, a centred one, an article's column and a page that is narrow throughout verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: unused-width > passes a full section, one with a line across it, a picture or a form beside it, a centred one, an article's column and a page that is narrow throughout)
 [^check-idle-card]: test:test/check-eye-in-page.test.ts::findEyeIssues: idle-card > finds framed and raised boxes together that hold words and nothing to press verify:testExists(test/check-eye-in-page.test.ts::findEyeIssues: idle-card > finds framed and raised boxes together that hold words and nothing to press)

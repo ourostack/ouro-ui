@@ -478,5 +478,6 @@ function Triage() {
  * Left or Escape to go back. Nothing moves as they show, and a press on one leaves the open message as it was.
  */
 export const QuickActions: Story = {
+  parameters: { conformance: { notOfferedAgain: { "conversation-list/more More options for Riley Chen": "archiving the conversation takes its row away, with this button" } } },
   render: () => <Triage />,
 };
