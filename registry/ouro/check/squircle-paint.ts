@@ -899,13 +899,35 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     range.selectNodeContents(node);
     return [...range.getClientRects()];
   });
+  // SVG client rectangles omit the stroke, including a round cap on a zero-length path. These bounds only attribute
+  // pixels already proved to change under the surface's mask; they do not treat a stroke's whole envelope as paint.
+  const strokeRects = (source: Element) => {
+    if (!(source instanceof SVGGraphicsElement) || source instanceof SVGSVGElement) return [];
+    const computed = getComputedStyle(source);
+    const matrix = source.getScreenCTM();
+    let width = parseFloat(computed.strokeWidth);
+    if (computed.stroke === "none" || !(width > 0) || !matrix) return [];
+    if (computed.strokeWidth.endsWith("%")) {
+      const svg = source.ownerSVGElement!;
+      const box = svg.viewBox.baseVal;
+      width *= Math.hypot(box.width || svg.width.baseVal.value, box.height || svg.height.baseVal.value) / Math.SQRT2 / 100;
+    }
+    const join = computed.strokeLinejoin.startsWith("miter") ? Math.max(1, parseFloat(computed.strokeMiterlimit)) : 1;
+    const cap = computed.strokeLinecap === "square" ? Math.SQRT2 : 1;
+    const radius = width / 2 * Math.max(join, cap);
+    const nonScaling = computed.vectorEffect === "non-scaling-stroke";
+    const x = radius * (nonScaling ? 1 : Math.hypot(matrix.a, matrix.c));
+    const y = radius * (nonScaling ? 1 : Math.hypot(matrix.b, matrix.d));
+    const rect = source.getBoundingClientRect();
+    return [new DOMRect(rect.left - x, rect.top - y, rect.width + 2 * x, rect.height + 2 * y)];
+  };
   const batchCandidate = (index: number, prep: Prepared) => {
     if (prep.nested.length > 0 || prep.siblings.length > 0 || prep.outlines.length > 0 || prep.ownEffects || prep.ownBorderImage) return null;
     const rect = prep.el.getBoundingClientRect();
     if (!fullyVisible(prep.el, rect)) return null;
     if (prep.style.display === "inline" && [...prep.el.getClientRects()].filter((part) => part.width >= 2 && part.height >= 2).length > 1) return null;
     const sources = [prep.el, ...prep.el.querySelectorAll("*")].filter(visible);
-    const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source)]);
+    const sourceRects = sources.flatMap((source) => [source.getBoundingClientRect(), ...textRects(source), ...strokeRects(source)]);
     // A custom element's text can sit in a shadow root this can't read, and a lone check owns all a list item draws outside it.
     const listed = sources.some((source) => getComputedStyle(source).display === "list-item");
     if (listed && sources.some((source) => source.shadowRoot || source.localName.includes("-"))) return null;
@@ -1195,6 +1217,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             const active = layers.filter((layer) => layer.el === el || !(layer.el instanceof HTMLElement) || !covers(layer.el, r));
             const sources = [...new Set(active.flatMap((layer) => [layer.el, ...layer.el.querySelectorAll("*")]))].filter(visible);
             const sourceRects = sources.map((source) => source.getBoundingClientRect());
+            const attributionRects = [...sourceRects, ...sources.flatMap(strokeRects)];
             const composited = sources.some((source) => [null, "::before", "::after"].some((pseudo) => {
               const computed = getComputedStyle(source, pseudo);
               return (computed.backdropFilter && computed.backdropFilter !== "none") || (computed.filter && computed.filter !== "none");
@@ -1256,7 +1279,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           let blockedHit = false;
           let stopHit: (() => void) | undefined;
           const attributable = (px: number, py: number) => {
-            if (sourceRects.some((rect) => {
+            if (attributionRects.some((rect) => {
               return px >= rect.left - 0.5 && px < rect.right + 0.5 && py >= rect.top - 0.5 && py < rect.bottom + 0.5;
             })) return true;
             const unbounded = (computed: CSSStyleDeclaration) => {
