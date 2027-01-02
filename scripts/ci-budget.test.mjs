@@ -431,11 +431,14 @@ test("a stalled checkout's tries, their clearings and their retries are setup, s
   assert.match(ci, /^ {8}name: actions\/checkout stalled again; clear it for a last try \(#1765\)$/m);
 });
 
-test("a stalled artifact download and its retry are setup, so the work time leaves them out, and the slower test they cause still counts (#7592)", () => {
-  // install (ouro, nova, 6/10) of run 52472190085: the prepared app's download timed out twice, so the shard built the app itself.
+test("a stalled artifact download, its retry and the app build they cause are setup, so the work time leaves them out, and the tests still count (#7592, #8056)", () => {
+  // install (ouro, nova, 4/10) of run 53247441010: the prepared app's download timed out twice, so the shard built the app itself.
   const download = "Run actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333";
-  const stalled = stepped("install (ouro, nova, 6/10)", [["Set up job", 0.5], [download, 1], [download, 3], ["The prepared app did not download", 0], ["Install test", 11], ["Run ./.github/actions/upload-artifact", 0.5]]);
-  assert.equal(workSeconds(stalled), 11.5 * 60);
+  const stalled = (tests) => stepped("install (ouro, nova, 4/10)", [["Set up job", 0.5], [download, 1], [download, 3], ["The prepared app did not download", 0], ["Build the app here", 6], ["Install test", tests], ["Run ./.github/actions/upload-artifact", 0.5]]);
+  assert.equal(workSeconds(stalled(8)), 8.5 * 60);
+  assert.equal(workSeconds(stalled(14)), 14.5 * 60);
+  // ci.yml names the step as setupSteps reads it.
+  assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {8}name: Build the app here$/m);
 });
 
 /** What fetches an artifact in a step's `run`: the scripts that read one, or the wait for a download another step started. */

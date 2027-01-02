@@ -3469,11 +3469,11 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   assert.match(jobs["sweep-shard"], /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
 });
 
-test("an install shard's Install test step ends a hang in 12 minutes (25 when it builds the app itself), after a watchdog names what was running and its report is uploaded", () => {
+test("an install shard's Install test step ends a hang in 12 minutes, after a watchdog names what was running and its report is uploaded", () => {
   const block = ciJobs()["install-shard"];
   const step = block.split(/^ {6}- /m).find((part) => part.startsWith("name: Install test"));
-  assert.match(step, /^ {8}timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 20 \|\| 12 \}\}$/m);
-  assert.match(step, /WATCHDOG_SECONDS: \$\{\{ steps\.app2\.outcome == 'failure' && 1140 \|\| 660 \}\}/);
+  assert.match(step, /^ {8}timeout-minutes: 12$/m);
+  assert.match(step, /WATCHDOG_SECONDS: 660$/m);
   assert.match(step, /scripts\/watchdog\.sh "\$WATCHDOG_SECONDS" "\$RUNNER_TEMP\/watchdog\/report\.txt" scripts\/install-test\.sh/);
   assert.match(block, /^ {12}\$\{\{ runner\.temp \}\}\/watchdog\/$/m);
 });
@@ -7348,19 +7348,18 @@ test("docs-pin.yml does not fold ceiling raises into its commit, keeping the pin
 
 test("when every download of the prepared app fails, the install shard builds the app in place and the checks job prepares it there (#5542)", () => {
   const jobs = ciJobs();
-  const shard = jobs["install-shard"];
-  const mode = (block, outcome) => Object.fromEntries(
-    [...block.matchAll(/^ {10}(OURO_(?:REUSE_APP|SKIP_CHECKS|CHECK_ONLY|PREPARE_ONLY)): \$\{\{ (.+) \}\}$/gm)]
-      .map(([, key, expression]) => [key, runInNewContext(expression, { steps: { app2: { outcome } } })]),
-  );
-  for (const outcome of ["skipped", "success", "failure"]) {
-    const missing = outcome === "failure";
-    assert.deepEqual(mode(shard, outcome), { OURO_REUSE_APP: missing ? "" : "1", OURO_SKIP_CHECKS: missing ? "1" : "" });
-    for (const id of installChecks) {
-      assert.deepEqual(mode(jobs[id], outcome), { OURO_CHECK_ONLY: missing ? "" : "1", OURO_PREPARE_ONLY: missing ? "1" : "" }, id);
-    }
+  const modes = (step) => Object.fromEntries(Object.entries(step.env).filter(([key]) => /^OURO_(?:REUSE_APP|SKIP_CHECKS|CHECK_ONLY|PREPARE_ONLY)$/.test(key)));
+  const parsed = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), { maxAliasCount: -1 }).jobs;
+  for (const [id, next, mode] of [["install-shard", "Install test", { OURO_REUSE_APP: "1" }], ...installChecks.map((id) => [id, "Check the app", { OURO_CHECK_ONLY: "1" }])]) {
+    const at = parsed[id].steps.findIndex((step) => step.name === "Build the app here");
+    const build = parsed[id].steps[at];
+    assert.equal(build.if, "steps.app2.outcome == 'failure'", id);
+    assert.deepEqual(modes(build), { OURO_PREPARE_ONLY: "1", OURO_SKIP_CHECKS: "1" }, id);
+    assert.match(build.run, /^scripts\/install-test\.sh "\$VARIANT" "\$OURO_APP" "\$REF"$/, id);
+    // The app is then the one a download would have left, so the next step runs the same either way.
+    assert.equal(parsed[id].steps[at + 1].name, next, id);
+    assert.deepEqual(modes(parsed[id].steps[at + 1]), mode, id);
   }
-  assert.match(shard, /timeout-minutes: \$\{\{ steps\.app2\.outcome == 'failure' && 20 \|\| 12 \}\}/);
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /workflow_dispatch:\n {4}inputs:\n {6}fail_prepared_app_download:\n {8}description: .*\n {8}type: boolean\n {8}default: false/);
   for (const job of ["install-shard", ...installChecks]) assert.equal(jobs[job].split("inputs.fail_prepared_app_download && '-forced-missing'").length - 1, 2, `${job}: both tries ask for a missing artifact when the dispatch input forces a failure`);
 });
