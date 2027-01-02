@@ -276,6 +276,17 @@ describe("OuroScreen's sheet", () => {
     await gone();
   });
 
+  it("slides away without the footer's button that the tree now has on the page", async () => {
+    const shown = (tree: ComposedNode) => <OuroScreen catalog={catalog} tree={tree} onProblems={() => {}} onEvent={() => tree} />;
+    const { host, render } = await mount(shown(screen(sheetNode({ footer: ["pick"] }, [button("other", "Other"), button("pick", "Choose")]))));
+    await settled();
+    await render(shown(screen(button("pick", "Choose"))));
+    expect(dialog()!.textContent).toContain("Other");
+    expect(dialog()!.textContent).not.toContain("Choose");
+    expect(host.textContent).toContain("Choose");
+    await gone();
+  });
+
   it("slides away without a part the app has stopped having", async () => {
     const shown = (sheet: boolean) => <OuroScreen catalog={sheet ? partCatalog : catalog} components={sheet ? { "App.Note": Note } : {}} tree={sheet ? screen(sheetNode({}, [button("pick", "Choose"), note("inner")])) : screen()} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} onEvent={() => screen()} />;
     const { render } = await mount(shown(true));
@@ -360,8 +371,9 @@ describe("a field in OuroScreen's sheet", () => {
     await gone();
     // Longer than the pause after which words are sent.
     await new Promise((resolve) => setTimeout(resolve, 600));
-    await press("Draw your own");
-    await expect.poll(() => onEvent.mock.calls.length).toBe(1);
+    expect(onEvent).not.toHaveBeenCalled();
+    await render(shown(screen(field("Ana", "1"))));
+    await expect.element(input()).toHaveValue("Ana");
   });
 });
 
