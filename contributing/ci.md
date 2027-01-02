@@ -28,6 +28,10 @@ The CI budget reads an empty merge queue run list up to three times and logs the
 
 `fresh-main` checks the CSS of the live demo, MessageList, ComposedSurface and accessibility evidence pages as well as the index, Badge, the shared shell and the voyage pages on the built merge with main.[^docs-page-css] To check a proposed queue order, build each combined tree and run `SIZE_GATE=pull node scripts/size-budget.mjs site/dist` on it instead of adding up separate gzip measurements.
 
+On a pull request, `site-build` judges every page's first JavaScript and CSS on the built site, beside the `yield` job.[^size-early] A page over its ceiling, or a ceiling raise that's off, fails there with the figure to set, usually before the shards take runners; `e2e` still judges the same sizes.[^size-early]
+
+[^size-early]: scripts/size-early.mjs; .github/workflows/ci.yml verify:testExists(scripts/size-early.test.mjs::#7803's and #7873's raises fail on the built site, with the figure their e2e shard named, and that figure passes) verify:testExists(scripts/size-early.test.mjs::a page over its ceiling fails on the built site whatever base it is compared with, or with none) verify:testExists(scripts/workflows.test.mjs::a pull request's page sizes are judged on the built site beside the yield job, before its shards take runners, and the e2e shard still judges them)
+
 [^docs-page-css]: scripts/size-budget.mjs; site/e2e/catalog.spec.ts verify:testExists(scripts/size-budget.test.mjs::fresh-main catches a demo-only CSS breach and counts each docs page's linked and inline CSS like the catalog) verify:fileLine(.github/workflows/ci.yml, /node scripts\/size-budget\.mjs site\/dist/)
 
 ## Lockfile release age
