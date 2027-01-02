@@ -1,0 +1,1 @@
+- Fixed: in browsers without `corner-shape`, an Avatar's presence dot is drawn whole, with no wedge cut from it where it overhangs the avatar's corner ([test](test/squircle-notch.test.tsx "verify:testExists(test/squircle-notch.test.tsx::draws the whole presence dot over an avatar's corner without corner-shape)")).

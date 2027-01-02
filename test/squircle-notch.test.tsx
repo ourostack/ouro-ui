@@ -33,8 +33,9 @@ async function darkness(rect: DOMRect): Promise<{ width: number; scale: number; 
   return { width: picture.width, scale: picture.width / rect.width, at: Array.from({ length: data.length / 4 }, (_, i) => 255 - data[i * 4 + 1]!) };
 }
 
-/** The darkest pixel well inside the notch, and the largest change outside it from the same avatar without the mask that clears the notch. */
-function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<typeof darkness>>, unmasked: Awaited<ReturnType<typeof darkness>>) {
+/** The darkest pixel well inside the notch, and the largest change outside it from the same avatar under a mask that cuts nothing.
+ * Not from the avatar with no mask: an engine smooths a masked element's whole edge differently, which would hide what the cut does. */
+function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<typeof darkness>>, uncut: Awaited<ReturnType<typeof darkness>>) {
   const style = getComputedStyle(surface);
   const center = parseFloat(style.getPropertyValue("--ouro-bite-c"));
   const radius = parseFloat(style.getPropertyValue("--ouro-bite-r"));
@@ -46,7 +47,7 @@ function read(surface: HTMLElement, rtl: boolean, notched: Awaited<ReturnType<ty
     const y = (Math.floor(i / notched.width) + 0.5) / notched.scale;
     const reach = (Math.abs((rtl ? x : box - x) - center) ** 4 + Math.abs(box - y - center) ** 4) ** 0.25;
     if (reach < radius - 1) inGap = Math.max(inGap, value);
-    else if (reach > radius + 1) outside = Math.max(outside, Math.abs(value - unmasked.at[i]!));
+    else if (reach > radius + 1) outside = Math.max(outside, Math.abs(value - uncut.at[i]!));
   });
   return { inGap, outside };
 }
@@ -75,10 +76,31 @@ it.each([
   const found = [];
   for (const [i, surface] of surfaces.entries()) {
     const notched = await darkness(surface.getBoundingClientRect());
-    surface.style.maskImage = "none";
-    const unmasked = await darkness(surface.getBoundingClientRect());
-    found.push({ size: sizes[i], ...read(surface, dir === "rtl", notched, unmasked) });
+    surface.style.maskImage = "linear-gradient(#000, #000)";
+    const uncut = await darkness(surface.getBoundingClientRect());
+    found.push({ size: sizes[i], ...read(surface, dir === "rtl", notched, uncut) });
   }
   expect(found.filter(({ inGap }) => inGap > 8), "paint in the gap").toEqual([]);
   expect(found.filter(({ outside }) => outside > 8), "paint moved outside the gap").toEqual([]);
+});
+
+it("draws the whole presence dot over an avatar's corner without corner-shape", async () => {
+  host = document.createElement("div");
+  host.style.cssText = "position:fixed;left:0;top:0;padding:16px;display:grid;gap:16px;background:#fff";
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(sizes.map((size) => <Avatar key={size} name="Ana Lind" size={size} presence="available" presenceLabel="Available" />)));
+  for (const surface of host.querySelectorAll<HTMLElement>("[data-ouro-bite]")) surface.style.visibility = "hidden";
+  const dots = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence]")];
+  expect(dots).toHaveLength(sizes.length);
+  const draw = async () => {
+    const drawn = [];
+    for (const dot of dots) drawn.push((await darkness(dot.getBoundingClientRect())).at);
+    return drawn;
+  };
+  const native = await draw();
+  restore = forceSquircleFallback();
+  const fallback = await draw();
+  const changed = sizes.map((size, i) => ({ size, most: Math.max(...fallback[i]!.map((value, at) => Math.abs(value - native[i]![at]!))) }));
+  expect(changed.filter(({ most }) => most > 8), "part of the dot is missing").toEqual([]);
 });

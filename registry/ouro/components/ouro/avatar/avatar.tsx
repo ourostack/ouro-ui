@@ -780,7 +780,8 @@ export function Avatar(props: AvatarProps): JSX.Element {
         shape === "circle"
           ? "rounded-[24%] supports-[corner-shape:squircle]:rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle]"
           : "rounded-[13%] supports-[corner-shape:squircle]:rounded-[24%] supports-[corner-shape:squircle]:[corner-shape:squircle]",
-        agent && "[clip-path:none]",
+        // The surface clips itself, and a clip here would cut the overhanging mark or dot.
+        (agent || drawn) && "[clip-path:none]",
         shape === "square" && squareEdgeClass,
         !shimmers && !group && ink,
         sizes[size],
