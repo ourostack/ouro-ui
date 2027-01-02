@@ -6,7 +6,7 @@
 //
 // It decides nothing new: the sizes, the ceilings and the verdict are catalog.spec.ts's own, which still runs and still
 // decides. It compares only with the exact sizes of the commit the pull request merges into, and builds nothing to get them.
-// Without them it fails only a page over the most every raise could allow, since a report that arrives later could pass the rest.
+// Without them it says the sizes and fails nothing: main may be over already, which is no fault of this pull request.
 //
 //   node scripts/size-early.mjs [site/dist]
 import { execFileSync } from "node:child_process";
@@ -48,12 +48,12 @@ export function measureSite(dist, spec) {
   return checks;
 }
 
-/** Judges each check as a pull request's own run does, or, without the exact sizes of its base, by the most its raises could allow. */
+/** Judges each check as a pull request's own run does. Without the exact sizes of its base it says the sizes and fails nothing: e2e finds out whose bytes they are. */
 export function judgeEarly(checks, { baseFor = () => null, raises = readRaises() } = {}) {
   const verdicts = Object.entries(checks).map(([check, sizes]) => {
     const base = baseFor(check);
-    const exact = base && !(base.origin?.behind > 0);
-    return judgeSizes(sizes, { mode: exact ? "pull" : "local", base: exact ? base : null, raises, own: true });
+    const exact = base && !(base.origin?.behind > 0) && !base.origin?.unread;
+    return judgeSizes(sizes, { mode: exact ? "pull" : "main", base: exact ? base : null, raises, own: true });
   });
   return { lines: verdicts.flatMap((verdict) => verdict.lines), failures: verdicts.flatMap((verdict) => verdict.failures) };
 }

@@ -91,7 +91,8 @@ export function judgeBudget(results, { mode = gateMode(), baseFor = readBase, ra
   for (const [check, names] of byCheck) {
     const sizes = Object.fromEntries(names.map((name) => [`${name} CSS, gzip bytes`, { ...results.find((result) => result.name === name), budget }]));
     const base = baseFor(check);
-    const verdict = judgeSizes(sizes, { mode: base ? mode : "local", base, ...(raises === undefined ? {} : { raises }), own: false });
+    // Without the exact sizes of the base nothing here says whose bytes are over, so e2e and the merge queue, which find out, decide.
+    const verdict = judgeSizes(sizes, { mode: base && !(base.origin?.behind > 0) ? mode : mode === "pull" ? "main" : mode, base, ...(raises === undefined ? {} : { raises }), own: false });
     lines.push(...verdict.lines);
     tips.push(...verdict.tips);
     if (!verdict.ok) ok = false;

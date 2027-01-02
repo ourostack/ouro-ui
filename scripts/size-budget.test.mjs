@@ -62,11 +62,13 @@ test("fresh-main catches a demo-only CSS breach and counts each docs page's link
   for (const [name, path] of Object.entries(paths)) {
     assert.equal(sizes.find((row) => row.name === name)?.bytes, bytes(sheet) + bytes(extra) + bytes(`.${path}{color:red}`), name);
   }
-  const judge = (raises) => judgeBudget(sizes, { mode: "pull", baseFor: () => null, raises, budget: 512 });
+  const base = Object.fromEntries(sizes.map(({ name, ceiling }) => [`${name} CSS, gzip bytes`, { bytes: ceiling, ceiling, budget: 512, settled: ceiling, raises: {} }]));
+  const judge = (raises) => judgeBudget(sizes, { mode: "pull", baseFor: () => base, raises, budget: 512 });
   const over = judge({});
   assert.equal(over.ok, false);
-  assert.deepEqual(over.lines.filter((line) => line.includes("over its ceiling")).map((line) => line.split(" ")[0]), ["docs-demo"]);
-  assert.equal(judge({ "docs-demo CSS, gzip bytes": { fixed: 1, extra: 0, upTo: {} } }).ok, true);
+  assert.deepEqual(over.lines.filter((line) => line.includes("past its ceiling")).map((line) => line.split(" ")[0]), ["docs-demo"]);
+  assert.equal(judge({ "docs-demo CSS, gzip bytes": { fixed: 0, extra: 0, upTo: { "a.md": 1 } } }).ok, true);
+  assert.equal(judgeBudget(sizes, { mode: "pull", baseFor: () => null, raises: {}, budget: 512 }).ok, true, "with no exact base it only says the sizes: e2e decides");
   const shell = '<link rel="stylesheet" href="/docs-shell-1.css">';
   write("docs/badge/index.html", `<head>${shell}${shell}</head>`);
   const duplicate = measure(dist, {});

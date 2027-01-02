@@ -31,15 +31,13 @@ test("a page that grows past what its raise says fails on the built site, with a
   }
 });
 
-test("a page over its ceiling fails on the built site whatever base it is compared with, or with none", () => {
-  for (const options of [{}, { behind: 3 }, { base: false }]) assert.match(judge(docsCss, 69_106 + 598 + 1, 598, options)[0], /ceiling of 69704/, JSON.stringify(options));
+test("a page over its ceiling fails on the built site", () => {
+  assert.match(judge(docsCss, 69_106 + 1, 0)[0], /past its ceiling of 69106/);
+  assert.match(judge(docsCss, 69_053 + 599, 598)[0], /past its ceiling of 69651/);
 });
 
-test("without the merged commit's own report only the most every raise could allow fails, so nothing fails here that e2e could pass", () => {
-  for (const options of [{ behind: 3 }, { base: false }]) {
-    assert.deepEqual(judge(docsCss, 69_704, 598, options), [], "within the raises, whoever's they are");
-    assert.deepEqual(judge({ ...docsCss, was: 60_000 }, 69_000, 0, options), [], "growth that holds other commits' bytes");
-  }
+test("without the merged commit's own report nothing fails on the built site, since main may be over already: e2e measures whose bytes they are", () => {
+  for (const options of [{ behind: 3 }, { base: false }]) assert.deepEqual(judge(docsCss, 70_000, 0, options), []);
 });
 
 test("the JavaScript ceilings are catalog.spec.ts's: what it measured plus its margin, after a raise is folded in too", () => {

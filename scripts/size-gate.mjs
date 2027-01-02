@@ -39,6 +39,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
 import { inflateRawSync } from "node:zlib";
 import { badRaise } from "./ceiling-fold.mjs";
 
@@ -120,34 +121,51 @@ export function effectiveCeiling(name, ceiling, raises = readRaises()) {
   return ceiling + fixed + sum(upTo);
 }
 
+const measuredOf = (raises) => Object.values(raises).reduce((total, { measured }) => total + measured, 0);
+
 /**
  * One size after a change, from the size before it (`was`, a report's row, or undefined for a size that is new) and the raises
- * the tree says. `allowed` is what the change's own raises let it add, `limit` the ceiling it is held to, and `row` what its
- * report records: of each of its raises only what it measured, so that `settled` is the exact ceiling after it.
+ * the tree says. `allowed` is what the change's own raises let it add, `limit` the most it may measure, and `row` what its
+ * report records: of its raises only what it measured, so that `settled` is the exact ceiling after it.
  */
 export function settle(size, was, { fixed, upTo } = none, commit) {
   const before = was?.raises ?? {};
+  // The constant and the older figures only ever go down: a raise says so in a file, and only what it measured stays.
+  const plain = Math.min(size.ceiling + fixed, was?.plain ?? Infinity);
   const raises = Object.fromEntries(Object.entries(upTo).map(([file, most]) => [file, { upTo: most, measured: Math.min(most, before[file]?.measured ?? 0) }]));
-  const own = Object.fromEntries(Object.entries(upTo).map(([file, most]) => [file, Math.max(0, most - (before[file]?.upTo ?? 0))]));
+  // By size, not by file: one that is renamed or split says no more than it did, and takes what it measured along.
+  const saidBefore = sum(Object.fromEntries(Object.entries(before).map(([file, raise]) => [file, raise.upTo])));
+  const allowed = Math.max(0, sum(upTo) - saidBefore);
+  const give = (bytes) => {
+    for (const [file, raise] of Object.entries(raises)) {
+      const taken = raise.upTo > (before[file]?.upTo ?? 0) ? Math.min(raise.upTo - raise.measured, bytes) : 0;
+      raise.measured += taken;
+      bytes -= taken;
+    }
+  };
+  give(measuredOf(before) - measuredOf(raises));
   const found = was?.found ?? 0;
-  const exact = size.ceiling + fixed + found + sum(Object.fromEntries(Object.entries(raises).map(([file, raise]) => [file, raise.measured])));
-  const allowed = sum(own);
+  const exact = plain + found + measuredOf(raises);
+  // Over already, and this change didn't lower the ceiling: it answers for what it adds, and the bytes before it stay recorded.
+  const wasOver = was !== undefined && was.bytes > was.settled && exact >= was.settled;
+  const start = wasOver ? Math.max(exact, was.bytes) : exact;
   const grew = size.bytes - (was?.bytes ?? 0);
   // Its whole growth, not only the bytes past the ceiling: those spend room that a change ahead of it in the queue may use (#7247).
-  const needed = size.bytes > exact ? Math.max(size.bytes - exact, was ? grew : 0) : 0;
-  let left = Math.min(allowed, needed);
-  for (const [file, most] of Object.entries(own)) {
-    const taken = Math.min(most, left);
-    raises[file].measured += taken;
-    left -= taken;
-  }
-  const settled = exact + Math.min(allowed, needed);
+  const limit = Math.max(start, allowed > 0 && was ? was.bytes + allowed : start + allowed);
+  const needed = size.bytes > start ? (was ? Math.max(size.bytes - start, grew) : size.bytes - start) : 0;
+  const stays = Math.min(allowed, needed);
+  give(stays);
+  const settled = exact + stays;
   const over = size.bytes > settled ? { over: was?.over ?? commit ?? "unknown" } : {};
-  return { allowed, needed, limit: exact + allowed, row: { ...size, settled, raises, ...(found > 0 ? { found } : {}), ...over } };
+  return { allowed, stays, limit, wasOver, row: { ...size, plain, settled, raises, ...(found > 0 ? { found } : {}), ...over } };
 }
 
 /** A report's row as `settle` reads one: a report from before "up to" has a ceiling and the figures added to it. */
-const exactRow = (row) => (row === undefined || row.raises ? row : { ...row, settled: row.ceiling + (row.raise ?? 0), raises: {} });
+const exactRow = (row) => {
+  if (row === undefined || row.raises) return row;
+  const plain = row.ceiling + (row.raise ?? 0);
+  return { ...row, plain, settled: plain, raises: {} };
+};
 
 /** Whether a report says each size's exact ceiling. One from a run that could not compare itself with its base does not. */
 const isExact = (report) => Object.values(report).every((row) => typeof row.settled === "number" || (row.settled === undefined && row.raise !== undefined));
@@ -158,16 +176,17 @@ const git = (args, timeout) => execFileSync("git", args, { cwd: repo, encoding: 
 export function raisesAt(commit, run = git) {
   let out = "";
   try {
-    out = run(["grep", "-e", "^ceiling-raise:", commit, "--", "ceiling-raises/*.md"]);
+    out = run(["grep", "-z", "-e", "^ceiling-raise:", commit, "--", "ceiling-raises/*.md"], 30_000);
   } catch (error) {
     if (error.status !== 1) throw error;
   }
   const at = `${commit}:ceiling-raises/`;
-  return parseRaises(out.split("\n").filter((line) => line.startsWith(at)).map((line) => [line.slice(at.length, line.indexOf(":", at.length)), line.slice(line.indexOf(":", at.length) + 1)]));
+  // With -z git ends each name with a NUL and quotes none, so any file name is read as readRaises reads it.
+  return parseRaises(out.split("\n").filter((line) => line.startsWith(at)).map((line) => line.slice(at.length).split("\0")));
 }
 
 /** Whether the raises `after` let any of these sizes add more than the ones `before` did. */
-const raisesMore = (names, after, before) => names.some((name) => Object.entries(after[name]?.upTo ?? {}).some(([file, most]) => most > (before[name]?.upTo[file] ?? 0)));
+const raisesMore = (names, after, before) => names.some((name) => sum(after[name]?.upTo ?? {}) > sum(before[name]?.upTo ?? {}));
 
 /** Whether this is a pull request's own run, the only one that can name a figure: a merge group measures other changes' bytes too. */
 export function ownRun(env = process.env) {
@@ -190,6 +209,9 @@ export function readBase(check, dir = reportDir) {
   return base;
 }
 
+/** The commit that put a size over, as its report names it: known only when it was compared with the one before it. */
+const since = (commit, origin, behind = origin?.behind ?? 0) => (behind > 0 ? `some commit after ${origin.commit.slice(0, 9)}` : commit?.slice(0, 9));
+
 /**
  * Writes a check's report: each size's bytes, constant ceiling and budget, its exact ceiling, what each raise measured and,
  * where the size is over that ceiling, the commit that put it over. Without the base's sizes the exact ceiling is unknown
@@ -197,7 +219,8 @@ export function readBase(check, dir = reportDir) {
  */
 export function writeReport(check, sizes, dir = reportDir, { raises = readRaises(), base = readBase(check, dir), commit = process.env.GITHUB_SHA } = {}) {
   mkdirSync(dir, { recursive: true });
-  const report = Object.fromEntries(Object.entries(sizes).map(([name, size]) => [name, base ? settle(size, exactRow(base[name]), raises[name], commit).row : { ...size, settled: null }]));
+  const exact = base && !base.origin?.unread;
+  const report = Object.fromEntries(Object.entries(sizes).map(([name, size]) => [name, exact ? settle(size, exactRow(base[name]), raises[name], since(commit, base.origin)).row : { ...size, settled: null }]));
   writeFileSync(join(dir, `${check}.json`), `${JSON.stringify(report, null, 2)}\n`);
 }
 
@@ -206,7 +229,7 @@ export function mainBreaches(report) {
   return Object.entries(report)
     .map(([name, row]) => [name, exactRow(row)])
     .filter(([, row]) => typeof row.settled === "number" && row.bytes > row.settled)
-    .map(([name, row]) => `${name}: ${row.bytes} bytes, over its ceiling of ${row.settled}${row.over ? ` since ${row.over.slice(0, 9)}` : ""}`);
+    .map(([name, row]) => `${name}: ${row.bytes} bytes, over its ceiling of ${row.settled}${row.over ? ` since ${row.over}` : ""}`);
 }
 
 /**
@@ -226,7 +249,8 @@ export function judgeSizes(sizes, { mode, base, raises = readRaises(), own = own
   };
   for (const [name, size] of Object.entries(sizes)) {
     const was = exactRow(base?.[name]);
-    const unread = raises[name]?.extra > 0 ? `. A raise of +${raises[name].extra} in ceiling-raises/ gives no room: write it as \`up to +<bytes>\`` : "";
+    const idle = Math.max(raises[name]?.extra ?? 0, was ? size.ceiling + (raises[name]?.fixed ?? 0) - was.plain : 0);
+    const unread = idle > 0 ? `. +${idle} of its ceiling's constant, or of a raise in ceiling-raises/ that doesn't say "up to", gives no room: write it as \`up to +<bytes>\`` : "";
     if (mode !== "pull" || (base && !was)) {
       const most = effectiveCeiling(name, size.ceiling, raises);
       const line = `${name}: ${size.bytes} bytes, ${size.bytes > most ? "over" : "under"} its ceiling of ${most}${mode === "pull" ? " (the base commit has no such size to compare with)" : ""}${unread}`;
@@ -238,31 +262,30 @@ export function judgeSizes(sizes, { mode, base, raises = readRaises(), own = own
       fail(`${name}: ${size.bytes} bytes, and nothing to compare with: the step that reads or measures the base commit's sizes left none. That is no fault of this page. Run this job again`);
       continue;
     }
-    const { allowed, needed, limit } = settle(size, was, raises[name]);
+    const { allowed, stays, limit, wasOver } = settle(size, was, raises[name]);
     const grew = size.bytes - was.bytes;
     const most = size.budget + Math.max(0, limit - was.ceiling);
     const behind = base.origin?.behind > 0 ? base.origin : null;
     const where = behind ? ` (measured at ${behind.commit.slice(0, 7)}, ${behind.behind} commit${behind.behind === 1 ? "" : "s"} before the commit this merges into; the growth includes theirs)` : "";
     const growth = `${grew >= 0 ? `${grew} more` : `${-grew} less`} than its base's ${was.bytes}${where}`;
-    const advice = raiseAdvice({ name, needed: Math.max(needed, grew - size.budget), allowed, own });
+    const advice = raiseAdvice({ name, grew, own });
     if (grew > most) fail(`${name}: ${size.bytes} bytes, ${growth}, over the ${most} a pull request may add. Make it smaller, or ${advice}${unread}`);
-    else if (size.bytes > limit && was.bytes > was.settled && grew <= 0 && limit >= was.settled) lines.push(`${name}: ${size.bytes} bytes, ${growth}, over its ceiling of ${limit} as its base was${was.over ? `, since ${was.over.slice(0, 9)}` : ""}: none of it is this change's`);
     else if (size.bytes > limit) {
-      const first = was.bytes <= limit;
-      fail(`${name}: ${size.bytes} bytes, ${growth}, within the ${most} a pull request may add, but ${first ? `past its ceiling of ${limit} for the first time: this pull request tips it over` : `still over its ceiling of ${limit}: its base was over too`}. ${advice[0].toUpperCase()}${advice.slice(1)}, or make it smaller${unread}`);
-      if (first) tips.push(failures.at(-1));
-    } else lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${most} a pull request may add, under its ceiling of ${limit}${allowed > 0 ? `, which its raise of up to +${allowed} is part of: +${Math.min(allowed, needed)} of it stays` : ""}`);
+      fail(`${name}: ${size.bytes} bytes, ${growth}, within the ${most} a pull request may add, but ${wasOver ? `still over its ceiling of ${was.settled}: its base was over too` : `past its ceiling of ${limit} for the first time: this pull request tips it over`}. ${grew > 0 ? `${advice[0].toUpperCase()}${advice.slice(1)}, or make it smaller` : "It didn't grow, so its ceiling went down"}${unread}`);
+      if (!wasOver) tips.push(failures.at(-1));
+    } else if (wasOver) lines.push(`${name}: ${size.bytes} bytes, ${growth}, over its ceiling as its base was${was.over ? `, since ${was.over}` : ""}: that is no fault of this change`);
+    else lines.push(`${name}: ${size.bytes} bytes, ${growth}, within the ${most} a pull request may add, under its ceiling of ${limit}${allowed > 0 ? `, with the +${allowed} its raise allows: +${stays} of it stays` : ""}`);
   }
   return { ok: failures.length === 0, failures, lines, tips };
 }
 
 /**
- * What a change that adds too much is told to do. Its own run names the growth it measured and a figure at most 66 bytes above
+ * What a change that adds too much is told to do. Its own run names the growth it measured and a figure at most 65 bytes above
  * it, since the same change measures a few bytes differently on each main. A merge group measures other changes' bytes too.
  */
-function raiseAdvice({ name, needed, allowed, own }) {
+function raiseAdvice({ name, grew, own }) {
   if (!own) return "update the branch from main once what is ahead of it has merged: its own run then names the raise to write, if it needs one";
-  return `say why in ceiling-raises/, as \`ceiling-raise: ${name} up to +${Math.ceil((needed + 16) / 50) * 50} <why>\`${allowed > 0 ? ` in place of the +${allowed} it may add now` : ""}: this run measured +${needed}`;
+  return `say why in this change's own file in ceiling-raises/, as \`ceiling-raise: ${name} up to +${Math.ceil((grew + 16) / 50) * 50} <why>\`: this run measured +${grew}`;
 }
 
 /**
@@ -287,12 +310,15 @@ export function readZipEntry(zip) {
 /** The base step's signal covers the response body and redirects as well as the initial connection. */
 async function rest({ fetch, api, repo, token, signal }, path, raw = false) {
   const url = `${api}/repos/${repo}/${path}`;
-  try {
-    const response = await fetch(url, { signal, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" } });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return raw ? await response.arrayBuffer() : await response.json();
-  } catch (error) {
-    throw new Error(`${url}: ${error.message ?? error}`, { cause: error });
+  for (let tries = 1; ; tries += 1) {
+    try {
+      const response = await fetch(url, { signal, headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" } });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return raw ? await response.arrayBuffer() : await response.json();
+    } catch (error) {
+      if (tries === 3 || signal?.aborted || /^HTTP 4/.test(error.message)) throw new Error(`${url}: ${error.message ?? error}`, { cause: error });
+      await sleep(tries * 1_000);
+    }
   }
 }
 
@@ -322,7 +348,7 @@ async function newestReport(gh, name) {
  * The report of the commit `sha` merges into (its first parent): that commit's tree's newest artifact for the check, or
  * else the nearest one along main's first-parent history before it, up to LOOKBACK commits in all. Returns
  * `{ report, from, artifact, commit, behind, path }`, where `behind` counts the commits between and `path` lists them, newest
- * first, or `{ report: null, why }`.
+ * first, or `{ report: null, why }`, with `unread` when GitHub didn't answer, which says nothing of whether there is one.
  */
 export async function baseReport({ check, sha, fetch = globalThis.fetch, ...options }) {
   const gh = { fetch, ...options };
@@ -343,7 +369,7 @@ export async function baseReport({ check, sha, fetch = globalThis.fetch, ...opti
     }
     return { report: null, why: `no artifact named ${first}, nor for the ${LOOKBACK - 1} commits before it on main: their runs did not measure it, or the artifacts expired` };
   } catch (error) {
-    return { report: null, why: String(error.message ?? error) };
+    return { report: null, unread: true, why: String(error.message ?? error) };
   }
 }
 
@@ -375,7 +401,7 @@ export async function exactBase(found, into, { raises, raisesOf, measure }) {
     return at(Object.fromEntries(Object.entries(await measure(into)).map(([name, size]) => {
       const { fixed, upTo } = then[name] ?? none;
       const more = Math.max(0, size.bytes - size.ceiling - fixed);
-      return [name, { ...size, settled: size.ceiling + fixed + more, raises: Object.fromEntries(Object.entries(upTo).map(([file, most]) => [file, { upTo: most, measured: 0 }])), ...(more > 0 ? { found: more } : {}) }];
+      return [name, { ...size, plain: size.ceiling + fixed, settled: size.ceiling + fixed + more, raises: Object.fromEntries(Object.entries(upTo).map(([file, most]) => [file, { upTo: most, measured: 0 }])), ...(more > 0 ? { found: more } : {}) }];
     })), into, 0);
   }
   let state = Object.fromEntries(Object.entries(found.report).map(([name, row]) => [name, exactRow(row)]));
@@ -389,7 +415,7 @@ export async function exactBase(found, into, { raises, raisesOf, measure }) {
   const step = async (place) => {
     if (measured === place) return;
     const then = raisesOf(found.path[place]);
-    state = settleAll(await measure(found.path[place]), state, then, found.path[place]);
+    state = settleAll(await measure(found.path[place]), state, then, since(found.path[place], { commit: found.path[measured] ?? found.commit }, measured - place - 1));
     measured = place;
   };
   if (raisesMore(names, newest, said)) {
@@ -446,14 +472,18 @@ export async function judgeRun(check, sizes, { dir = reportDir, mode = gateMode(
     return judgeSizes(sizes, { mode, base, raises, own });
   };
   const verdict = judged();
+  const unmeasured = (why) => {
+    const line = `${why}. Run this job again`;
+    return { ok: false, failures: [line, ...verdict.failures], lines: [line, ...verdict.lines], tips: [] };
+  };
+  if (!verdict.ok && base?.origin?.unread) return unmeasured(`GitHub didn't give main's ${check} report, which may leave these pages more room than the build that stood in for it: ${base.origin.unread}`);
   if (verdict.ok || mode !== "pull" || !(base?.origin?.behind > 0)) return verdict;
   const { into } = base.origin;
   log(`${check}: over, compared with an older commit. Building ${into.slice(0, 9)}, which this merges into, to tell whose bytes they are.`);
   try {
-    base = settleAll((await build(into, check === "patterns" ? "patterns" : "site", Date.now() + LATE_BUILD_MS))[check], base, raisesOf(into), into);
+    base = settleAll((await build(into, check === "patterns" ? "patterns" : "site", Date.now() + LATE_BUILD_MS))[check], base, raisesOf(into), since(into, base.origin, base.origin.behind - 1));
   } catch (error) {
-    const line = `Main's own ${check} sizes could not be measured, so nothing says whose bytes put a size over: ${String(error.message ?? error).split("\n")[0]}. Run this job again`;
-    return { ok: false, failures: [line, ...verdict.failures], lines: [line, ...verdict.lines], tips: [] };
+    return unmeasured(`Main's own ${check} sizes could not be measured, so nothing says whose bytes put a size over: ${String(error.message ?? error).split("\n")[0]}`);
   }
   return judged();
 }
@@ -463,7 +493,7 @@ export async function judgeRun(check, sizes, { dir = reportDir, mode = gateMode(
  * caller that isn't the verdict (size-early.mjs, size-budget.mjs). Otherwise a failed build throws, naming itself.
  */
 export async function writeBaseReports(checks, github, { dir = reportDir, run = git, build = buildAndMeasure, raises = readRaises(), log = console.log } = {}) {
-  const gh = { fetch: globalThis.fetch, ...github, signal: globalThis.AbortSignal.timeout(90_000) };
+  const gh = { fetch: globalThis.fetch, ...github, signal: globalThis.AbortSignal.timeout(60_000) };
   const commits = new Map();
   const readCommit = (sha) => {
     if (!commits.has(sha)) commits.set(sha, commitOf(gh, sha));
@@ -501,6 +531,7 @@ export async function writeBaseReports(checks, github, { dir = reportDir, run = 
     try {
       // The git checkout names the commit merged into when GitHub's API doesn't answer.
       into ??= await readCommit(gh.sha).then((commit) => commit.parent, () => run(["cat-file", "-p", gh.sha]).match(/^parent (\w+)$/m)?.[1]);
+      // A report that may be there is not replaced: what is built stands in for this run alone (judgeRun), and its report says nothing.
       const base = await exactBase(found[i], into, {
         raises,
         raisesOf: memo((commit) => {
@@ -513,6 +544,7 @@ export async function writeBaseReports(checks, github, { dir = reportDir, run = 
           return (await builds(`${check === "patterns" ? "patterns" : "site"} ${commit}`))[check];
         },
       });
+      if (found[i].unread) base.origin.unread = found[i].why;
       mkdirSync(dir, { recursive: true });
       writeFileSync(file, `${JSON.stringify(base, null, 2)}\n`);
       writeFileSync(origin, `${JSON.stringify(base.origin)}\n`);

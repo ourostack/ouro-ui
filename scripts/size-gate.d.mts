@@ -1,7 +1,7 @@
 export type Size = { bytes: number; ceiling: number; budget: number };
 export type Sizes = Record<string, Size>;
 export type Raises = Record<string, { fixed: number; extra: number; upTo: Record<string, number> }>;
-export type Row = Size & { settled: number | null; raises: Record<string, { upTo: number; measured: number }>; found?: number; over?: string };
+export type Row = Size & { plain?: number; settled: number | null; raises: Record<string, { upTo: number; measured: number }>; found?: number; over?: string };
 export type Report = Record<string, Row>;
 export const reportDir: string;
 export function reportName(check: string, tree: string): string;

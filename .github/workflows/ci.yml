@@ -4980,7 +4980,7 @@ jobs:
           cache: pnpm
       - *node-stalled
       - *node-retry
-      # Never fails, and builds nothing: with no exact sizes of the base, size-budget.mjs judges by the most every raise could allow, and e2e decides.
+      # Never fails, and builds nothing: with no exact sizes of the base, size-budget.mjs says the sizes and fails nothing, and e2e, which measures the base, decides.
       - name: The base commit's page CSS sizes
         timeout-minutes: 2
         env:
