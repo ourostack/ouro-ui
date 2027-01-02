@@ -159,6 +159,39 @@ describe("a web app's crash reports", () => {
     expect(await saved((data) => data.get("revision"))).toBe(3);
   });
 
+  it("keeps an error again that was first seen while reports were off, or couldn't be kept", async () => {
+    const crashes = start();
+    const again = () => crashes.report(broken("", { name: "Again" }));
+    await crashes.setOff(true);
+    again();
+    await crashes.isOff();
+    await crashes.setOff(false);
+    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new DOMException("no", "UnknownError"); });
+    again();
+    await vi.waitFor(() => expect(put).toHaveBeenCalled(), PATIENT);
+    put.mockRestore();
+    await crashes.isOff();
+    expect(await waiting()).toEqual([]);
+    again();
+    expect((await waits(1))[0]!.exceptionType).toBe("Again");
+  });
+
+  it("does nothing on a server", async () => {
+    vi.stubGlobal("indexedDB", undefined);
+    const listen = vi.spyOn(window, "addEventListener");
+    let crashes: CrashReports;
+    try {
+      crashes = start();
+      crashes.report(broken(""));
+      await expect(crashes.isOff()).rejects.toBeDefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(listen).not.toHaveBeenCalled();
+    crashes.stop();
+    expect(await waiting()).toEqual([]);
+  });
+
   it("reads the setting the app names", async () => {
     await saved((data) => data.put(true, "setting:quiet"));
     expect(await start({ offSetting: "quiet" }).isOff()).toBe(true);
@@ -269,13 +302,15 @@ describe("where the code stopped", () => {
       "    at new Door (https://a.example/x/door.js:12:9)",
       "    at https://a.example/x/door.js:13:1",
       "    at async https://a.example/x/door.js:14:22",
+      "    at Object.Mum (https://a.example/x/door.js:15:2)",
+      "    at Object.lock [as Mum] (https://a.example/x/door.js:16:2)",
       "    at Array.map (<anonymous>)",
       "    at hinge (eval at open (https://a.example/x/door.js:1:2), <anonymous>:3:4)",
       "    at https://a.example/app.wasm:wasm-function[12]:0x1f",
       "    at reply (https://a.example/app.wasm:wasm-function[120]:0xa1b2c)\n",
     ].join("\n"), [
-      V8, { function: "Door.lock [as key]", file: "door.js", line: 11, column: 8 }, { function: "new Door", file: "door.js", line: 12, column: 9 },
-      { file: "door.js", line: 13, column: 1 }, { file: "door.js", line: 14, column: 22 }, { function: "Array.map" }, { function: "hinge", line: 3, column: 4 },
+      V8, { function: "Door.lock", file: "door.js", line: 11, column: 8 }, { function: "new Door", file: "door.js", line: 12, column: 9 },
+      { file: "door.js", line: 13, column: 1 }, { file: "door.js", line: 14, column: 22 }, { function: "Object", file: "door.js", line: 15, column: 2 }, { function: "Object", file: "door.js", line: 16, column: 2 }, { function: "Array.map" }, { function: "hinge", line: 3, column: 4 },
       { function: "wasm-function[12]", file: "app.wasm", offset: 31 }, { function: "reply", file: "app.wasm", offset: 0xa1b2c },
     ], "no"],
     ["Firefox's stack", "open@https://a.example/door.js:10:7\n@https://a.example/door.js:11:8\nreply@https://a.example/app.wasm:wasm-function[12]:0x1f\nasync*lock@https://a.example/@v/door.js:12:9\n", [
@@ -284,9 +319,17 @@ describe("where the code stopped", () => {
     ["Safari's stack", "open@https://a.example/door.js:10:7\nmap@[native code]\n<?>.wasm-function[reply]@[wasm code]\nglobal code", [
       V8, { function: "map" }, { function: "<?>.wasm-function[reply]" },
     ]],
+    ["Safari's stack that begins outside a function", "global code\nopen@https://a.example/door.js:10:7", [V8]],
+    ["Safari's WebAssembly", "0@wasm-function[0]\nreply@door:wasm-function[12]\n34@a.wasm:wasm-function[34]", [
+      { function: "wasm-function[0]" }, { function: "reply" }, { function: "wasm-function[34]", file: "a.wasm" },
+    ]],
     ["lines in the message that look like a stack", "Error: hi\n    at Mum (https://a.example/mum.js:1:2)\n    at open (https://a.example/door.js:10:7)", [V8], "hi\n    at Mum (https://a.example/mum.js:1:2)"],
     ["a message that has changed since", "Error: call Mum\n    at Mum (https://a.example/mum.js:1:2)\nor mail mum@home.example\n    at open (https://a.example/door.js:10:7)", [V8], "other"],
     ["a changed message with no stack after it", "Error: mail mum@home.example", [], "other"],
+    ["a message that looks like a step, with no stack after it", "Error: mail mum@home.example:42", [], "mail mum@home.example:42"],
+    ["a changed message that looks like a step", "Error: mail mum@home.example:42", [], "other"],
+    ["a changed message whose next line looks like a step", "Error: mail\nmum@home.example:42", [], "other"],
+    ["a name of two words", "Lock Error: hi\n    at Mum (https://a.example/mum.js:1:2)\n    at open (https://a.example/door.js:10:7)", [V8], "hi\n    at Mum (https://a.example/mum.js:1:2)"],
     ["a short message that is also in the stack", "open@https://a.example/door.js:10:7", [V8], "a"],
     ["an address with a code in it", "    at a (https://a.example/invite/s3cret:1:2)\n    at b (https://a.example/?next=/s3cret.js:3:4)\n    at c (https://a.example/a.mjs#/s3cret.js:5:6)", [
       { function: "a", line: 1, column: 2 }, { function: "b", line: 3, column: 4 }, { function: "c", file: "a.mjs", line: 5, column: 6 },
@@ -326,6 +369,9 @@ describe("where the code stopped", () => {
   it.each<[unknown, string]>([
     ["Mum says hi", "String"],
     [{ name: "Mum says hi" }, "Object"],
+    [{ name: "Mum", stack: "Mum@https://a.example/a.js:1:2" }, "Object"],
+    [{ constructor: { name: "Mum" } }, "Error"],
+    [Object.assign(new Error("x"), { name: "Two words", constructor: undefined, stack: undefined }), "Error"],
     [Object.create(null), "Error"],
     [broken("", { name: "Mum says hi" }), "Error"],
     [broken("", { name: "a".repeat(201) }), "Error"],
@@ -335,6 +381,12 @@ describe("where the code stopped", () => {
     const report = await reportOf(thrown);
     expect(report).toMatchObject({ exceptionType: type, frames: [] });
     expect(JSON.stringify(report)).not.toContain("Mum");
+  });
+
+  it("keeps a bare report of something that can't be looked at", async () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    expect(await reportOf(proxy)).toMatchObject({ exceptionType: "Error", frames: [] });
   });
 
   it("cuts what is too long for a server", async () => {
@@ -355,6 +407,12 @@ describe("where the code stopped", () => {
   it("leaves out a build number the app didn't give", async () => {
     expect(await reportOf(broken(""))).not.toHaveProperty("buildNumber");
   });
+
+  it("leaves out an empty version, which a server refuses", async () => {
+    const report = await reportOf(broken(""), { appVersion: "", buildNumber: "" });
+    expect(report).not.toHaveProperty("appVersion");
+    expect(report).not.toHaveProperty("buildNumber");
+  });
 });
 
 describe("what isn't a crash", () => {
@@ -372,9 +430,20 @@ describe("what isn't a crash", () => {
   it.each([
     "Failed to fetch", "Failed to fetch dynamically imported module: https://a.example/a.js", "network error",
     "NetworkError when attempting to fetch resource.", "error loading dynamically imported module: https://a.example/a.js", "Error in input stream",
-    "Load failed", "Importing a module script failed.", "The network connection was lost.", "The Internet connection appears to be offline.",
+    "Load failed", "Importing a module script failed.", "The network connection was lost.", "Could not connect to the server.",
+    "A server with the specified hostname could not be found.", "The Internet connection appears to be offline.",
   ])("passes over a request with no network: %s", async (message) => {
     expect(await keptBeside(new TypeError(message), new RangeError(message), new TypeError(`x ${message}`))).toEqual(["RangeError", "TypeError"]);
+  });
+
+  it("passes over several errors in one only when none of them is a crash", async () => {
+    const offline = new TypeError("Failed to fetch");
+    const many = (name: string, errors: unknown[]) => Object.assign(new AggregateError(errors), { name });
+    expect(await keptBeside(many("Offline", [offline, new DOMException("no", "AbortError")]), many("Mixed", [offline, new Error("no")]), many("Empty", []))).toEqual(["Empty", "Mixed"]);
+  });
+
+  it.each(["JSON.parse (<anonymous>)\n    at f (chrome-extension://abc/a.js:1:2)", "f (<anonymous>)"])("looks for an extension past the browser's own steps: %s", async (rest) => {
+    expect(await keptBeside(broken(`SyntaxError: no\n    at ${rest}`, { name: "Found" }))).toEqual(rest.includes("extension") ? [] : ["Found"]);
   });
 
   it.each(["chrome-extension://abc/a.js", "moz-extension://abc/a.js", "safari-web-extension://abc/a.js", "webkit-masked-url://hidden/"])("passes over a browser extension's own error at %s", async (place) => {

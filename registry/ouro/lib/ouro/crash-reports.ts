@@ -35,7 +35,7 @@ const waiting = () => IDBKeyRange.bound("crash:", "crash;");
 /** What a browser calls a file, a network or a wait that failed. None of them is the code's fault. */
 const NOT_OURS = new Set(["AbortError", "NetworkError", "TimeoutError", "QuotaExceededError"]);
 /** A failed request is a plain TypeError, and only its words say so. Chrome's, then Firefox's, then Safari's. */
-const NO_NETWORK = /^(?:Failed to fetch|network error|NetworkError when attempting|error loading dynamically imported module|Error in input stream|Load failed|Importing a module script failed|The network connection was lost|The Internet connection appears to be offline)/;
+const NO_NETWORK = /^(?:Failed to fetch|network error|NetworkError when attempting|error loading dynamically imported module|Error in input stream|Load failed|Importing a module script failed|The network connection was lost|Could not connect to the server|A server with the specified hostname could not be found|The Internet connection appears to be offline)/;
 const EXTENSION = /^(?:[a-z-]+-extension|webkit-masked-url):/;
 
 const BROWSERS: [RegExp, string][] = [
@@ -57,21 +57,25 @@ function browser(agent: string): string {
 function steps(error: Error): { name: string | undefined; place: string }[] {
   let stack = error.stack!;
   const message = stack.indexOf(error.message);
-  if (error.message && /^[\w$.]+: $/.test(stack.slice(0, message))) stack = stack.slice(message + error.message.length);
+  if (error.message && /^.*: $/.test(stack.slice(0, message))) stack = stack.slice(message + error.message.length);
   const lines = stack.trimEnd().split("\n");
   // Chrome's lines begin with "at", and only the last of them are the stack.
   const start = lines.findLastIndex((line) => !/^\s+at /.test(line)) + 1;
+  // Chrome begins with the error's name and message even when no step follows. A message can look like a step of Firefox's or Safari's.
+  if (start === lines.length && !/^(?!.*: ).*@|^\w+ code$/.test(lines[0]!)) return [];
   const found = start < lines.length
     ? lines.slice(start).map((line) => /^\s+at (?:async )?(?:(.+?) \((.*)\)|(.+))$/.exec(line))
-    : lines.map((line) => /^(.*?)@(.*(?::\d+|:0x[0-9a-f]+|\[\w+ code\]))$/.exec(line));
+    : lines.map((line) => /^(.*?)@(.*(?::\d+|:0x[0-9a-f]+|\[\w+ code\]|wasm-function\[\d+\]))$/.exec(line));
   return found.flatMap((match) => match ? [{ name: match[1], place: (match[2] ?? match[3])! }] : []);
 }
 
 function frame({ name, place }: { name: string | undefined; place: string }): Frame {
-  const at = /^(.+?):(?:(\d+):(\d+)|(wasm-function\[\d+\]):0x([0-9a-f]+))$/.exec(place);
-  const called = (name || at?.[4])?.replace(/[/#\r\n\u2028\u2029]|: /g, "_").slice(0, 300);
+  const at = /^(?:(.+?):)?(?:(\d+):(\d+)|(wasm-function\[\d+\])(?::0x([0-9a-f]+))?)$/.exec(place);
+  // Safari calls a WebAssembly function with no name by its number. Chrome adds the key a function was found under, which can be somebody's own word.
+  const known = /^\d*$/.test(name ?? "") ? at?.[4] : name!.replace(/ \[as .*\]$/, "").replace(/^Object\..*/, "Object");
+  const called = known?.replace(/[/#\r\n\u2028\u2029]|: /g, "_").slice(0, 300);
   // Only a script's own name: a page's address can hold a code, and a script inside the page has the page's address.
-  const file = at && /[^/]+\.(?:[cm]?[jt]sx?|wasm)$/.exec(at[1]!.split(/[?#]/, 1)[0]!)?.[0].replace(/[^\w.$+-]/g, "_").slice(0, 200);
+  const file = at?.[1] && /[^/]+\.(?:[cm]?[jt]sx?|wasm)$/.exec(at[1].split(/[?#]/, 1)[0]!)?.[0].replace(/[^\w.$+-]/g, "_").slice(0, 200);
   return {
     ...called && { function: called },
     ...file && { file },
@@ -87,18 +91,22 @@ function read(error: unknown): { exceptionType: string; frames: Frame[] } | null
     if (first === null || first === undefined) return null;
     const { name, message, cause } = first as Partial<Error>;
     if (NOT_OURS.has(name!) || (name === "TypeError" && NO_NETWORK.test(message!))) return null;
+    if (first instanceof AggregateError && first.errors.length > 0 && first.errors.every((each) => read(each) === null)) return null;
     if (!(cause instanceof Error)) break;
     first = cause;
   }
-  const { name, stack, constructor } = first as Error;
-  const exceptionType = [name, constructor?.name].find((each) => typeof each === "string" && /^[\w.$]{1,200}$/.test(each)) ?? "Error";
-  const taken = typeof stack === "string" ? steps(first as Error) : [];
-  if (taken[0] && EXTENSION.test(taken[0].place)) return null;
+  // Anything can be thrown, and the name of what isn't an error can be a person's.
+  const thrown = first instanceof Error ? first : undefined;
+  const { constructor } = first as object;
+  const exceptionType = [thrown?.name, typeof constructor === "function" && constructor.name].find((each) => typeof each === "string" && /^[\w.$]{1,200}$/.test(each)) || "Error";
+  const taken = typeof thrown?.stack === "string" ? steps(thrown) : [];
+  // The browser's own steps, such as JSON.parse, have no address.
+  if (EXTENSION.test(taken.find(({ place }) => place.includes(":"))?.place ?? "")) return null;
   return { exceptionType, frames: taken.slice(0, MOST_FRAMES).map(frame) };
 }
 
-/** A server can refuse a whole report for one letter. */
-const plain = (text: string | undefined, not: RegExp) => text?.replace(not, "_").slice(0, 80);
+/** A server can refuse a whole report for one letter, or for an empty text. */
+const plain = (text: string | undefined, not: RegExp) => text?.replace(not, "_").slice(0, 80) || undefined;
 
 /**
  * Sends your own server where your web app's code stopped. Each report waits on the device and is sent the next time the app opens, unless the person turned reports off. Call it once, before the rest of the app starts.
@@ -137,7 +145,7 @@ export function startCrashReports({ app, address, appVersion, buildNumber, offSe
     return undefined;
   }
 
-  async function keep(found: NonNullable<ReturnType<typeof read>>): Promise<void> {
+  async function keep(found: NonNullable<ReturnType<typeof read>>): Promise<boolean | undefined> {
     const now = new Date();
     const id = crypto.randomUUID();
     const report = {
@@ -146,10 +154,11 @@ export function startCrashReports({ app, address, appVersion, buildNumber, offSe
       timestampEnd: now.toISOString(), ...found,
     };
     while (JSON.stringify(report).length > MOST_LETTERS) report.frames.pop();
-    await change((data) => ifOn(data, async () => {
+    return change((data) => ifOn(data, async () => {
       data.put(JSON.stringify(report), `crash:${String(now.getTime()).padStart(16, "0")}-${id}`);
       const keys = await result(data.getAllKeys(waiting()));
       for (const key of keys.slice(0, -MOST_WAITING)) data.delete(key);
+      return true;
     }));
   }
 
@@ -169,24 +178,29 @@ export function startCrashReports({ app, address, appVersion, buildNumber, offSe
     }
   }
 
-  // A report that can't be kept or sent must not become another error for this to report.
-  const quietly = (work: Promise<unknown>) => { work.catch(() => {}); };
-
   function report(error: unknown): void {
-    const found = read(error);
+    let found: ReturnType<typeof read> = { exceptionType: "Error", frames: [] };
+    // Even asking what was thrown can throw.
+    try { found = read(error); } catch { /* It's still an error. */ }
     if (!found) return;
     const same = JSON.stringify(found);
     if (told.has(same)) return;
     told.add(same);
-    quietly(keep(found));
+    // One that can't be kept must not become another error to report.
+    const forget = () => { told.delete(same); };
+    keep(found).then((kept) => { if (!kept) forget(); }, forget);
   }
 
   // The browser says some things here that aren't errors, such as a resize it put off, and gives no error with them.
   const failed = (event: ErrorEvent) => report(event.error);
   const refused = (event: PromiseRejectionEvent) => report(event.reason);
-  window.addEventListener("error", failed);
-  window.addEventListener("unhandledrejection", refused);
-  quietly(send());
+  const listening = new AbortController();
+  // A page made on a server first, as in Next.js, runs this there too.
+  if (typeof indexedDB !== "undefined") {
+    window.addEventListener("error", failed, { signal: listening.signal });
+    window.addEventListener("unhandledrejection", refused, { signal: listening.signal });
+    send().catch(() => {});
+  }
 
   return {
     report,
@@ -196,9 +210,6 @@ export function startCrashReports({ app, address, appVersion, buildNumber, offSe
       data.put((await result<number | undefined>(data.get("revision")) ?? 0) + 1, "revision");
       if (off) data.delete(waiting());
     }),
-    stop: () => {
-      window.removeEventListener("error", failed);
-      window.removeEventListener("unhandledrejection", refused);
-    },
+    stop: () => { listening.abort(); },
   };
 }

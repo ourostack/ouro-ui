@@ -117,7 +117,7 @@ Add `lib-crash-reports` to hear on your own server where the app's code stopped 
 npx shadcn@latest add @ouro/lib-crash-reports
 ```
 
-Start it before the rest of the app, so a start that fails is reported too:
+Start it before the rest of the app, so a start that fails is reported too. On a server, as in Next.js, it does nothing:
 
 ```ts
 import { startCrashReports } from "@/lib/ouro/crash-reports";
