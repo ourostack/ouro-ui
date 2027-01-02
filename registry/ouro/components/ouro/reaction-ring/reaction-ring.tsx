@@ -147,7 +147,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
         <TouchTarget />
         <Face />
       </Dialog.Trigger>
-      <Dialog.Portal data-ouro="reaction-ring-portal" data-slot="reaction-ring-portal" className="relative isolate z-(--ouro-layer)">
+      <Dialog.Portal data-ouro="reaction-ring-portal" data-slot="reaction-ring-portal" className="relative isolate z-(--ouro-layer) in-[[data-ouro$='-portal']]:z-1001">
         <Dialog.Backdrop data-ring-backdrop data-slot="reaction-ring-backdrop" className="fixed inset-0" />
         <Dialog.Popup
           ref={popup}

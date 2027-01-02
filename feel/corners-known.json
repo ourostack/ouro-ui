@@ -123,6 +123,7 @@
         "composed-surface/Fields": 20,
         "conversation-find/LongConversation": 37132,
         "date-picker/Controlled": 10,
+        "drawing-pad/Blank": 16,
         "field/HiddenLabel": 164,
         "fieldset/Address": 788,
         "form/ServerErrors": 164,

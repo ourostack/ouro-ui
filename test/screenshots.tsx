@@ -74,7 +74,8 @@ export function screenshotsAt({ width, height }: { width: number; height: number
         await settle();
         if (open) {
           const [opener] = overlayOpeners(id, host);
-          await openOverlay(opener!);
+          // A sheet in an app's own tree is open from the start, and covers what would open it.
+          if (!document.querySelector("[role=dialog][data-open]")) await openOverlay(opener!);
           // Move focus off the opened overlay's first control, so the focus ring
           // (which follows the input type) never decides the image.
           (document.activeElement as HTMLElement | null)?.blur();
