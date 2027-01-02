@@ -470,8 +470,12 @@ function toastSignature(node: ComposedNode): string {
  * @claim "Joins the newest whole screen tree to the window's native toast queue." test/ouro-screen-toast.cases.test.tsx verify:testExists(test/ouro-screen-toast.cases.test.tsx::OuroScreen Toast core replay > omits a toast with a cached tab page and starts a fresh showing when it returns)
  * @internal
  */
-export function ScreenToasts({ tree, emit }: { tree: ComposedNode; emit: (message: ScreenEventMessage) => void }): JSX.Element {
+export function ScreenToasts({ tree, emit }: { tree: ComposedNode; emit: (message: ScreenEventMessage) => void }): JSX.Element | null {
   const scope = useId();
+  const [needed, setNeeded] = useState(false);
+  const hasToast = (node: ComposedNode): boolean => node.component === "Screen.Toast" || node.children.some(hasToast);
+  const present = hasToast(tree);
+  if (present && !needed) setNeeded(true);
   const entries = useRef(new Map<string, ScreenToastShowing>());
   const currentEmit = useRef(emit);
   useLayoutEffect(() => { currentEmit.current = emit; }, [emit]);
@@ -516,5 +520,5 @@ export function ScreenToasts({ tree, emit }: { tree: ComposedNode; emit: (messag
     }
     entries.current.clear();
   }, []);
-  return <Toaster avoid={'[role="alertdialog"]:not([data-ouro="toast"]), [data-slot="ouro-screen-page-footer"]'} />;
+  return needed || present ? <Toaster avoid={'[role="alertdialog"]:not([data-ouro="toast"]), [data-slot="ouro-screen-page-footer"]'} /> : null;
 }

@@ -46,6 +46,15 @@ afterEach(async () => {
 });
 
 describe("ScreenToasts lifetime", () => {
+  it("leaves the window toast host to a screen that actually shows a toast", async () => {
+    const { render } = await mount(tree());
+    await render(tree(), <ScreenToasts tree={node("empty", "Stack")} emit={() => {}} />);
+    expect(document.querySelectorAll('[data-ouro="toaster"]')).toHaveLength(1);
+    expect(shown()).not.toBeNull();
+    await render(tree([]));
+    expect(document.querySelectorAll('[data-ouro="toaster"]')).toHaveLength(1);
+  });
+
   it("expires on the original clock across a copied tree and a move to another page", async () => {
     const { render, heard } = await mount(tree());
     const first = shown()!;

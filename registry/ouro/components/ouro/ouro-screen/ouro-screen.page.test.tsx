@@ -274,6 +274,35 @@ describe("OuroScreen's page", () => {
     expect(button.getAttribute("aria-disabled")).toBeNull();
   });
 
+  it("sends pending typing before a page refresh and stays busy until both answers arrive", async () => {
+    const tree = (text = "", edit = "0") => screen({ refreshable: true }, [node("note", "Screen.TextField", { label: "Order note", text, edit })]);
+    let newest = tree();
+    const answers: (() => void)[] = [];
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>((event) => {
+      if (event.event === "change") newest = tree(event.value!.text as string, String(event.value!.edit));
+      return new Promise((resolve) => answers.push(() => resolve(newest)));
+    });
+    const { host } = await mount(<OuroScreen {...props(newest, onEvent)} />);
+    const input = host.querySelector("input")!;
+    const button = refreshButton(host);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Leave at the door");
+      input.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      button.click();
+    });
+    await expect.poll(() => onEvent.mock.calls.length).toBe(1);
+    expect(onEvent.mock.calls[0]![0]).toEqual({ id: "note", event: "change", value: { text: "Leave at the door", edit: 1 } });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    await act(async () => answers.shift()!());
+    await expect.poll(() => onEvent.mock.calls.length).toBe(2);
+    expect(onEvent.mock.calls[1]![0].event).toBe("refresh");
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    await act(async () => answers.shift()!());
+    await expect.poll(() => button.getAttribute("aria-busy")).toBeNull();
+    expect(input.value).toBe("Leave at the door");
+    expect(onEvent).toHaveBeenCalledTimes(2);
+  });
+
   it("sends one refresh for two presses in the same moment, and can be asked again when the app fails", async () => {
     const tree = screen({ refreshable: true, refreshLabel: "Look for new ones", refreshingLabel: "Looking" });
     const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => Promise.reject(new Error("offline")));
