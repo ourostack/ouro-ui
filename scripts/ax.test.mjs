@@ -11,7 +11,7 @@ import { scratchDir } from "./scratch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = "registry/ouro/ax";
-const EMPTY_COVERAGE = new URL("empty-coverage.mjs", import.meta.url).href;
+const EMPTY_COVERAGE = pathToFileURL(join(root, "scripts/empty-coverage.mjs")).href;
 
 test("the Ouro AX tests pass and cover every line, branch and function of Ouro AX", () => {
   const files = readdirSync(join(root, dir))
