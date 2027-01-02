@@ -34,8 +34,8 @@ const componentsDir = "registry/ouro/components/ouro";
 export const gatedMeasures = ["focusRingDrops", "restingOffPixelElements", "capsuleOverflows", "radiusSnaps", "scrollAffordanceMissing", "pinnedControlDrift", "subpixelShifts", "postSettleSnaps", "textControlCollisions", "controlOverlaps", "containerEdgeEscapes", "textOverSkeleton", "fadeMaskedJumps", "textNudges", "unframedScrollClips", "splitContainerMotion", "splitContentMotion"];
 
 /**
- * Every component with a story file, which both motion measures below gate: each read 0 for it in both engines on a full
- * motion sweep (Feel motion run 50100990676 on main b24eacec).
+ * Every component with a story file, which both motion measures below gate. Existing stories read 0 in both engines on
+ * a full motion sweep (Feel motion run 50100990676 on main b24eacec); new stories must also pass the gate.
  */
 const everyMotionComponent = [
     "a2ui-surface", "accordion", "agent-change", "agent-handoff", "agent-presence", "alert", "app-window", "aspect-ratio",
@@ -48,7 +48,7 @@ const everyMotionComponent = [
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message",
     "message-list", "message-list-row", "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "ouro-screen", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
-    "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
+    "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction", "reaction-bar", "reaction-ring",
     "read-receipt", "relative-time", "reorderable", "resizable", "ring", "ring-card", "route-progress", "row", "scroll-area", "section-header",
     "segmented-control", "select", "separator", "share-button", "sheet", "show-more", "sidebar", "sidebar-layout", "skeleton",
     "skip-link", "slider", "snap-pip", "spinner", "stack", "stacked-layout", "subagent-thread", "swipe-actions", "switch", "sync-status", "tab-bar",
@@ -71,7 +71,7 @@ export const gatedMotion = {
 
 /**
  * The layout-stability measures the gate fails on for some story files only, each with those files: the ones that read 0 for
- * the measure in both engines on a full sweep. It is a ratchet, as gatedMotion is: a story file joins once it reads 0, and
+ * the measure in both engines on a full sweep, and new stories that must pass the gate. It is a ratchet, as gatedMotion is: a story file joins once it reads 0, and
  * none leaves. bootGeometryJumps covers every story file: the ones that read findings on main's full sweeps (runs
  * 48124540122 and 48127961678) joined as #5695 brought them to 0, ConversationFind once #5788 let its MessageList's scroll
  * thumb wait for its owed scroll (runs 48540160804 and 48540165554), and Markdown once #5793 kept a mark still open while
@@ -93,7 +93,7 @@ export const gatedStability = {
     "level-meter", "lightbox", "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field",
     "otp-field", "ouro-mcp-app", "ouro-screen", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt",
-    "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar",
+    "plan-approval", "popover", "porthole", "preview-bar", "progress", "queue-dock", "radio-group", "reaction", "reaction-bar", "reaction-ring",
     "read-receipt", "relative-time", "reorderable", "resizable", "ring", "ring-card", "route-progress", "row", "scroll-area",
     "section-header", "segmented-control", "select", "separator", "share-button", "sheet", "show-more", "sidebar",
     "sidebar-layout", "skeleton", "skip-link", "slider", "snap-pip", "spinner", "stack", "stacked-layout",
@@ -114,7 +114,7 @@ export const gatedStability = {
     "link", "live-captions", "local-date", "markdown", "media-tile", "menu", "message", "message-list", "message-list-row",
     "model-picker", "moment", "native-select", "navbar", "navigation-menu", "navigation-rail", "number-field", "otp-field",
     "ouro-mcp-app", "ouro-screen", "page-header", "page-shell", "pagination", "pane-header", "permission-prompt", "plan-approval", "popover", "porthole",
-    "preview-bar", "progress", "queue-dock", "radio-group", "reaction-bar", "read-receipt", "relative-time", "reorderable",
+    "preview-bar", "progress", "queue-dock", "radio-group", "reaction", "reaction-bar", "reaction-ring", "read-receipt", "relative-time", "reorderable",
     "resizable", "ring", "ring-card", "route-progress", "row", "scroll-area", "section-header", "segmented-control", "select",
     "separator", "share-button", "sheet", "show-more", "sidebar", "sidebar-layout", "skeleton", "skip-link", "slider",
     "snap-pip", "spinner", "stack", "stacked-layout", "subagent-thread", "swipe-actions", "switch", "sync-status",

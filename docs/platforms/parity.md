@@ -2,7 +2,7 @@
 
 Every Ouro HX component and every core claim, on web, Apple, Android and Windows.[^matrix] The component rows are an inventory of source names; the claim rows show platform mappings. Component claims name checks, while action claims name surfaces where they apply.
 
-The matrix has no per-case test-result feed.[^foundations] A name in a cell is not proof that a component matches its spec, and a named claim check is not a report that the test passed. Read the core spec and its cases before treating a component as complete on a platform.
+The matrix has no per-case test-result feed.[^no-results] A name in a cell is not proof that a component matches its spec, and a named claim check is not a report that the test passed. Read the core spec and its cases before treating a component as complete on a platform.
 
 An empty component cell is one of three things.[^gaps] "Not built yet" is work to do. "Covered by" names what does the job there already: the platform's own control, or another component the part belongs to. "Doesn't apply" says why the platform has no use for it.[^gaps] The last two come from `scripts/parity-data/gaps.json`, and a gap with no entry there reads "Not built yet".[^gaps] A claim's "Not yet" says only that no check is mapped.[^not-yet]
 
@@ -16,13 +16,13 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Android:** [ourostack/ouro-ui-android v0.34.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.34.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.34.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.35.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.35.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.36.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.36.0")
 
-Component names: Web has 156 of 169, Apple has 39 of 169, Android has 34 of 169, Windows has 39 of 169.[^matrix]
+Component names: Web has 158 of 170, Apple has 39 of 170, Android has 34 of 170, Windows has 40 of 170.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; Apple 107 not built yet, 14 covered, 9 not needed; Android 112 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -90,7 +90,7 @@ Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; App
 | [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not built yet | Not built yet | Not built yet |
 | [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not built yet | Not built yet | Not built yet |
 | [button-group](https://ui.ouroboros.bot/docs/button-group/) | `button-group` | Not built yet | Not built yet | Not built yet |
-| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | Not built yet |
+| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | `OuroOtpField` |
 | [file-field](https://ui.ouroboros.bot/docs/file-field/) | `file-field` | Not built yet | Not built yet | Not built yet |
 | [color-field](https://ui.ouroboros.bot/docs/color-field/) | `color-field` | Not built yet | Not built yet | Not built yet |
 | [swipe-actions](https://ui.ouroboros.bot/docs/swipe-actions/) | `swipe-actions` | Not built yet | `OuroSwipeActions` | `OuroSwipeActions` |
@@ -184,11 +184,12 @@ Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; App
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not built yet | `OuroUpdateSurface` | `OuroUpdateSurface` |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
 | [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
+| [reaction-ring](https://ui.ouroboros.bot/docs/reaction-ring/) | `reaction-ring` | Not built yet | `OuroReactionRing` | Not built yet |
+| [reaction](https://ui.ouroboros.bot/docs/reaction/) | `reaction` | Not built yet | Not built yet | Not built yet |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
 | ideas-board | Not built yet | Not built yet | `OuroIdeasBoard` | Not built yet |
 | page | Not built yet | Not built yet | `OuroPage` | `OuroPage` |
-| reaction-ring | Not built yet | Not built yet | `OuroReactionRing` | Not built yet |
 | screen | Not built yet | Not built yet | `OuroScreen` | `OuroScreen` |
 | centered | Not built yet | Not built yet | Not built yet | `OuroCentered` |
 | ideas | Not built yet | Not built yet | Not built yet | `OuroIdeas` |
@@ -223,11 +224,25 @@ Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; App
 | `action.gate-source` | must | action | Mapped | Mapped | Not yet | Not yet |
 | `action.agent-description` | should | action | Mapped | Mapped | Not yet | Not yet |
 
+### Foundations
+
+The pieces parts are made from. A platform has a piece when its own tests run core's shared cases for it.[^foundations]
+
+| Piece | Shared cases | Web | Apple | Android | Windows |
+|---|---|---|---|---|---|
+| Press feedback | [`press.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/press.cases.json) | Not yet | Not yet | Not yet | Not yet |
+| Spring settling | [`spring.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/spring.cases.json) | Not yet | Not yet | Not yet | Not yet |
+| Haptics | [`haptics.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/haptics.cases.json) | Not yet | Not yet | Not yet | Not yet |
+| Gestures | [`gestures.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/gestures.cases.json) | Not yet | Not yet | Not yet | Not yet |
+| Rotation | [`turn.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/turn.cases.json) | Runs them | Not yet | Runs them | Runs them |
+
 <!-- parity-matrix:end -->
 
 ## What to build next
 
 The parts web has that another platform hasn't built yet, in the order to build them: first a part one of our products uses on web and needs on a platform it also has an app on, then the parts more of our products use.[^needs] The list below is filled in when the site is built.[^needs-pages]
+
+A daily workflow keeps an issue in each kit for the parts an app needs there now.[^needs-daily] A part of an app's own screen (core's `Screen.*`) counts as needed when an app's shared pages use it on a platform whose kit can't draw it. Its issue names those pages and goes first.[^needs-screens]
 
 <!-- part-needs:start (filled in by node scripts/part-needs.mjs --render when the site is built) -->
 
@@ -240,18 +255,6 @@ The parts web has that another platform hasn't built yet, in the order to build 
 The names and claims come from the kits' own sources. The reason a gap isn't work to do is the one part written by hand, in `scripts/parity-data/gaps.json`.[^generated][^gaps] Web's components are the ones its registry lists. Apple's are the SwiftUI views in `Sources/OuroHX/Components` and the composed surface in `Sources/OuroA2UI` of the ouro-ui-apple release the [Platforms page](README.md) names, under web's name where Apple's differs. Windows's are the WinUI controls `Ouro<Name>` in `src/Ouro.UI.Windows` of the ouro-ui-windows release the table names, under web's name in kebab case.[^windows] The claims are core's component and action claims, the same copies the [Apple page's parity tables](https://ui.ouroboros.bot/apple/#parity) use. A component claim counts as a named check where core gives that platform a check. An action claim counts as applicable where it names a surface that runs there. Android's are the composables `Ouro<Name>` in `ouro-hx` of the ouro-ui-android release the table names, under web's name in kebab case.[^matrix]
 
 The hourly Apple release check holds the Apple components this page pins to GitHub, and fails when they differ. Each kit's newest release is written in when the Pages build runs, so a kit's new release does not fail that check.[^hourly][^pages-matrix]
-
-### Foundations
-
-These foundational behaviors are not component rows, and this matrix does not record their per-platform implementations or tests. Bring them into a shared core inventory with cases before counting parity.[^foundations]
-
-| Foundation | Status in this matrix |
-|---|---|
-| Press feedback | Not tracked |
-| Spring settling | Not tracked |
-| Haptics | Not tracked |
-| Gestures | Not tracked |
-| Rotation | Not tracked |
 
 ### Building a part
 
@@ -271,8 +274,11 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 [^not-yet]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a claim is covered where core names a platform's check, or where an action surface runs, and Not yet elsewhere)
 [^hourly]: .github/workflows/apple-release.yml verify:fileLine(.github/workflows/apple-release.yml, /node scripts\/parity-matrix\.mjs --live/)
 [^pages-matrix]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages writes the other kits' newest releases into the parity matrix before it builds, and keeps main's copy when GitHub cannot be read)
-[^foundations]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:fileLine(scripts/parity-matrix.mjs, /export function renderMatrix/) verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
+[^no-results]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
+[^foundations]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a platform has a piece when its own test loads the shared cases, and a source name is no proof) verify:testExists(scripts/parity-matrix.test.mjs::the pieces table says which platforms run a piece's shared cases)
 [^needs]: scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a part an app needs now comes first, then the parts more products use, then the later in web's order)
+[^needs-daily]: .github/workflows/part-needs.yml verify:fileLine(.github/workflows/part-needs.yml, /- cron: "43 6 \* \* \*"/)
+[^needs-screens]: scripts/screen-parts.mjs; scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a screen part an app waits for gets an issue that names the pages, or its open issue says so and goes first)
 [^needs-pages]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages fills in what to build next from the newest adoption ledger, before the site builds)
 [^exports]: scripts/gen-docs.test.mjs verify:testExists(scripts/gen-docs.test.mjs::an export with no @group, or an unknown one, fails the generator with the fix) verify:testExists(scripts/gen-docs.test.mjs::a component doc has purpose, import, example, props, and use-instead guidance)
 [^windows]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::Windows's components are the Ouro<Name> controls that derive from a XAML control, under web's name)
