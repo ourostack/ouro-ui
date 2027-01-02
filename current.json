@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T01:06:51.675Z",
+  "generatedAt": "2027-01-02T01:32:50.232Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.32.0",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.32.0"
+      "tag": "v0.33.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.33.0"
     }
   },
   "installations": 3,
@@ -97,26 +97,26 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1505",
+          "current": "v1.3.1510",
           "latest": "v1.3.1511",
           "behind": true
         },
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.38",
+          "current": "v1.18.42",
           "latest": "v1.18.42",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 40c6885",
+          "current": "commit 95c88e5",
           "label": "the 1 Jan build",
           "latest": "v1.3.1511",
           "behind": true
@@ -124,16 +124,13 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 40c6885",
+          "current": "commit 95c88e5",
           "label": "the 1 Jan build",
           "latest": "v1.3.1511",
           "behind": true
         }
       ],
-      "pr": {
-        "number": 4883,
-        "url": "https://github.com/ourostack/desk/pull/4883"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift",
@@ -281,14 +278,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.32.0",
+          "latest": "v0.33.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.32.0",
+          "latest": "v0.33.0",
           "behind": true
         }
       ],
@@ -527,7 +524,7 @@
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.29.0",
-          "latest": "v0.32.0",
+          "latest": "v0.33.0",
           "behind": true
         },
         {
@@ -554,7 +551,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -572,7 +569,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1512,
+        "url": "https://github.com/ourostack/shepherd/pull/1512"
+      }
     },
     {
       "repo": "ourostack/theonlywaytocook",
