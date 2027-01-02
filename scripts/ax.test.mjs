@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { scratchDir } from "./scratch.mjs";
 
 // Ouro AX (registry/ouro/ax/) runs in Node, not in a browser, so its tests (*.test.mts, node:test) run under
@@ -11,6 +11,7 @@ import { scratchDir } from "./scratch.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = "registry/ouro/ax";
+const EMPTY_COVERAGE = pathToFileURL(join(root, "scripts/empty-coverage.mjs")).href;
 
 test("the Ouro AX tests pass and cover every line, branch and function of Ouro AX", () => {
   const files = readdirSync(join(root, dir))
@@ -23,6 +24,8 @@ test("the Ouro AX tests pass and cover every line, branch and function of Ouro A
     [
       // V8 drops a function's bytecode, and its block counts with it, once it has been idle through enough garbage collections; a loaded run then reads branches it ran as never run.
       "--no-flush-bytecode",
+      "--import",
+      EMPTY_COVERAGE,
       "--test",
       // One report format on every Node version (Node 24 defaults to spec even when piped).
       "--test-reporter=tap",
@@ -55,6 +58,26 @@ test("the Ouro AX tests pass and cover every line, branch and function of Ouro A
   };
   assert.equal(result.status, 0, `${result.stdout}${result.stderr}\nnot covered:\n${missed()}`);
   assert.match(result.stdout, /^# all files\s+\|\s+100\.00 \|\s+100\.00 \|\s+100\.00 \|/m, `${result.stdout}\nnot covered:\n${missed()}`);
+});
+
+test("a process stopped while it writes its coverage doesn't cost the others theirs", () => {
+  const folder = scratchDir("ax-empty-cov-");
+  writeFileSync(join(folder, "covered.mjs"), "export const covered = 1;\n");
+  const file = join(folder, "stopped.test.mjs");
+  writeFileSync(file, `import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import ${JSON.stringify(pathToFileURL(join(folder, "covered.mjs")).href)};
+test("stopped", () => {
+  const { pid } = spawnSync(process.execPath, ["-e", ""], { env: {} });
+  writeFileSync(join(process.env.NODE_V8_COVERAGE, \`coverage-\${pid}-\${Date.now()}-0.json\`), "");
+});
+`);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT"));
+  const result = spawnSync(process.execPath, ["--import", EMPTY_COVERAGE, "--test", "--test-reporter=tap", "--experimental-test-coverage", file], { cwd: folder, encoding: "utf8", env });
+  assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+  assert.match(result.stdout, /covered\.mjs\s+\|\s+100\.00/, result.stdout);
 });
 
 test("the precise-copy list keeps the source rules kit's phrases", async () => {

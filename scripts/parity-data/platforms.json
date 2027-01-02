@@ -326,8 +326,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.35.0",
-    "commit": "6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f",
+    "tag": "v0.36.0",
+    "commit": "8d82bc4a0b14178a72ec1fcede7268d2c00991c7",
     "components": [
       {
         "name": "OuroBadge",
@@ -404,6 +404,10 @@
       {
         "name": "OuroNavButton",
         "web": "nav-button"
+      },
+      {
+        "name": "OuroOtpField",
+        "web": "otp-field"
       },
       {
         "name": "OuroPage",
