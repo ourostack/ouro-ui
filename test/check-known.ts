@@ -25,6 +25,8 @@ export interface KnownFinding {
    * without it is no sign it was fixed. Its reason says why; a new finding of another rule in the story still fails.
    */
   sometimes?: true;
+  /** The only browser that shows the finding, every time; the other must not show it. Absent when both do. Only the paint sweep reads it, so only `knownPaint` takes it. */
+  browser?: "chromium" | "webkit";
 }
 
 /** The rules whose findings depend on how the text wraps. A host's fonts break lines differently, so these are judged only on Linux, where CI's baseline comes from. */
@@ -35,9 +37,12 @@ export function judgedOn(rule: string, platform: string): boolean {
   return platform === "linux" || !textWrapRules.includes(rule);
 }
 
-/** The entries for a story in one run: the Ouro-theme run takes those with no theme, a fixture's run takes its own. */
-export function knownFor(entries: readonly KnownFinding[], story: string, theme?: string): KnownFinding[] {
-  return entries.filter((entry) => entry.story === story && entry.theme === theme);
+/**
+ * The entries for a story in one run: the Ouro-theme run takes those with no theme, a fixture's run takes its own, and a
+ * run in a browser takes those of that browser and those of both.
+ */
+export function knownFor(entries: readonly KnownFinding[], story: string, theme?: string, browser?: string): KnownFinding[] {
+  return entries.filter((entry) => entry.story === story && entry.theme === theme && (!entry.browser || entry.browser === browser));
 }
 
 /**
@@ -72,4 +77,63 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 
 
-export const knownFindings: KnownFinding[] = [];
+export const knownFindings: (KnownFinding & { browser?: never })[] = [];
+
+/**
+ * The corners the paint sweep (test/paint/stories.test.tsx, `pnpm test:paint`) finds and can't pass yet. A list of its own,
+ * because the sweep over every story in test/stories.test.tsx never reads the pixels, so an entry there would always be stale.
+ */
+export const knownPaint: KnownFinding[] = [
+  {
+    story: "Avatar/OutOfOffice",
+    rule: "squircle-paint",
+    issue: 7526,
+    reason:
+      "Where corner-shape is missing, the clip path paints the strip between the avatar's squircle and its box inside the notch for its mark, so a hairline crosses the gap round it.",
+  },
+  {
+    story: "Avatar/Presence",
+    rule: "squircle-paint",
+    issue: 7526,
+    reason:
+      "Where corner-shape is missing, the clip path paints the strip between the avatar's squircle and its box inside the presence notch, so a hairline crosses the gap round the dot.",
+  },
+  {
+    story: "Combobox/SelectedDetails",
+    rule: "squircle-paint",
+    issue: 7526,
+    browser: "chromium",
+    reason:
+      "Where corner-shape is missing, a line 6 levels from its background runs down a chip's start edge past its corner. It shows in the dark theme.",
+  },
+  {
+    story: "ConversationList/RowMenu",
+    rule: "squircle-paint",
+    issue: 4682,
+    browser: "chromium",
+    reason:
+      "Where corner-shape is missing, the menu's shadow follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+  {
+    story: "Inspector/InContext",
+    rule: "squircle-paint",
+    issue: 4682,
+    reason:
+      "Where corner-shape is missing, the panel's shadow follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+  {
+    story: "Popover/Glass",
+    rule: "squircle-paint",
+    issue: 4682,
+    browser: "chromium",
+    reason:
+      "Where corner-shape is missing, the glass rim follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+  {
+    story: "SegmentedControl/Glass",
+    rule: "squircle-paint",
+    issue: 4682,
+    reason:
+      "Where corner-shape is missing, the glass highlight follows the smaller circle the fallback holds the host to, not the squircle, so it shows past the corner; #4682 tracks the gap.",
+  },
+];

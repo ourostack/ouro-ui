@@ -168,6 +168,7 @@ const namedButUnread = {
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs"]),
     ),
     "test/screenshots.visual.test.tsx ./__screenshots__/screenshots.visual.test.tsx/*-linux.png": "the visual project, which runs only with CI_VISUAL=1, in the visual job",
+    "vitest.config.ts test/paint/**": "the paint sweep, which runs only with OURO_PAINT=1, in the Story paint workflow",
   },
   screens: {
     "site/probes/route-profile.spec.ts ../e2e/looks": "an on-demand probe that no CI tier runs",

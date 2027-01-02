@@ -334,7 +334,7 @@ export const howToTime = (files, branch = "<branch>") => {
 export function untimedSharedTests(rootDir = root) {
   const measured = new Set(Object.keys(readTimings("vitest", join(rootDir, "scripts/shard-timings.json"))).map((key) => fileOf("vitest", key)));
   return ["test", "site/src", "site/test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((path) => `${dir}/${path}`) : []))
-    .filter((path) => /\.test\.tsx?$/.test(path) && !/^test\/conformance\/|\.visual\.test\./.test(path) && !measured.has(path) && !slicedSuites.includes(path));
+    .filter((path) => /\.test\.tsx?$/.test(path) && !/^test\/(?:conformance|paint)\/|\.visual\.test\./.test(path) && !measured.has(path) && !slicedSuites.includes(path));
 }
 
 /** The end-to-end specs that have no recorded time. */
@@ -353,7 +353,7 @@ export function timeCommands(files, rootDir = root) {
   const specs = new Set([...e2eFiles(rootDir), ...sweepFiles(rootDir)]);
   const e2e = files.filter((file) => specs.has(file));
   const vitest = files.filter((file) => !specs.has(file));
-  const tests = new Set(["registry/ouro", "site/src", "site/test", "test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((file) => `${dir}/${file}`) : [])).filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/conformance\/|\.visual\.test\./.test(file) && !slicedSuites.includes(file)));
+  const tests = new Set(["registry/ouro", "site/src", "site/test", "test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((file) => `${dir}/${file}`) : [])).filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/(?:conformance|paint)\/|\.visual\.test\./.test(file) && !slicedSuites.includes(file)));
   const unknown = vitest.filter((file) => !tests.has(file));
   if (unknown.length > 0) throw new Error(`Not a browser test or end-to-end spec that runs whole in one shard: ${unknown.join(", ")}`);
   return [

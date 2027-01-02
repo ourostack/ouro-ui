@@ -1818,6 +1818,30 @@ it.each(["clipped", "explained allowance", "opaque cover"] as const)("passes %s"
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
+it.each(["in a notch", "without a notch"] as const)("tells a badge drawn by an SVG %s from the surface's own paint", async (kind) => {
+  const restore = forceSquircleFallback();
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  try {
+    // As in Avatar: the root leaves its dot unclipped, and a surface inside it is cut round the dot.
+    const notch = kind === "in a notch" ? "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')" : "";
+    render(`<div id="root" class="rounded-ouro-xl" style="position:relative;width:80px;height:80px;clip-path:none"><div class="rounded-ouro-xl" style="position:absolute;inset:0;${notch}"></div><span style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" rx="6" fill="#b44939"/></svg></span></div>`);
+    const issues = await findSquirclePaint();
+    if (kind === "in a notch") {
+      expect(issues).toEqual([]);
+      expect(captures).toBeLessThanOrEqual(8);
+    }
+    else expect(issues.map((issue) => issue.element)).toContain("div#root.rounded-ouro-xl");
+  } finally {
+    state.__ouroPaintCapture = capture;
+    restore();
+  }
+}, paintTimeout);
+
 it.each(["badge", "protruding badge paint", "protruding sibling", "full-size fill"] as const)("distinguishes a transparent hit area with %s", async (kind) => {
   const restore = forceSquircleFallback();
   try {
@@ -1959,6 +1983,236 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
   surface.style.background = "#000";
   surface.innerHTML = '<div style="position:absolute;left:0;top:0;width:1px;height:1px;background:#fff"></div>';
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+}, paintTimeout);
+
+it.each(["clean", "leaking", "still changing"] as const)("rereads a surface that resizes during capture and is %s afterward", async (kind) => {
+  forceSquircleFallback();
+  const root = render('<style>.leaking { clip-path:none !important }</style><div id="surface" class="rounded-ouro-2xl" style="position:relative;width:220px;height:48px;background:#579;box-shadow:0 2px 4px #0003"></div>');
+  root.style.cssText += ";display:flex;align-items:center;height:300px";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let resized = false;
+  state.__ouroPaintCapture = async (clip) => {
+    if (!resized || kind === "still changing") {
+      surface.style.height = `${resized ? parseFloat(surface.style.height) + 1 : 228}px`;
+      if (kind === "leaking") {
+        surface.classList.add("leaking");
+        surface.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+      }
+      resized = true;
+    }
+    return capture(clip);
+  };
+  try {
+    if (kind === "still changing") await expect(findSquirclePaint()).rejects.toThrow("could not capture a stable corner on div#surface");
+    else expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(kind === "leaking" ? ["div#surface.rounded-ouro-2xl.leaking"] : []);
+    expect(resized).toBe(true);
+    expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it.each(["clean", "leaking"] as const)("rereads a %s surface whose return restores its placeholder size", async (kind) => {
+  forceSquircleFallback();
+  const root = render(`<style>.leaking { clip-path:none !important }</style><div class="rounded-ouro-xl" style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;background:#579"></div><div id="surface" class="rounded-ouro-2xl" style="position:fixed;left:20px;top:20px;width:220px;height:48px;background:#579;box-shadow:0 2px 4px #0003"></div>`);
+  root.style.position = "absolute";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let returned = false;
+  let away = false;
+  const follow = () => {
+    const next = scrollY > 10;
+    if (next === away) return;
+    away = next;
+    surface.style.height = "48px";
+    surface.style.transform = away ? `translateY(${innerHeight}px)` : "";
+    returned ||= !away;
+  };
+  addEventListener("scroll", follow);
+  state.__ouroPaintCapture = (clip) => {
+    if (surface.style.height === "48px" && !away) {
+      surface.style.height = "228px";
+      if (kind === "leaking") {
+        surface.classList.add("leaking");
+        surface.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+      }
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(kind === "leaking" ? ["div#surface.rounded-ouro-2xl.leaking"] : []);
+    expect(returned).toBe(true);
+  } finally {
+    removeEventListener("scroll", follow);
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("reuses parsed paint colours across a dense page without retaining them across scans", async () => {
+  forceSquircleFallback();
+  const root = render(`<div style="display:flex;gap:12px">${["a", "b", "c", "d"].map((id) =>
+    `<div id="${id}" class="rounded-ouro-xl" style="position:relative;width:60px;height:60px;background:transparent"></div>`,
+  ).join("")}</div>`);
+  const read = CanvasRenderingContext2D.prototype.getImageData;
+  let colourReads = 0;
+  const spy = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData").mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
+    if (args[2] === 1 && args[3] === 1) colourReads++;
+    return read.apply(this, args);
+  });
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(colourReads).toBeLessThan(20);
+    const before = colourReads;
+    const surface = root.querySelector<HTMLElement>("#a")!;
+    surface.style.background = "#579";
+    surface.style.clipPath = "none";
+    surface.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#a.rounded-ouro-xl"]);
+    expect(colourReads).toBeGreaterThan(before);
+  } finally {
+    spy.mockRestore();
+  }
+}, paintTimeout);
+
+it.each(["marker", "custom element", "shadow root", "plain element"] as const)("keeps a list card's %s out of a shared capture", async (kind) => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px;clip-path:inset(0 round 16px)";
+  const labelTag = kind === "custom element" ? "x-label" : "div";
+  const root = render(`<ul style="margin:0;padding:12px;list-style:${kind === "marker" ? "outside disc" : "none"}">
+    <li id="a" style="display:list-item;position:relative;width:100px;height:60px;margin-bottom:12px;background:#eef4fa;${shape}">${kind === "marker" ? "" : `<${labelTag} id="label" style="display:block;width:100px"></${labelTag}>`}</li>
+    <li id="b" style="display:list-item;position:relative;width:100px;height:60px;background:#eef4fa;${shape}"></li>
+  </ul>`);
+  const surface = root.querySelector<HTMLElement>("#a")!;
+  const label = surface.querySelector("#label");
+  if (label) {
+    const parent = kind === "shadow root" ? label.attachShadow({ mode: "open" }) : label;
+    parent.innerHTML = '<div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label past it</div>';
+    surface.style.clipPath = "none";
+  }
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  try {
+    const found = (await findSquirclePaint()).map(({ element }) => element);
+    expect(found).toEqual(kind === "marker" ? [] : ["li#a"]);
+    if (kind !== "plain element") expect(captures).toBeGreaterThan(3);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("reads a returning peer after a shared round reveals it", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;background:#579;${shape}"></div>
+    <div id="a" style="position:fixed;left:40px;top:20px;width:100px;height:60px;background:#579;${shape}"></div>
+    <div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#579;${shape}"></div>`);
+  root.style.position = "absolute";
+  const first = root.querySelector<HTMLElement>("#a")!;
+  const peer = root.querySelector<HTMLElement>("#b")!;
+  const capture = state.__ouroPaintCapture!;
+  let away = false;
+  let returned = false;
+  let revealed = false;
+  const follow = () => {
+    if (scrollY > 10) {
+      away = true;
+      first.style.opacity = peer.style.opacity = "0";
+      peer.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+    } else if (away) {
+      returned = true;
+      first.style.opacity = "1";
+    }
+  };
+  addEventListener("scroll", follow);
+  state.__ouroPaintCapture = (clip) => {
+    if (returned && !revealed) {
+      revealed = true;
+      peer.style.opacity = "1";
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#b"]);
+    expect(revealed).toBe(true);
+  } finally {
+    removeEventListener("scroll", follow);
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("does not capture a returning surface still moving at its settle deadline", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;background:#579;${shape}"></div>
+    <div id="surface" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#579;${shape}"></div>`);
+  root.style.position = "absolute";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  const rect = surface.getBoundingClientRect.bind(surface);
+  let now = Date.now();
+  let away = false;
+  let returned = false;
+  let moves = 0;
+  let finalCaptures = 0;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  const bounds = vi.spyOn(surface, "getBoundingClientRect").mockImplementation(() => {
+    if (returned) {
+      surface.style.transform = `translateY(${++moves}px)`;
+      now += 3100;
+    }
+    return rect();
+  });
+  const follow = () => {
+    if (scrollY > 10) {
+      away = true;
+      surface.style.opacity = "0";
+    } else if (away) {
+      returned = true;
+      surface.style.opacity = "1";
+    }
+  };
+  addEventListener("scroll", follow);
+  state.__ouroPaintCapture = (clip) => {
+    if (returned) finalCaptures++;
+    return capture(clip);
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(returned).toBe(true);
+    expect(moves).toBeGreaterThan(1);
+    expect(finalCaptures).toBe(0);
+  } finally {
+    removeEventListener("scroll", follow);
+    state.__ouroPaintCapture = capture;
+    bounds.mockRestore();
+    clock.mockRestore();
+  }
+}, paintTimeout);
+
+it("does not report a surface removed while its final probes are restored", async () => {
+  const root = render('<div id="surface" style="position:relative;width:100px;height:60px;background:#579;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px"><div style="position:absolute;inset:0;background:#f40"></div></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  const remove = surface.style.removeProperty.bind(surface.style);
+  const restore = vi.spyOn(surface.style, "removeProperty").mockImplementation((property) => {
+    const value = remove(property);
+    if (property === "transition" && captures >= 3) surface.remove();
+    return value;
+  });
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(surface.isConnected).toBe(false);
+  } finally {
+    restore.mockRestore();
+    state.__ouroPaintCapture = capture;
+  }
 }, paintTimeout);
 
 it("separates a clipped curve's neighboring edge pixels from an exposed fill", async () => {
@@ -2548,6 +2802,185 @@ it.each([
   }
 }, paintTimeout);
 
+it.each(["curved", "square", "marked"] as const)("checks a %s focus ring that the fallback draws", async (ring) => {
+  const restore = forceSquircleFallback();
+  try {
+    const root = render(`<style>.square-ring::after { clip-path: polygon(evenodd, 12px 12px, calc(100% - 12px) 12px, calc(100% - 12px) calc(100% - 12px), 12px calc(100% - 12px), 12px 12px, 14px 14px, calc(100% - 14px) 14px, calc(100% - 14px) calc(100% - 14px), 14px calc(100% - 14px), 14px 14px) !important; }</style>
+      <button id="ringed" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:relative;width:160px;height:120px;background:white"></button>`);
+    const button = root.querySelector<HTMLElement>("#ringed")!;
+    const drawn = getComputedStyle(button, "::after");
+    expect([drawn.content, drawn.clipPath.slice(0, 5)]).toEqual(['""', "shape"]);
+    if (ring !== "curved") button.classList.add("square-ring");
+    // The page's own value under the check's attribute comes back.
+    if (ring === "marked") button.setAttribute("data-ouro-paint-ringless", "existing");
+    const html = button.outerHTML;
+    const found = (await findSquirclePaint()).some((issue) => issue.element.startsWith("button#ringed"));
+    expect(found).toBe(ring !== "curved");
+    // A reported element keeps the check's own reference.
+    button.removeAttribute("data-ouro-check-ref");
+    expect(button.outerHTML).toBe(html);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+// The lines reach past the surface, so they are what lies behind and not a layer painted with it.
+it("does not mistake lines behind the fallback's focus ring for paint outside the corner", async () => {
+  const lines = [21, 23, 25, 27].map((y) => `<span style="position:absolute;left:0;top:${y}px;width:220px;height:1px;background:#777"></span>`).join("");
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:220px;height:180px">
+      ${lines}
+      <button id="lined" class="rounded-ouro-xl border-0 border-s-3 border-solid border-black outline-2 outline-solid outline-offset-2 outline-ring" style="position:absolute;left:30px;top:24px;width:160px;height:120px;background:white"></button>
+    </div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button#lined"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it("places ::after text from the page when no box around it holds it", async () => {
+  const restore = forceSquircleFallback();
+  const flow = document.createElement("div");
+  flow.style.cssText = "width:80px;height:44px;margin:20px";
+  flow.innerHTML = `<style>.written::after { content: "99+"; position: absolute; left: -500px; top: 0; width: 30px; }</style>
+    <div id="hover" class="rounded-ouro-md" style="height:44px;background:#ddd"></div>
+    <div class="written" style="width:30px;height:16px;margin:-48px -5px 0 auto;border-radius:999px;background:#b44939"></div>`;
+  document.body.append(flow);
+  try {
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("div#hover"))).toBe(true);
+  } finally {
+    flow.remove();
+    restore();
+  }
+}, paintTimeout);
+
+it.each([["alone", "", true], ["with a dot on its corner", "dot", true], ["with a dot on its corner, once, when it stays", "dot", false]] as const)("reads a surface in view before a scroll to another can take it away: %s", async (_, dot, leaves) => {
+  const restore = forceSquircleFallback();
+  const surface = (id: string, clip: string) => `<div id="${id}" class="rounded-ouro-xl" style="flex:none;width:120px;height:80px;background:white;${clip}"><div style="height:100%;background:rgb(200 0 0)"></div></div>`;
+  const flow = document.createElement("div");
+  flow.innerHTML = `<div class="scroller" style="display:flex;flex-direction:column;gap:200px;width:160px;height:100px;overflow:auto">${surface("above", "")}<div style="position:relative;flex:none;width:120px">${surface("last", "clip-path:none")}${dot && '<span style="position:absolute;right:-4px;top:-4px;width:16px;height:16px;background:rgb(0 120 200)"></span>'}</div></div>`;
+  document.body.append(flow);
+  try {
+    const scroller = flow.querySelector(".scroller")!;
+    scroller.scrollTop = 270;
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    // The scroll above has been heard before this listens.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    let scrolled = false;
+    scroller.addEventListener("scroll", () => {
+      scrolled = true;
+      if (leaves) flow.querySelector("#last")?.remove();
+    });
+    expect((await findSquirclePaint()).map(({ element }) => element.split(".")[0])).toEqual(["div#last"]);
+    expect(scrolled).toBe(true);
+    expect(flow.querySelector("#last") === null).toBe(leaves);
+  } finally {
+    flow.remove();
+    restore();
+  }
+}, paintTimeout);
+
+const counts = [["round", "16px", "999px", "3", false], ["wide", "30px", "999px", "99+", false], ["narrow", "13px", "999px", "1", false], ["very narrow", "10px", "999px", "1", false], ["wrapped", "30px", "999px", '<span style="display:contents">99+</span>', false], ["square", "16px", "0", "3", true]] as const;
+const countOf = (place: string, width: string, radius: string, text: string) =>
+  `<span style="position:absolute;${place};top:-4px;width:${width};height:16px;border-radius:${radius};background:#b44939;color:white;font:10px/16px sans-serif;text-align:center">${text}</span>`;
+
+it.each(counts)("checks a %s count that is itself beside the surface", async (_, width, radius, text, reported) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px">
+      <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${countOf("right:-5px", width, radius, text)}
+    </div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each(counts)("checks a %s count on an icon beside the surface", async (_, width, radius, text, reported) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px">
+      <span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>
+      <span style="position:absolute;left:16px;top:2px;width:24px;height:24px">
+        ${countOf("right:-11px", width, radius, text)}
+      </span>
+    </div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(reported);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+// NavigationRail draws a count from an attribute, so that an item's name holds only its words.
+const written = (content: string, count = "99+", style = "") =>
+  `<style>.written::after { content: ${content}; ${style} }</style>${countOf("right:-5px", "30px", "999px", "").replace("<span ", `<span class="written" data-count="${count}" `)}`;
+
+it.each([
+  ["an attribute", written("attr(data-count)")],
+  ["a string", written("'99+'")],
+  ["a counter", written("counter(new)")],
+  ["an element with no box", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: attr(data-count); }</style><span class="written" data-count="99+" style="display:contents"></span>')],
+  ["a box laid over the pill", written("attr(data-count)", "99+", "position: absolute; inset: 0")],
+  ["a box in the pill, outside the element's own", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: "9"; position: absolute; left: 0; top: 0; width: 16px; }</style><span class="written" style="display:block;width:10px;height:16px;margin-left:20px"></span>')],
+  ["a box centred by a transform", written("attr(data-count)", "99+", "position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%)")],
+  ["a box whose clip hides nothing", written("attr(data-count)", "99+", "clip-path: inset(0)")],
+  ["a box placed from the pill, past the element's own width", countOf("right:-5px", "30px", "999px", '<style>.written::after { content: "9"; position: absolute; left: 12px; top: 0; width: 16px; }</style><span class="written" style="display:block;width:10px;height:16px;margin-left:20px"></span>')],
+] as const)("checks a count that ::after writes from %s", async (_, pill) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:48px;height:44px"><span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${pill}</div>`);
+    expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("span#hover"))).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+// Each breaks one of the things that make a pill a count, and only that one.
+it.each([
+  ["a long pill with text", countOf("right:-5px", "60px", "999px", "Half done")],
+  ["a short pill with no text", countOf("right:-5px", "30px", "999px", "")],
+  ["a short pill whose ::after is empty", written("''")],
+  ["a short pill whose ::after reads an empty attribute", written("attr(data-count)", "")],
+  ["a short pill whose ::after reads an attribute that isn't there", written("attr(data-missing)")],
+  ["a short pill whose ::after is a zero-width space", written("'\\200b'")],
+  ["a short pill whose ::after is only read aloud", written("'' / '99+'")],
+  ...["display: none", "visibility: hidden", "opacity: 0", "font-size: 0", "clip-path: inset(50%)", "position: absolute; width: 1px; height: 1px; overflow: hidden", "position: absolute; left: -100px; width: 30px", "position: absolute; top: 40px", "position: fixed; left: -100px; top: 0; width: 30px", "position: relative; left: -100px", "margin-left: -100px", "display: inline-block; transform: translateX(-100px)", "clip-path: circle(0)"].map((hidden) =>
+    [`a short pill whose ::after has ${hidden}`, written("'99+'", "99+", hidden)] as const),
+  ...[["beside it", "position:absolute;left:100px"], ["on a faded element", "display:block;opacity:0"]].map(([where, style]) =>
+    [`a short pill with ::after text ${where}`, countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '10%'; }</style><span class="written" style="${style}"></span>`)] as const),
+  ["a short pill with ::after text on an element nobody sees", countOf("right:-5px", "30px", "999px", `<style>.written::after { content: '99+'; }</style><span class="written" style="position:absolute;width:1px;height:1px;overflow:hidden"></span>`)],
+  ["a short pill whose ::after is a picture", written("url(data:image/gif;base64,R0lGODlhAQABAAAAACw=)")],
+  ["an upright bar with no text", countOf("right:-5px", "10px", "999px", "")],
+  ["a short pill whose text is drawn beside it", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;left:100px">10%</span>')],
+  ["a short pill whose text only a screen reader gets", countOf("right:-5px", "30px", "999px", '<span style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">10%</span>')],
+] as const)("finds %s that hangs past the surface's corner", async (_, pill) => {
+  const restore = forceSquircleFallback();
+  try {
+    // Wider than the long pill: one wider than the surface is no part of it, whatever its shape.
+    render(`<div style="position:relative;width:80px;height:44px"><span id="hover" class="rounded-ouro-md" style="position:absolute;inset:0;background:#ddd"></span>${pill}</div>`);
+    expect((await findSquirclePaint()).some((issue) => issue.element.startsWith("span#hover"))).toBe(true);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
+it.each([
+  ["a short pill with text inside the box", '<span style="position:absolute;right:0;top:0;width:20px;height:8px;border-radius:999px;background:#b44939;color:white;font:6px/8px sans-serif;text-align:center">9</span>'],
+  ["a bar in a content layer over the surface", '<div style="position:absolute;inset:0"><span style="position:absolute;left:0;bottom:0;width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>'],
+  ["a square picture in a round wrapper", '<span style="position:absolute;right:0;bottom:0;width:18px;height:18px;border-radius:999px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" fill="#b44939"/></svg></span>'],
+  ...[["the start edge", "left:-1px;bottom:0"], ["the start edge by more", "left:-2px;bottom:0"], ["the bottom edge", "left:0;bottom:-1px"], ["the bottom edge by more", "left:0;bottom:-2px"]].map(([edge, place]) =>
+    [`a bar that ends just past ${edge}`, `<div style="position:absolute;inset:0"><span style="position:absolute;${place};width:60%;height:4px;border-radius:999px;background:#b44939"></span></div>`] as const),
+] as const)("finds %s past the surface's corner", async (_, sibling) => {
+  const restore = forceSquircleFallback();
+  try {
+    render(`<div style="position:relative;width:160px;height:80px"><span id="card" class="rounded-ouro-xl" style="position:absolute;inset:0;background:#ddd"></span>${sibling}</div>`);
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span#card.rounded-ouro-xl");
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 it("does not excuse a filled SVG shape beside a curved independent stroke", async () => {
   const restore = forceSquircleFallback();
   try {
@@ -2744,6 +3177,136 @@ it("batches disjoint plain surfaces in one viewport and isolates any leaking pee
       expect(captures).toBeLessThan(11);
       target.innerHTML = "";
     }
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("isolates wrapped inline paint even when a child fills its fragments' bounding box", async () => {
+  const root = render(`<div style="width:100px;font:14px/20px monospace">
+    <span id="inline" style="position:relative;background:#579;border-radius:8px;corner-shape:squircle;--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px"><br>one two three four five six seven eight nine ten<br>more text</span>
+  </div>`);
+  const inline = root.querySelector<HTMLElement>("#inline")!;
+  const rect = inline.getBoundingClientRect();
+  const fragments = [...inline.getClientRects()];
+  expect(fragments.length).toBeGreaterThan(1);
+  inline.insertAdjacentHTML("beforeend", `<span style="position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:#f40"></span>`);
+  const found = (await findSquirclePaint()).map(({ element }) => element);
+  expect(found).toEqual(["span#inline"]);
+}, paintTimeout);
+
+it("rechecks a surface that leaves the viewport between visibility and batch preparation", async () => {
+  const shape = "background:#579;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="surface" style="position:relative;width:100px;height:60px;${shape}"><div style="position:absolute;inset:0;background:#f40"></div></div>`);
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const rect = surface.getBoundingClientRect();
+  const hit = document.elementsFromPoint.bind(document);
+  let checks = 0;
+  let moved = false;
+  const spy = vi.spyOn(document, "elementsFromPoint").mockImplementation((x, y) => {
+    const result = hit(x, y);
+    if (x === rect.right - 1 && y === (rect.top + rect.bottom) / 2 && ++checks === 2) {
+      surface.style.transform = `translateY(${innerHeight}px)`;
+      moved = true;
+    }
+    return result;
+  });
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual([]);
+    expect(moved).toBe(true);
+    surface.style.transform = "none";
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#surface"]);
+  } finally {
+    spy.mockRestore();
+  }
+}, paintTimeout);
+
+it("reads an early peer in its own turn after another capture moves it off screen", async () => {
+  const shape = "background:#579;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="first" style="position:absolute;width:100px;height:60px;box-shadow:0 1px 2px #0003;${shape}"></div>
+    <div id="peer" style="position:absolute;left:200px;width:100px;height:60px;${shape}"><div style="position:absolute;inset:0;background:#f40"></div></div>
+    <div style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;${shape}"></div>`);
+  root.style.position = "absolute";
+  const peer = root.querySelector<HTMLElement>("#peer")!;
+  const capture = state.__ouroPaintCapture!;
+  let moved = false;
+  state.__ouroPaintCapture = (clip) => {
+    if (!moved) {
+      peer.style.top = `${innerHeight * 2}px`;
+      moved = true;
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#peer"]);
+    expect(moved).toBe(true);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("keeps a leaking peer in lone verification when another peer becomes batchable after drift", async () => {
+  const card = (id: string, extra = "", shadow = "") =>
+    `<div id="${id}" style="position:relative;width:80px;height:60px;background:#eef4fa;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px;${shadow}">${extra}</div>`;
+  const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
+  const root = render(`<div style="display:flex;gap:12px;padding:12px">${card("a", leak)}${card("b", "", "box-shadow:0 1px 2px #0003")}${card("c", leak)}${card("d")}</div>`);
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    if (captures === 1) root.querySelector<HTMLElement>("#b")!.style.boxShadow = "none";
+    if (captures === 3) root.querySelector<HTMLElement>("#a")!.style.width = "81px";
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#a", "div#c"]);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it.each(["clean", "corner leak", "without a notch", "square count", "moving badge", "vanishing notch", "failed mask", "failed badge capture"] as const)("batches notched SVG badges without hiding %s paint", async (kind) => {
+  forceSquircleFallback();
+  const notch = "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')";
+  const card = (id: string) => `<div id="${id}" class="rounded-ouro-xl" style="position:relative;width:80px;height:80px;clip-path:none">
+    <div class="rounded-ouro-xl" style="position:absolute;inset:0;background:#579;${notch}"></div>
+    <span style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" rx="6" fill="#b44939"/></svg></span>
+  </div>`;
+  const root = render(`<div style="display:flex;gap:20px;padding:12px">${card("a")}${card("b")}${card("c")}</div>`);
+  const middle = root.querySelector<HTMLElement>("#b")!;
+  if (kind === "corner leak") middle.insertAdjacentHTML("beforeend", '<span style="position:absolute;left:-2px;top:-2px;width:10px;height:10px;background:#f40"></span>');
+  if (kind === "without a notch") (middle.firstElementChild as HTMLElement).style.clipPath = "none";
+  if (kind === "square count") middle.querySelector("svg")!.outerHTML = '<span style="position:absolute;inset:0;background:#f40"></span>';
+  const edited = kind === "moving badge" ? middle.lastElementChild : kind === "vanishing notch" ? middle.firstElementChild : null;
+  const originals = [...root.querySelectorAll("[style]")].filter((el) => el !== edited).map((el) => [el, el.getAttribute("style")] as const);
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    if (captures === 1 && kind === "moving badge") {
+      const badge = middle.lastElementChild as HTMLElement;
+      Object.assign(badge.style, { right: "auto", bottom: "auto", left: "-2px", top: "-2px" });
+    }
+    if (captures === 1 && kind === "vanishing notch") (middle.firstElementChild as HTMLElement).style.clipPath = "none";
+    if (kind === "failed mask" && root.querySelector<HTMLElement>("#a")!.style.clipPath !== "none" ||
+      kind === "failed badge capture" && [...root.querySelectorAll<HTMLElement>("span")].some((badge) => badge.style.opacity === "0")) {
+      throw new Error("shared badge capture failed");
+    }
+    return capture(clip);
+  };
+  try {
+    if (kind === "failed mask" || kind === "failed badge capture") {
+      await expect(findSquirclePaint()).rejects.toThrow("shared badge capture failed");
+    } else {
+      const found = (await findSquirclePaint()).map(({ element }) => element);
+      if (kind === "clean") {
+        expect(found).toEqual([]);
+        expect(captures).toBeLessThanOrEqual(8);
+      } else {
+        expect(found).toContain("div#b.rounded-ouro-xl");
+      }
+    }
+    for (const [el, style] of originals) expect(el.getAttribute("style")).toBe(style);
   } finally {
     state.__ouroPaintCapture = capture;
   }
@@ -4201,7 +4764,30 @@ describe("a bar fixed over a rounded panel", () => {
   });
 });
 
-it("never passes a surface in a shared round for lying under a bar or being cut off by its scroller", async () => {
+it("reads a covered surface again when a later surface's capture removes its cover", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>
+    <div id="b" style="position:absolute;left:20px;top:40px;width:100px;height:60px;background:#eef4fa;${shape}"><div style="position:absolute;inset:0;background:#f40"></div></div>
+    <div id="c" style="position:absolute;left:300px;top:40px;width:100px;height:60px;background:#eef4fa;${shape}"></div>`);
+  root.style.position = "absolute";
+  const capture = state.__ouroPaintCapture!;
+  let uncovered = false;
+  state.__ouroPaintCapture = (clip) => {
+    if (clip.x > 200 && root.querySelector("#toast")) {
+      root.querySelector("#toast")!.remove();
+      uncovered = true;
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#b"]);
+    expect(uncovered).toBe(true);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it.each(["covered", "popups", "returning", "returning slides", "returning stagger"] as const)("never passes a surface in a shared round for lying under a bar or being cut off by its scroller (%s)", async (part) => {
   const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
   const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
   const card = (id: string, inside = "") => `<div id="${id}" style="position:relative;width:100px;height:60px;background:#eef4fa;${shape}">${inside}</div>`;
@@ -4211,8 +4797,10 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
   root.style.position = "absolute";
   const capture = state.__ouroPaintCapture!;
   let captures = 0;
+  let captured: (clip: { x: number }) => void = () => { };
   state.__ouroPaintCapture = (clip) => {
     captures++;
+    captured(clip);
     return capture(clip);
   };
   const scan = async (html: string) => {
@@ -4221,38 +4809,154 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     return (await findSquirclePaint()).map((issue) => issue.element);
   };
   const gap = `<div style="height:${innerHeight - 160}px"></div>`;
+  const below = `<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div>`;
+  const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
+  const follow = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - scrollY}px`; };
   try {
-    // A title its own box cuts off is no paint past the card, so the cards still share a round.
-    const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
-    expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
-    expect(captures).toBe(3);
-    // Neither does an empty layer over the window, as a toast library leaves. A painted one keeps the card under it out of the round.
-    const pair = `<div style="display:flex;gap:12px;padding:40px">${card("a")}${card("b")}</div>`;
-    expect(await scan(`<div style="position:fixed;z-index:9;inset:0;pointer-events:none"></div>${pair}`)).toEqual([]);
-    expect(captures).toBe(3);
-    expect(await scan(`<div style="position:fixed;z-index:9;left:152px;top:0;width:100px;height:200px;background:#fff"></div>${pair}`)).toEqual([]);
-    expect(captures).toBeGreaterThan(3);
-    expect(await scan(`<div style="position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
-    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}${gap}${card("b", leak)}${space}`)).toEqual(["div#b"]);
-    expect(await scan(`<div style="position:relative;height:400px"><div style="position:absolute;inset:0 0 auto;${bar}"></div><div style="height:400px;overflow:auto">${space}${card("a", leak)}${space}</div></div>`)).toEqual(["div#a"]);
-    expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a", '<div style="position:absolute;left:0;top:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#a"]);
-    expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a")}<div style="height:248px"></div>${card("b", '<div style="position:absolute;left:0;bottom:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#b"]);
-    // A bar no position gives away.
-    expect(await scan(`<div style="display:grid;height:400px"><div style="grid-area:1/1;overflow:auto;min-height:0">${space}${card("a", leak)}${space}</div><div style="grid-area:1/1;align-self:start;${bar}"></div></div>`)).toEqual(["div#a"]);
-    // One in view that the middle would hide stays where it was.
-    expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
-    // A bar that appears once the page has scrolled.
-    const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
-    addEventListener("scroll", appear);
-    try {
-      expect(await scan(`<div id="late" style="display:none;position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
-    } finally {
-      removeEventListener("scroll", appear);
+    if (part === "covered") {
+      // A title its own box cuts off is no paint past the card, so the cards still share a round.
+      const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
+      expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
+      expect(captures).toBe(3);
+      // Neither does an empty layer over the window, as a toast library leaves. A painted one keeps the card under it out of the round.
+      const pair = `<div style="display:flex;gap:12px;padding:40px">${card("a")}${card("b")}</div>`;
+      expect(await scan(`<div style="position:fixed;z-index:9;inset:0;pointer-events:none"></div>${pair}`)).toEqual([]);
+      expect(captures).toBe(3);
+      expect(await scan(`<div style="position:fixed;z-index:9;left:152px;top:0;width:100px;height:200px;background:#fff"></div>${pair}`)).toEqual([]);
+      expect(captures).toBeGreaterThan(3);
+      expect(await scan(`<div style="position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
+      expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}${gap}${card("b", leak)}${space}`)).toEqual(["div#b"]);
+      expect(await scan(`<div style="position:relative;height:400px"><div style="position:absolute;inset:0 0 auto;${bar}"></div><div style="height:400px;overflow:auto">${space}${card("a", leak)}${space}</div></div>`)).toEqual(["div#a"]);
+      expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a", '<div style="position:absolute;left:0;top:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#a"]);
+      expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a")}<div style="height:248px"></div>${card("b", '<div style="position:absolute;left:0;bottom:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#b"]);
+      // A bar no position gives away.
+      expect(await scan(`<div style="display:grid;height:400px"><div style="grid-area:1/1;overflow:auto;min-height:0">${space}${card("a", leak)}${space}</div><div style="grid-area:1/1;align-self:start;${bar}"></div></div>`)).toEqual(["div#a"]);
+      // One in view that the middle would hide stays where it was.
+      expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
+      // One in view under a bar is looked at again after the tall card around it, whose scroll uncovers it.
+      expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div><div id="tall" style="position:relative;width:200px;height:${innerHeight * 1.5}px;background:#dde;${shape}"><div style="position:absolute;left:40px;top:${innerHeight - 100}px">${card("b", leak)}</div></div>`)).toEqual(["div#b"]);
+      // One a header covers at the start is read where the scrolls to the ones before it leave it clear.
+      const bars = `<div style="position:fixed;z-index:9;inset:0 0 auto;${bar}"></div><div style="position:fixed;z-index:9;inset:auto 0 0;${bar}"></div>`;
+      const start = innerHeight;
+      for (const [of, leaks] of [["", ["div#b"]], [leak, ["div#a", "div#b"]]] as const) {
+        root.innerHTML = `${bars}<div style="position:relative;height:${innerHeight * 4}px">${at("z", 20, start - innerHeight * 0.4, "")}${at("a", 20, start + innerHeight * 0.25, of)}${at("b", 200, start + 10, leak)}</div>`;
+        scrollTo(0, start);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(leaks);
+        expect(scrollY).toBe(start);
+      }
+      scrollTo(0, 0);
     }
-    // Only the end of a strip that starts inside the card is under the bar.
-    expect(await scan(`<div style="position:fixed;z-index:9;inset:0 0 auto;height:32px;background:#fff"></div>${space}${card("a", '<div style="position:absolute;left:10px;top:-10px;width:6px;height:70px;background:#f40"></div>')}${space}`)).toEqual(["div#a"]);
-    // A leak found in a shared round is looked at again where it can be seen, though another surface moved the page between.
-    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}<div style="position:relative;width:100px;margin-top:20px">${card("c")}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div><div style="height:${innerHeight - 372}px"></div>${card("b", leak)}${space}`)).toContain("div#b");
+    if (part === "popups") {
+      // A fixed panel's scroll closes an open menu, so the panel waits for its turn: with the menu in view or half below the window, and
+      // with what is in view in the menu covered until the page scrolls.
+      const panel = `<div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:200px;overflow:auto">${space}${card("p")}</div>`;
+      const closeMenu = (event: Event) => { if ((event.target as Element).id === "panel") root.querySelector("#menu")?.remove(); };
+      const uncover = () => { root.querySelector<HTMLElement>("#cover")?.style.setProperty("display", scrollY > 10 ? "none" : "block"); };
+      document.addEventListener("scroll", closeMenu, true);
+      addEventListener("scroll", uncover);
+      for (const top of [0, innerHeight - 100]) {
+        expect(await scan(`<div id="menu" style="position:absolute;left:0;top:${top}px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>${panel}`)).toEqual(["div#i"]);
+      }
+      expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="menu" style="position:absolute;left:0;top:${innerHeight - 100}px;width:140px">${card("b", leak)}</div>${panel}<div id="cover" style="position:fixed;z-index:9;left:0;bottom:0;width:140px;height:120px;background:#fff"></div>`)).toEqual(["div#b"]);
+      document.removeEventListener("scroll", closeMenu, true);
+      removeEventListener("scroll", uncover);
+      // A popup that follows its trigger off the window is back when the page is, so what its scroller hides is read then.
+      addEventListener("scroll", follow);
+      expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="popup" style="position:fixed;left:200px;top:20px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`)).toEqual(["div#i"]);
+      removeEventListener("scroll", follow);
+      // So is one placed on the page, whose trigger is in a pane that scrolls.
+      const followPane = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - root.querySelector("#pane")!.scrollTop}px`; };
+      document.addEventListener("scroll", followPane, true);
+      const hidden = `width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`;
+      expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
+      document.removeEventListener("scroll", followPane, true);
+    }
+    if (part === "returning slides") {
+      // One that slides back, at once or after a delay, is read once it is there, and one still sliding after 3 s is left out, though
+      // the end of its slide is so slow that it looks still. One that jumps back with a
+      // countdown running on it is read, as are two that fade out where they are, and one whose top alone is cut off.
+      const away = `translateY(${innerHeight}px)`;
+      for (const [property, gone, back, found] of [
+        ["transform", away, "600ms linear", ["div#i"]],
+        ["transform", away, "100ms linear 600ms", ["div#i"]],
+        ["transform", away, "90s cubic-bezier(0, 1, 0, 1)", []],
+        ["transform", away, "0s", ["div#i"]],
+        ["opacity", "0", "0s", ["div#i"]],
+        ["transform", "translateY(-90px)", "0s", ["div#i"]],
+      ] as const) {
+        const slide = () => {
+          const tray = root.querySelector<HTMLElement>("#tray")!;
+          tray.style.transition = scrollY > 10 ? "none" : `${property} ${back}`;
+          tray.style.setProperty(property, scrollY > 10 ? gone : property === "opacity" ? "1" : "none");
+        };
+        addEventListener("scroll", slide);
+        const top = property === "transform" && gone !== away ? '<div style="position:absolute;left:0;top:0;width:100px;height:20px;background:#f40"></div>' : leak;
+        expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:${property === "opacity" ? 200 : 100}px;overflow:auto${back === "0s" && gone === away ? ";animation:ouro-test-countdown 60s linear" : ""}">${space}${property === "opacity" ? card("h") : ""}${card("i", top)}</div><style>@keyframes ouro-test-countdown { to { --left: 0 } }</style>`)).toEqual(found);
+        removeEventListener("scroll", slide);
+      }
+    }
+    if (part === "returning stagger") {
+      // Two that fade back at different times are each read once they show, so the first's round doesn't settle the second.
+      const stagger = () => {
+        for (const [id, back] of [["h", "100ms"], ["i", "1200ms"]] as const) {
+          const popup = root.querySelector<HTMLElement>(`#${id}`)!.parentElement!;
+          popup.style.transition = scrollY > 10 ? "none" : `opacity 0s ${back}`;
+          popup.style.opacity = scrollY > 10 ? "0" : "1";
+          if (scrollY > 10) popup.querySelector<HTMLElement>("[hidden]")?.removeAttribute("hidden");
+        }
+      };
+      addEventListener("scroll", stagger);
+      const faded = (id: string, left: number) => `<div style="position:fixed;left:${left}px;top:20px">${card(id, leak.replace("<div", "<div hidden"))}</div>`;
+      expect(await scan(`${below}${faded("h", 130)}${faded("i", 260)}`)).toEqual(["div#h", "div#i"]);
+      // So is one whose fill is a child's.
+      const filled = faded("i", 260).replace("background:#eef4fa;", "");
+      expect(await scan(`${below}${faded("h", 130)}${filled}`)).toEqual(["div#h", "div#i"]);
+      removeEventListener("scroll", stagger);
+    }
+    if (part === "returning") {
+      // A bar that is hidden after a scroll is settled in the round before it. Its own shots, the only ones that start at it, never match.
+      let turns = 0;
+      const hide = () => { if (scrollY > 10) root.classList.add("scrolled"); };
+      addEventListener("scroll", hide);
+      captured = ({ x }) => {
+        const surface = root.querySelector<HTMLElement>("#b")!;
+        const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
+        if (root.classList.contains("scrolled") && x > 110 && !masked) root.classList.toggle("showing", ++turns % 2 === 1);
+      };
+      expect(await scan(`${below}<div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#07c8;${shape}">${leak}</div><style>.scrolled:not(.showing) #b { opacity: 0 } :not(.showing) > #b > div { visibility: hidden }</style>`)).toEqual([]);
+      expect(turns).toBeGreaterThan(1);
+      root.classList.remove("scrolled", "showing");
+      captured = () => { };
+      removeEventListener("scroll", hide);
+      // One that won't hold still before or after the page's own order, and is off the window in its turn, doesn't fail the scan.
+      let shots = 0;
+      addEventListener("scroll", follow);
+      captured = () => {
+        const surface = root.querySelector<HTMLElement>("#i")!;
+        const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
+        (surface.firstElementChild as HTMLElement).style.visibility = scrollY === 0 && !masked && ++shots % 2 ? "hidden" : "visible";
+      };
+      for (const glass of ["", "backdrop-filter:blur(4px)"]) {
+        shots = 0;
+        expect(await scan(`${below}<div id="popup" style="position:fixed;left:200px;top:20px"><div id="i" style="position:relative;width:100px;height:60px;background:#eef4fa80;${shape};${glass}">${leak}</div></div>`)).toEqual([]);
+        expect(shots).toBeGreaterThan(4);
+      }
+      captured = () => { };
+      removeEventListener("scroll", follow);
+      // A bar that appears once the page has scrolled.
+      const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
+      addEventListener("scroll", appear);
+      try {
+        expect(await scan(`<div id="late" style="display:none;position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
+      } finally {
+        removeEventListener("scroll", appear);
+      }
+      // Only the end of a strip that starts inside the card is under the bar.
+      expect(await scan(`<div style="position:fixed;z-index:9;inset:0 0 auto;height:32px;background:#fff"></div>${space}${card("a", '<div style="position:absolute;left:10px;top:-10px;width:6px;height:70px;background:#f40"></div>')}${space}`)).toEqual(["div#a"]);
+      // A leak found in a shared round is looked at again where it can be seen, though another surface moved the page between.
+      expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}<div style="position:relative;width:100px;margin-top:20px">${card("c")}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div><div style="height:${innerHeight - 372}px"></div>${card("b", leak)}${space}`)).toContain("div#b");
+    }
   } finally {
     state.__ouroPaintCapture = capture;
     scrollTo(0, 0);
