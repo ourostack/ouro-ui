@@ -173,6 +173,39 @@ describe("OuroScreen's fade between pages", () => {
     expect(field().value).toBe("");
   });
 
+  it.each(["no-preference", "reduce"] as const)("tells the app what was typed before a press on the next page, also where both have a field of that name: motion %s", async (reducedMotion) => {
+    await commands.emulateMedia({ reducedMotion });
+    const form = (id: string) => screen(id, {}, [node("name", "Screen.TextField", { label: "Name", text: "" }), node(`${id}-button`, "Screen.Button", { label: "Next" })]);
+    const field = (id: string) => pageOf(id).querySelector("input")!;
+    const change = { id: "name", event: "change", value: { text: "Kip", edit: 1 } };
+    const press = { id: "Two-button", event: "press", origin: "keyboard" };
+    await show(form("One"));
+    await act(() => userEvent.fill(field("One"), "Kip"));
+    await show(form("Two"));
+    hold();
+    expect(field("Two").value).toBe("");
+    pageOf("Two").querySelector("button")!.focus();
+    await act(() => userEvent.keyboard("{Enter}"));
+    await expect.poll(() => onEvent.mock.calls.length).toBe(2);
+    expect(onEvent.mock.calls).toEqual([[change], [press]]);
+    await act(() => userEvent.keyboard("{Enter}"));
+    await expect.poll(() => onEvent.mock.calls.length).toBe(3);
+    expect(onEvent.mock.calls[2]).toEqual([press]);
+  });
+
+  it("doesn't tell the app again what it heard before the page went", async () => {
+    const form = (id: string) => screen(id, {}, [node("name", "Screen.TextField", { label: "Name", text: "" }), node(`${id}-button`, "Screen.Button", { label: "Next" })]);
+    await show(form("One"));
+    await act(() => userEvent.fill(pageOf("One").querySelector("input")!, "Kip"));
+    await expect.poll(() => onEvent.mock.calls.length).toBe(1);
+    await show(form("Two"));
+    hold();
+    pageOf("Two").querySelector("button")!.focus();
+    await act(() => userEvent.keyboard("{Enter}"));
+    await expect.poll(() => onEvent.mock.calls.map(([{ event }]) => event)).toContain("press");
+    expect(onEvent.mock.calls.map(([{ event }]) => event)).toEqual(["change", "press"]);
+  });
+
   it("leaves a page where it was scrolled to, starts the new one at its top, and brings the first back to its place", async () => {
     await show(tall("One"));
     window.scrollTo(0, 700);
