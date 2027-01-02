@@ -158,6 +158,15 @@
     "test/fixtures/hx-components/update-surface.spec.json": {
       "from": "dist/hx/components/update-surface.spec.json",
       "sha256": "ed9d88530f140974389c2e2123e2d51e210f2c67d953754223d1437bb817478e"
+    },
+    "test/fixtures/hx-components/two-pages.spec.json": {
+      "from": "standard/hx/components/two-pages.spec.json",
+      "sha256": "2a816780bbc74ee6b2b1da3fd625430ad21b35d292f9b3e223e85bf186462224"
+    },
+    "test/fixtures/hx-components/toast.spec.json": {
+      "coreTag": "v1.18.43",
+      "from": "standard/hx/components/toast.spec.json",
+      "sha256": "2c5ea61e4a6de24e8489f1502041d38955d995482ee5e2ceae03e575cfd4d071"
     }
   }
 }
