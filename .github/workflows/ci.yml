@@ -1884,10 +1884,16 @@ jobs:
     # shard. The artifact's name is the commit's tree, so a shard downloads the dist this tree builds and nothing
     # can use another tree's. Runs on ubuntu-latest (site:build needs no browser) and omits site/dist/brand (83 MB
     # of git-tracked art already on disk in every design shard's checkout under site/public/brand).
-    needs: [plan, yield]
+    #
+    # One job, so it runs beside the yield rather than after it: on a pull request it also judges the page sizes, and one
+    # that is off fails before the shards take their runners, not in an e2e shard an hour and a half later (#8009).
+    needs: [plan]
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.design != 'false' }}
     runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || 'ubuntu-latest' }}
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read # the base commit's size reports, artifacts of the run that measured its tree (scripts/size-gate.mjs)
     steps:
       # Its checkout needs the base commit (HEAD^1), which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -1952,6 +1958,14 @@ jobs:
         timeout-minutes: 5
         run: pnpm i --frozen-lockfile
       - run: pnpm site:build
+      # The e2e shard that runs catalog.spec.ts still judges these and decides, so a change that skips it (the plan's `heavy`)
+      # skips this too. With no base report, the ceilings decide here.
+      - name: Page sizes and ceiling raises, before the shards start
+        if: github.event_name == 'pull_request' && needs.plan.outputs.heavy != 'skip'
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/size-early.mjs
       # Every page's art, icons and link previews against the brand, on the build, so the hourly brand audit needs only
       # the live home page. The audit is the one at the commit the site's art was copied from.
       - name: Brand audit of the built site

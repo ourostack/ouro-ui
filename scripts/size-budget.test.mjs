@@ -19,6 +19,7 @@ test("the CSS ceilings are read in bytes for every kind of page, written in KiB 
     docsShell: 31386,
     docsPage: 38 * 1024,
   });
+  assert.deepEqual(readCeilings("const CSS_CEILINGS = { voyage: 61_588, docs: 64648 + 97 } as const;"), { voyage: 61_588, docs: 64_745 }, "a raise folded in as a sum (ceiling-fold.mjs)");
   assert.throws(() => readCeilings("const other = 1;"), /no CSS_CEILINGS/);
 });
 

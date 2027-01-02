@@ -792,7 +792,7 @@ function ScreenDrawing({ drawing, send, sendTyped, close, drawings, parts }: Omi
           there={there.includes(node)}
           onClose={() => close(id, drawing)}
           // A sheet that was there from the start has nothing to give focus back to.
-          onDown={() => {
+          onSettled={() => {
             const root = parts.root.current!;
             queueMicrotask(() => focusRegion(root));
           }}
