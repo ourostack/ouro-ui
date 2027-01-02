@@ -1,0 +1,600 @@
+name: probe 8056
+on:
+  push:
+    branches:
+      - probe/8056-rebuild-is-setup
+permissions:
+  contents: read
+  packages: read
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: http.version
+  GIT_CONFIG_VALUE_0: HTTP/1.1
+jobs:
+  install-shard:
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' ||
+      'ubuntu-24.04' }}
+    timeout-minutes: 30
+    permissions:
+      packages: read
+      contents: read
+      issues: read
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - shadcn
+          - ouro
+        preset:
+          - nova
+        shard:
+          - 4
+    name: install (${{ matrix.variant }}, 4/10)
+    env:
+      FULL: ${{ needs.plan.outputs.full != 'false' }}
+      COMPONENTS: ${{ needs.plan.outputs.components }}
+      OURO_PRESET: ${{ matrix.preset }}
+      OURO_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 ||
+        needs.plan.outputs.install_shard_count || 10 }}
+      OURO_APP: /tmp/ouro-app
+      PASSED: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-${{
+        matrix.shard }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: >
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 1
+          minute or failed; checking out once more (ourostack/ouro-ui#1765). The
+          traces of its HTTP requests and packets follow."
+
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - name: actions/checkout stalled again; clear it for a last try (#1765)
+        if: steps.checkout-again.outcome == 'failure'
+        run: >
+          echo "::warning title=actions/checkout stalled again::Its fetch ran
+          past 1 minute or failed; checking out a last time
+          (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets
+          follow."
+
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-last
+        if: steps.checkout-again.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - name: actions/checkout stalled three times; unpack the commit's tarball instead
+          (#1765)
+        if: steps.checkout-last.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: >
+          # The jobs that call this step run on a hosted runner or in
+          Playwright's image, which has no gh but has Node on its PATH (checked
+          in the pinned image as the job's user); a JSON reader is checked
+          first, so a missing one fails before the workspace is emptied.
+
+          command -v node >/dev/null || { echo "::error title=No JSON
+          reader::The tarball step reads the commit's tree from the API's JSON
+          with node, and this environment has none (ourostack/ouro-ui#1765).";
+          exit 1; }
+
+          echo "::warning title=actions/checkout stalled three times::Its fetch
+          ran past 1 minute or failed on every try; unpacking the commit's
+          tarball instead, which needs no git fetch (ourostack/ouro-ui#1765).
+          The traces of its HTTP requests and packets follow."
+
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+
+          find "${GITHUB_WORKSPACE:?}" -mindepth 1 -delete
+
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20
+          --max-time 300 -H "Authorization: Bearer $GH_TOKEN" -o
+          "$RUNNER_TEMP/src.tar.gz"
+          "https://api.github.com/repos/$REPO/tarball/$SHA"
+
+          tar -xzf "$RUNNER_TEMP/src.tar.gz" --strip-components=1 -C
+          "$GITHUB_WORKSPACE"
+
+          cd "$GITHUB_WORKSPACE" || exit 1
+
+          git init -q
+
+          git add --all --force
+
+          git -c "user.name=github-actions[bot]" -c
+          "user.email=41898282+github-actions[bot]@users.noreply.github.com" -c
+          commit.gpgsign=false commit -q -m "tarball of $SHA"
+
+          reply=$(curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20
+          --max-time 60 -H "Authorization: Bearer $GH_TOKEN"
+          "https://api.github.com/repos/$REPO/git/commits/$SHA")
+
+          want=$(REPLY="$reply" node -e 'let t; try { t =
+          JSON.parse(process.env.REPLY)?.tree?.sha; } catch (e) {
+          console.error("::error title=Commit reply is not JSON::" + e.message +
+          " (ourostack/ouro-ui#1765)."); process.exit(1); } if (typeof t !==
+          "string" || !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(t)) {
+          console.error("::error title=No tree in the commit reply::The API did
+          not return a 40 or 64 character tree sha for the commit
+          (ourostack/ouro-ui#1765)."); process.exit(1); } console.log(t);')
+
+          got=$(git rev-parse 'HEAD^{tree}')
+
+          if [ "$got" != "$want" ]; then
+            echo "::error title=Tarball tree differs::The unpacked tree $got is not the tree of $SHA, $want (ourostack/ouro-ui#1765)."
+            exit 1
+          fi
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        continue-on-error: true
+      - name: pnpm setup failed; trying it once more (#1911)
+        if: steps.pnpm.outcome == 'failure'
+        run: echo "::warning title=pnpm setup failed::pnpm/action-setup could not
+          install pnpm (ourostack/ouro-ui#1911); setting it up once more."
+      - if: steps.pnpm.outcome == 'failure'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES
+          feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once
+          more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{
+            '-forced-missing' }}
+          path: ${{ runner.temp }}/prepared
+      - id: app2
+        if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{
+            '-forced-missing' }}
+          path: ${{ runner.temp }}/prepared
+      - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
+        run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname
+          "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: >
+          echo "::warning::the prepared app's download failed twice (blob host
+          stall, #5542): building the app in this job instead, which is slower
+          but does not depend on the download."
+      - name: Build the app here
+        if: steps.app2.outcome == 'failure'
+        timeout-minutes: 12
+        env:
+          VARIANT: ${{ matrix.variant }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          OURO_PREPARE_ONLY: "1"
+          OURO_SKIP_CHECKS: "1"
+        run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+      - name: Install test
+        timeout-minutes: 12
+        env:
+          VARIANT: ${{ matrix.variant }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          OURO_REUSE_APP: "1"
+          WATCHDOG_SECONDS: 660
+          OURO_CI_JOB_BUDGET_MS: "1800000"
+          OURO_TIMINGS_DIR: ${{ runner.temp }}/timings
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
+
+          scripts/watchdog.sh "$WATCHDOG_SECONDS"
+          "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT"
+          "$OURO_APP" "$REF"
+
+          mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" >
+          "$RUNNER_TEMP/passed/$PASSED"
+      - uses: ./.github/actions/upload-artifact
+        with:
+          name: ${{ env.PASSED }}
+          path: ${{ runner.temp }}/passed/
+          if-no-files-found: error
+          retention-days: 1
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: timings-install-${{ matrix.variant }}-${{ matrix.preset }}-${{
+            matrix.shard }}
+          path: ${{ runner.temp }}/timings/
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: failure()
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
+          path: |
+            ${{ env.OURO_APP }}/src/index.css
+            ${{ env.OURO_APP }}/components.json
+            ${{ env.OURO_APP }}/package.json
+            ${{ env.OURO_APP }}/playwright-report/
+            ${{ env.OURO_APP }}/test-results/
+            ${{ env.OURO_APP }}/.vitest/attachments/
+            ${{ env.OURO_APP }}/.vitest/traces/
+            ${{ runner.temp }}/watchdog/
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - if: always()
+        name: Verdict
+        run: echo "${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+    continue-on-error: true
+  install-checks:
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' ||
+      'ubuntu-24.04' }}
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - shadcn
+        preset:
+          - nova
+        ax:
+          - 1
+          - 2
+    name: install checks (shadcn, nova, ${{ matrix.ax }})
+    env:
+      OURO_PRESET: ${{ matrix.preset }}
+      OURO_APP: /tmp/ouro-app
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: >
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 1
+          minute or failed; checking out once more (ourostack/ouro-ui#1765). The
+          traces of its HTTP requests and packets follow."
+
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - name: actions/checkout stalled again; clear it for a last try (#1765)
+        if: steps.checkout-again.outcome == 'failure'
+        run: >
+          echo "::warning title=actions/checkout stalled again::Its fetch ran
+          past 1 minute or failed; checking out a last time
+          (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets
+          follow."
+
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        continue-on-error: true
+      - name: pnpm setup failed; trying it once more (#1911)
+        if: steps.pnpm.outcome == 'failure'
+        run: echo "::warning title=pnpm setup failed::pnpm/action-setup could not
+          install pnpm (ourostack/ouro-ui#1911); setting it up once more."
+      - if: steps.pnpm.outcome == 'failure'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES
+          feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once
+          more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{
+            '-forced-missing' }}
+          path: ${{ runner.temp }}/prepared
+      - id: app2
+        if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{
+            '-forced-missing' }}
+          path: ${{ runner.temp }}/prepared
+      - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
+        run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname
+          "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: >
+          echo "::warning::the prepared app's download failed twice (blob host
+          stall, #5542): building the app in this job instead, which is slower
+          but does not depend on the download."
+      - name: Build the app here
+        if: steps.app2.outcome == 'failure'
+        timeout-minutes: 12
+        env:
+          VARIANT: ${{ matrix.variant }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          OURO_PREPARE_ONLY: "1"
+          OURO_SKIP_CHECKS: "1"
+        run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+      - name: Check the app
+        env:
+          VARIANT: ${{ matrix.variant }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          OURO_CHECK_ONLY: "1"
+          OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && matrix.preset == 'nova' &&
+            format('{0}/2', matrix.ax) || '' }}
+        run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+      - if: always()
+        name: Verdict
+        run: echo "${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        name: Verdict
+        run: echo "${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+    continue-on-error: true
+  install-checks-ouro:
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' ||
+      'ubuntu-24.04' }}
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        variant:
+          - ouro
+        preset:
+          - nova
+        ax:
+          - 1
+    name: install checks (ouro, nova, ${{ matrix.ax }})
+    env:
+      OURO_PRESET: ${{ matrix.preset }}
+      OURO_APP: /tmp/ouro-app
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: >
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 1
+          minute or failed; checking out once more (ourostack/ouro-ui#1765). The
+          traces of its HTTP requests and packets follow."
+
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - name: actions/checkout stalled again; clear it for a last try (#1765)
+        if: steps.checkout-again.outcome == 'failure'
+        run: >
+          echo "::warning title=actions/checkout stalled again::Its fetch ran
+          past 1 minute or failed; checking out a last time
+          (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets
+          follow."
+
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - id: pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        continue-on-error: true
+      - name: pnpm setup failed; trying it once more (#1911)
+        if: steps.pnpm.outcome == 'failure'
+        run: echo "::warning title=pnpm setup failed::pnpm/action-setup could not
+          install pnpm (ourostack/ouro-ui#1911); setting it up once more."
+      - if: steps.pnpm.outcome == 'failure'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - name: pnpm install failed; trying it once more (#1914)
+        if: steps.install.outcome == 'failure'
+        run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES
+          feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once
+          more."
+      - if: steps.install.outcome == 'failure'
+        run: pnpm i --frozen-lockfile
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{
+            '-forced-missing' }}
+          path: ${{ runner.temp }}/prepared
+      - id: app2
+        if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        timeout-minutes: 3
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}${{
+            '-forced-missing' }}
+          path: ${{ runner.temp }}/prepared
+      - name: Restore the prepared app
+        if: steps.app2.outcome != 'failure'
+        run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname
+          "$OURO_APP")"
+      - name: The prepared app did not download
+        if: steps.app2.outcome == 'failure'
+        run: >
+          echo "::warning::the prepared app's download failed twice (blob host
+          stall, #5542): building the app in this job instead, which is slower
+          but does not depend on the download."
+      - name: Build the app here
+        if: steps.app2.outcome == 'failure'
+        timeout-minutes: 12
+        env:
+          VARIANT: ${{ matrix.variant }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          OURO_PREPARE_ONLY: "1"
+          OURO_SKIP_CHECKS: "1"
+        run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+      - name: Check the app
+        env:
+          VARIANT: ${{ matrix.variant }}
+          REF: ${{ github.event.pull_request.head.sha || github.sha }}
+          OURO_CHECK_ONLY: "1"
+          OURO_AX_SHARD: ${{ matrix.variant == 'shadcn' && matrix.preset == 'nova' &&
+            format('{0}/2', matrix.ax) || '' }}
+        run: scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+      - if: always()
+        name: Verdict
+        run: echo "${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        name: Verdict
+        run: echo "${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+    continue-on-error: true
