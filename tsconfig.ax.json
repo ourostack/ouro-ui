@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "skipLibCheck": false
+  },
+  "include": ["registry/ouro/ax/**/*.ts", "registry/ouro/ax/**/*.mts"]
+}

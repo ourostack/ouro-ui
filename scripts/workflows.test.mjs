@@ -2455,7 +2455,7 @@ test("the release runs the public-registry tests with the script tests", () => {
 test("every ci.yml job that runs npm or npx resolves packages as published a day ago, as install-test.sh does", () => {
   const runsNpm = (job) => job.split("\n").some((line) => !/^\s*#/.test(line) && !/\becho\b/.test(line) && /(?:^|[\s;&|(])(?:npx|npm) /.test(line));
   const jobs = Object.entries(ciJobs()).filter(([, job]) => runsNpm(job));
-  assert.deepEqual(jobs.map(([id]) => id).sort(), [...installPreps, "lighthouse", "registry"]);
+  assert.deepEqual(jobs.map(([id]) => id).sort(), ["checks", ...installPreps, "lighthouse", "registry"]);
   for (const [id, job] of jobs) assert.match(job, /^ {6}- [&*]npm-day-old$/m, id);
   assert.match(workflow("ci.yml"), /^ {10}echo "npm_config_before=\$\(date -u -d '1 day ago' \+%Y-%m-%dT%H:%M:%SZ\)" >> "\$GITHUB_ENV"\n {10}echo "OURO_NPM_BEFORE_FILE=\$RUNNER_TEMP\/npm-before" >> "\$GITHUB_ENV"\n {10}echo "\$GITHUB_WORKSPACE\/scripts\/npm-cutoff" >> "\$GITHUB_PATH"$/m);
   assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
