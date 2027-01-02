@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T08:59:09.772Z",
+  "generatedAt": "2027-01-02T09:28:55.532Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -47,14 +47,14 @@
     },
     {
       "repo": "ourostack/anyhoo",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1507",
+          "current": "v1.3.1514",
           "latest": "v1.3.1514",
-          "behind": true
+          "behind": false
         },
         {
           "file": "project.yml",
@@ -66,15 +66,12 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.38",
+          "current": "v1.18.43",
           "latest": "v1.18.43",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1798,
-        "url": "https://github.com/ourostack/anyhoo/pull/1798"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -483,20 +480,17 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1510",
+          "current": "v1.3.1514",
           "latest": "v1.3.1514",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1153,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/1153"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ourostack.github.io",
