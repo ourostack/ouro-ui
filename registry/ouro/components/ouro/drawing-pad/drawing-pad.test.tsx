@@ -22,6 +22,8 @@ async function mount(element: ReactNode, style: Partial<CSSStyleDeclaration> = {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(element));
+  // Nobody can draw before the first frame, which sizes the paper.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   return { host, render: (next: ReactNode) => act(async () => root.render(next)), unmount: () => act(async () => root.unmount()) };
 }
 
@@ -320,6 +322,16 @@ describe("DrawingPad", () => {
     await press("Blue");
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why its controls are off: nothing is drawn, or it is busy", async () => {
+    const { render } = await mount(<DrawingPad label="Draw" undoLabel="Back" doneLabel="Send" />);
+    for (const name of ["Back", "Send"]) expect(button(name).ariaDescription).toBe("No lines");
+    expect(button("Blue").hasAttribute("aria-busy")).toBe(false);
+    await draw([0.2, 0.2], [0.8, 0.2]);
+    for (const name of ["Back", "Send"]) expect(button(name).hasAttribute("aria-description")).toBe(false);
+    await render(<DrawingPad label="Draw" undoLabel="Back" doneLabel="Send" busy />);
+    for (const name of ["Blue", "Send"]) expect(button(name).getAttribute("aria-busy")).toBe("true");
   });
 
   it("can't be changed or sent again while it is busy", async () => {

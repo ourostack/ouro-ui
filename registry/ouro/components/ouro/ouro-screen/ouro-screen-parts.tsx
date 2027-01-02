@@ -425,6 +425,8 @@ export interface ScreenSheetProps {
   there: boolean;
   /** Tells the app that the person closed it. Settles once the app has answered or core has refused. */
   onClose: () => Promise<void>;
+  /** It is off the screen, its slide included. */
+  onDown: () => void;
   /** The tree leaves it out and it is off the screen. */
   onGone: () => void;
   footer: ReactNode;
@@ -432,7 +434,7 @@ export interface ScreenSheetProps {
 }
 
 /** @internal `OuroScreen`'s `Screen.Sheet`. */
-export function ScreenSheet({ node: { props: p }, label, there, onClose, onGone, footer, children }: ScreenSheetProps): JSX.Element {
+export function ScreenSheet({ node: { props: p }, label, there, onClose, onDown, onGone, footer, children }: ScreenSheetProps): JSX.Element {
   /** The person closed it and the app has yet to answer: it stays closed, whatever the tree says. */
   const [away, setAway] = useState(false);
   /** It is off the screen, its slide included. */
@@ -466,7 +468,10 @@ export function ScreenSheet({ node: { props: p }, label, there, onClose, onGone,
         setAway(true);
         void onClose().then(() => setAway(false));
       }}
-      onOpenChangeComplete={(next) => setDown(!next)}
+      onOpenChangeComplete={(next) => {
+        setDown(!next);
+        if (!next) onDown();
+      }}
       footer={footer}
     >
       {children}

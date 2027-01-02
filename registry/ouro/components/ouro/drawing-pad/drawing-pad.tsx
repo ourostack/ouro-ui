@@ -142,6 +142,7 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
   const [sending, setSending] = useState(false);
   const off = busy || sending;
   const empty = drawing.lines.length === 0;
+  const whyOff = empty ? words.lines(0) : undefined;
 
   const root = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -190,7 +191,7 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
       node.height = side;
       paint();
     };
-    fit();
+    // It reports the first size before the first paint, when reading it costs no layout.
     return observeSize(node, fit);
   },
   // Stryker disable next-line ArrayDeclaration: it never changes, so any constant list runs this once.
@@ -319,6 +320,7 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
             aria-label={words[name]}
             aria-pressed={drawing.pen === color}
             disabled={off}
+            aria-busy={off || undefined}
             data-slot="drawing-pad-pen"
             data-ouro-control="drawing-pad"
             data-ouro-part="pen"
@@ -330,10 +332,10 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
         ))}
       </div>
       <div data-slot="drawing-pad-actions" className={actionsClass}>
-        <Button variant="plain" tone="secondary" disabled={off || empty} onClick={undo}>
+        <Button variant="plain" tone="secondary" disabled={off || empty} aria-description={whyOff} onClick={undo}>
           <span data-slot="drawing-pad-undo-label" className="text-muted-foreground">{undoLabel}</span>
         </Button>
-        <Button className="grow" data-ouro-drawing-pad-done="" disabled={empty} loading={off} loadingLabel={words.loading} onClick={done}>
+        <Button className="grow" data-ouro-drawing-pad-done="" disabled={empty} aria-description={whyOff} loading={off} loadingLabel={words.loading} onClick={done}>
           {doneLabel}
         </Button>
       </div>

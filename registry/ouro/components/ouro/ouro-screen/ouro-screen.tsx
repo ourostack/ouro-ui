@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -145,6 +145,8 @@ interface OwnMoves {
 
 /** What one screen keeps by node id. `kept` and `own` last; the others last for one commit: `around` is the scrollers the screen is in, with whether a missing part cut them short, and `saved` the elements read so far. */
 interface Parts {
+  /** The screen's own element. */
+  root: RefObject<HTMLDivElement | null>;
   kept: Map<string, Kept>;
   around: Map<Element, Offset & { cut?: boolean }>;
   saved: Set<Element>;
@@ -462,26 +464,24 @@ function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
 }
 
 class ScreenRoot extends Component<{ className?: string | undefined; tree: ComposedNode | undefined; parts: Parts; children: ReactNode }> {
-  private readonly root = createRef<HTMLDivElement>();
-
   // React can move an element among its siblings without unmounting its slot, so read the places before it does.
   override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): ReturnType<typeof readPlace> {
     const { tree, parts } = this.props;
     // Stryker disable next-line ConditionalExpression: when nothing moves, reading the places only puts back what is there; not reading them saves the layout it forces.
     if (JSON.stringify(layout(previous)) !== JSON.stringify(layout(tree))) parts.kept.forEach((kept) => savePlace(parts, kept));
     // Stryker disable next-line ConditionalExpression: a tree that has not changed moves nothing; not reading the rows saves the layout it forces.
-    return tree === previous ? null : readPlace(this.root.current!, previous, tree);
+    return tree === previous ? null : readPlace(this.props.parts.root.current!, previous, tree);
   }
 
   override componentDidUpdate({ tree: previous }: { tree: ComposedNode | undefined }, _: unknown, place: ReturnType<typeof readPlace>): void {
     const { tree } = this.props;
-    if (place) keepPlace(this.root.current!, tree!, place);
+    if (place) keepPlace(this.props.parts.root.current!, tree!, place);
     // Another page starts at its top.
     else if (tree?.component === "Screen.Page" && previous && previous.id !== tree.id) window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   override render(): ReactNode {
-    return <div ref={this.root} data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
+    return <div ref={this.props.parts.root} data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
   }
 }
 
@@ -622,7 +622,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     tell(found);
   });
   // Stryker disable next-line UnaryOperator: `box` is read only once a control has lost focus, which sets it.
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null, lists: 0, parents: new Map() }, focus: null, selection: null, button: null, caret: null, box: -1, typing: new Map() }));
+  const [parts] = useState<Parts>(() => ({ root: createRef(), kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null, lists: 0, parents: new Map() }, focus: null, selection: null, button: null, caret: null, box: -1, typing: new Map() }));
   const sendTyped = useCallback((field: Typing) => {
     const { id, text, edit, tree: drawn } = field;
     clearTimeout(field.pause);
@@ -791,6 +791,11 @@ function ScreenDrawing({ drawing, send, sendTyped, close, drawings, parts }: Omi
           label={p["@label"] as string | undefined}
           there={there.includes(node)}
           onClose={() => close(id, drawing)}
+          // A sheet that was there from the start has nothing to give focus back to.
+          onDown={() => {
+            const root = parts.root.current!;
+            queueMicrotask(() => focusRegion(root));
+          }}
           // Stryker disable next-line ArrowFunction: without this a sheet that has gone stays in memory, closed, with nothing on the page.
           onGone={() => setSeen((now) => ({ ...now, sheets: now.sheets.filter((sheet) => sheet.id !== id) }))}
           footer={row?.length ? row.map((child) => draw(child, pen)) : undefined}

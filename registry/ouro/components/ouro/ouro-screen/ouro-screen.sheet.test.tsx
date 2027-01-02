@@ -124,6 +124,15 @@ describe("OuroScreen's sheet", () => {
     expect(document.activeElement).toBe(named("Draw your own"));
   });
 
+  it("gives focus to the screen when it was there from the start, so nothing had opened it", async () => {
+    await mount(<App open />);
+    await expect.poll(isOpen).toBe(true);
+    await settled();
+    await press("Close");
+    await gone();
+    await expect.poll(() => document.activeElement).toBe(document.querySelector('[data-ouro="ouro-screen"]'));
+  });
+
   it("slides away with what it held when the tree leaves it out", async () => {
     await mount(<App open sheet={sheetNode({}, [node("words", "Text", { text: "Pick one" }), button("pick", "Choose")])} answer={() => {}} />);
     await settled();
