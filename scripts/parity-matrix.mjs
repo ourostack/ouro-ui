@@ -171,13 +171,12 @@ export function pieceNames(id, files) {
   return PIECES.filter(({ cases }) => Object.entries(files).some(([path, text]) => pieceTest(id, cases).test(path) && new RegExp(`["/]${cases}\\.cases\\.json"`).test(text))).map(({ cases }) => cases);
 }
 
-/** The four platforms' rows: one per web component, then any component only another platform has. */
+/** The four platforms' rows, by name: one per component any platform has. Two parts added at once then land on lines apart. */
 export function componentMatrix({ names: web, folders = {} }, platforms) {
   const others = ["apple", "android", "windows"];
   const twin = (name) => (web.includes(name) ? name : (folders[name] ?? name));
   const byWeb = Object.fromEntries(others.map((id) => [id, new Map((platforms[id]?.components ?? []).map((component) => [twin(component.web), component.name]))]));
-  const names = [...web, ...others.flatMap((id) => [...byWeb[id].keys()]).filter((name) => !web.includes(name))];
-  return [...new Set(names)].map((name) => ({
+  return [...new Set([...web, ...others.flatMap((id) => [...byWeb[id].keys()])])].sort().map((name) => ({
     name,
     web: web.includes(name) ? name : null,
     apple: byWeb.apple.get(name) ?? null,
@@ -229,12 +228,8 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims, ga
   const components = componentMatrix(web, platforms);
   const claims = claimMatrix(componentClaims, actionClaims, platforms);
   const ids = ["web", "apple", "android", "windows"];
-  const have = (id) => components.filter((row) => row[id]).length;
   const mapped = (id) => claims.filter((row) => row[id] === "checked").length;
   const has = (part, id) => components.some((row) => row.name === part && row[id]);
-  const empty = components.flatMap((row) => ids.filter((id) => !row[id]).map((id) => ({ id, text: gapText(gaps, row.name, id, has) })));
-  const count = (id, start) => empty.filter((cell) => cell.id === id && cell.text.startsWith(start)).length;
-  const kinds = (id) => `${PLATFORM_NAMES[id]} ${count(id, "Not built")} not built yet, ${count(id, "Covered")} covered, ${count(id, "Doesn't")} not needed`;
   const kit = (id) => {
     if (id === "web") return "this repository";
     const platform = platforms[id];
@@ -246,14 +241,10 @@ export function renderMatrix({ web, platforms, componentClaims, actionClaims, ga
   const lines = [
     START,
     "",
-    // A blank line after each, so two kits' new versions don't conflict (#7302).
+    // A blank line after each, so two kits' new versions don't conflict (#7302). No count of components: two branches that
+    // each add one would write the same number, which merges cleanly and is one short (#8040).
     ...ids.flatMap((id) => [`- **${PLATFORM_NAMES[id]}:** ${kit(id)}`, ""]),
-    `Component names: ${ids.map((id) => `${PLATFORM_NAMES[id]} has ${have(id)} of ${components.length}`).join(", ")}.[^matrix]`,
-    "",
-    `Claim mappings: ${ids.map((id) => `${PLATFORM_NAMES[id]} ${mapped(id)} of ${claims.length}`).join(", ")}.[^matrix]`,
-    "",
-    `Components with no name there: ${ids.map(kinds).join("; ")}.[^matrix]`,
-    "",
+    ...ids.flatMap((id) => [`${PLATFORM_NAMES[id]} claims mapped: ${mapped(id)} of ${claims.length}.[^matrix]`, ""]),
     "### Component implementations (source names only)",
     "",
     `| Component | ${ids.map((id) => `${PLATFORM_NAMES[id]} name`).join(" | ")} |`,

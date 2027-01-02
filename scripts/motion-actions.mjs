@@ -436,13 +436,20 @@ export function updated(previous, stories, reason, date, measuredOn = previous?.
   return { actions, lowered: log, ...(measuredOn ? { sources: measuredOn } : {}), ...(seconds ? { seconds } : {}), ...(Object.keys(engines).length > 0 ? { engines } : {}), stories };
 }
 
+/**
+ * One value per component, each after its name and before a blank line. Git conflicts when two branches change lines that
+ * touch, so this keeps a new component apart from the new timings of the ones beside it. The comma has its own line, or
+ * adding the last component would change the line of the value before it.
+ */
+const perComponent = (values) => `{\n${Object.entries(values).map(([name, value]) => `    ${JSON.stringify(name)}:\n      ${JSON.stringify(value)}\n\n`).join("    ,\n")}  }`;
+
 /** The baseline file's text: one line per story attempt, so a change shows as the attempts it changes. */
 export const format = ({ actions: names, lowered: log, sources: measuredOn, seconds, engines, stories }) => [
   "{",
   `  "actions": ${JSON.stringify(names)},`,
   `  "lowered": ${JSON.stringify(log)},`,
-  ...(measuredOn ? [`  "sources": ${JSON.stringify(measuredOn)},`] : []),
-  ...(seconds ? [`  "seconds": ${JSON.stringify(seconds)},`] : []),
+  ...(measuredOn ? [`  "sources": ${perComponent(measuredOn)},`] : []),
+  ...(seconds ? [`  "seconds": ${perComponent(seconds)},`] : []),
   ...(engines ? [`  "engines": {`, Object.entries(engines).map(([engine, own]) => `    ${JSON.stringify(engine)}: {\n${Object.entries(own).map(([key, controls]) => `      ${JSON.stringify(key)}: ${JSON.stringify(controls)}`).join(",\n")}\n    }`).join(",\n"), "  },"] : []),
   `  "stories": {`,
   Object.entries(stories).map(([key, controls]) => `    ${JSON.stringify(key)}: ${JSON.stringify(controls)}`).join(",\n"),

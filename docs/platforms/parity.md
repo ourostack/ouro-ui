@@ -18,186 +18,188 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Windows:** [ourostack/ouro-ui-windows v0.36.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.36.0")
 
-Component names: Web has 158 of 170, Apple has 39 of 170, Android has 34 of 170, Windows has 40 of 170.[^matrix]
+Web claims mapped: 12 of 20.[^matrix]
 
-Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
+Apple claims mapped: 17 of 20.[^matrix]
 
-Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
+Android claims mapped: 12 of 20.[^matrix]
+
+Windows claims mapped: 12 of 20.[^matrix]
 
 ### Component implementations (source names only)
 
 | Component | Web name | Apple name | Android name | Windows name |
 |---|---|---|---|---|
-| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | `OuroButton` | `OuroButton` |
-| [text](https://ui.ouroboros.bot/docs/text/) | `text` | Covered by SwiftUI's Text | Covered by Compose's Text | Covered by WinUI's TextBlock |
-| [heading](https://ui.ouroboros.bot/docs/heading/) | `heading` | Covered by SwiftUI's Text with a header trait | Covered by Compose's Text with heading semantics | Covered by WinUI's TextBlock with a heading level |
-| [sheet](https://ui.ouroboros.bot/docs/sheet/) | `sheet` | `OuroSheet` | `OuroSheet` | `OuroSheet` |
-| [dialog](https://ui.ouroboros.bot/docs/dialog/) | `dialog` | `OuroDialog` | `OuroDialog` | `OuroDialog` |
-| [confirm-dialog](https://ui.ouroboros.bot/docs/confirm-dialog/) | `confirm-dialog` | `OuroConfirmDialog` | `OuroConfirmDialog` | `OuroConfirmDialog` |
-| [field](https://ui.ouroboros.bot/docs/field/) | `field` | `OuroField` | `OuroField` | `OuroField` |
-| [fieldset](https://ui.ouroboros.bot/docs/fieldset/) | `fieldset` | Covered by SwiftUI's Section | Not built yet | Not built yet |
-| [link](https://ui.ouroboros.bot/docs/link/) | `link` | Covered by SwiftUI's Link | Covered by Compose's LinkAnnotation | Covered by WinUI's HyperlinkButton |
-| [text-field](https://ui.ouroboros.bot/docs/text-field/) | `text-field` | `OuroTextField` | `OuroTextField` | `OuroTextField` |
-| [text-area](https://ui.ouroboros.bot/docs/text-area/) | `text-area` | Not built yet | Not built yet | Not built yet |
-| [checkbox](https://ui.ouroboros.bot/docs/checkbox/) | `checkbox` | `OuroCheckbox` | `OuroCheckbox` | `OuroCheckbox` |
-| [checkbox-group](https://ui.ouroboros.bot/docs/checkbox-group/) | `checkbox-group` | Not built yet | Not built yet | Not built yet |
-| [radio-group](https://ui.ouroboros.bot/docs/radio-group/) | `radio-group` | Not built yet | Not built yet | Not built yet |
-| [switch](https://ui.ouroboros.bot/docs/switch/) | `switch` | `OuroSwitch` | `OuroSwitch` | `OuroSwitch` |
-| [form](https://ui.ouroboros.bot/docs/form/) | `form` | Not built yet | Not built yet | Not built yet |
-| [edit-sheet](https://ui.ouroboros.bot/docs/edit-sheet/) | `edit-sheet` | Not built yet | Not built yet | Not built yet |
-| [select](https://ui.ouroboros.bot/docs/select/) | `select` | `OuroSelect` | `OuroSelect` | `OuroSelect` |
-| [native-select](https://ui.ouroboros.bot/docs/native-select/) | `native-select` | Doesn't apply: it is the browser's own select | Doesn't apply: it is the browser's own select | Doesn't apply: it is the browser's own select |
-| [number-field](https://ui.ouroboros.bot/docs/number-field/) | `number-field` | Not built yet | Not built yet | Not built yet |
-| [slider](https://ui.ouroboros.bot/docs/slider/) | `slider` | Not built yet | Not built yet | Not built yet |
-| [combobox](https://ui.ouroboros.bot/docs/combobox/) | `combobox` | Not built yet | Not built yet | Not built yet |
-| [toaster](https://ui.ouroboros.bot/docs/toaster/) | `toaster` | `OuroToast` | Not built yet | Not built yet |
-| [spinner](https://ui.ouroboros.bot/docs/spinner/) | `spinner` | `OuroSpinner` | Not built yet | Not built yet |
-| [progress](https://ui.ouroboros.bot/docs/progress/) | `progress` | `OuroProgress` | Not built yet | Not built yet |
-| [skeleton](https://ui.ouroboros.bot/docs/skeleton/) | `skeleton` | `OuroSkeleton` | Not built yet | Not built yet |
+| [a2ui-surface](https://ui.ouroboros.bot/docs/a2ui-surface/) | `a2ui-surface` | `A2UISurface` | Covered by composed-surface, which reads A2UI messages | Covered by composed-surface, which reads A2UI messages |
+| [accordion](https://ui.ouroboros.bot/docs/accordion/) | `accordion` | Not built yet | Not built yet | Not built yet |
+| [agent-change](https://ui.ouroboros.bot/docs/agent-change/) | `agent-change` | Not built yet | Not built yet | Not built yet |
+| [agent-handoff](https://ui.ouroboros.bot/docs/agent-handoff/) | `agent-handoff` | Not built yet | Not built yet | Not built yet |
+| [agent-presence](https://ui.ouroboros.bot/docs/agent-presence/) | `agent-presence` | Not built yet | Not built yet | Not built yet |
+| [alert](https://ui.ouroboros.bot/docs/alert/) | `alert` | `OuroBanner` | Not built yet | Not built yet |
+| [app-window](https://ui.ouroboros.bot/docs/app-window/) | `app-window` | Not built yet | Not built yet | Not built yet |
+| [aspect-ratio](https://ui.ouroboros.bot/docs/aspect-ratio/) | `aspect-ratio` | Covered by SwiftUI's aspectRatio | Covered by Compose's aspectRatio | Not built yet |
+| [attachment](https://ui.ouroboros.bot/docs/attachment/) | `attachment` | Not built yet | Not built yet | Not built yet |
+| [attention-card](https://ui.ouroboros.bot/docs/attention-card/) | `attention-card` | Not built yet | Not built yet | Not built yet |
+| [auth-layout](https://ui.ouroboros.bot/docs/auth-layout/) | `auth-layout` | Not built yet | Not built yet | Not built yet |
+| [autocomplete](https://ui.ouroboros.bot/docs/autocomplete/) | `autocomplete` | Not built yet | Not built yet | Not built yet |
 | [avatar](https://ui.ouroboros.bot/docs/avatar/) | `avatar` | `OuroAvatar` | Not built yet | Not built yet |
 | [badge](https://ui.ouroboros.bot/docs/badge/) | `badge` | `OuroBadge` | `OuroBadge` | `OuroBadge` |
-| [alert](https://ui.ouroboros.bot/docs/alert/) | `alert` | `OuroBanner` | Not built yet | Not built yet |
-| [separator](https://ui.ouroboros.bot/docs/separator/) | `separator` | `OuroSeparator` | `OuroSeparator` | `OuroSeparator` |
-| [kbd](https://ui.ouroboros.bot/docs/kbd/) | `kbd` | Not built yet | Not built yet | Not built yet |
-| [popover](https://ui.ouroboros.bot/docs/popover/) | `popover` | Not built yet | Not built yet | Not built yet |
-| [tooltip](https://ui.ouroboros.bot/docs/tooltip/) | `tooltip` | Covered by SwiftUI's help modifier | Covered by Compose's TooltipBox | Covered by WinUI's ToolTip |
-| [hover-card](https://ui.ouroboros.bot/docs/hover-card/) | `hover-card` | Not built yet | Not built yet | Not built yet |
-| [menu](https://ui.ouroboros.bot/docs/menu/) | `menu` | Not built yet | Not built yet | Not built yet |
-| [command](https://ui.ouroboros.bot/docs/command/) | `command` | Not built yet | Not built yet | Not built yet |
-| [tabs](https://ui.ouroboros.bot/docs/tabs/) | `tabs` | `OuroTabs` | `OuroTabs` | `OuroTabs` |
-| [segmented-control](https://ui.ouroboros.bot/docs/segmented-control/) | `segmented-control` | `OuroSegmentedControl` | Not built yet | Not built yet |
-| [accordion](https://ui.ouroboros.bot/docs/accordion/) | `accordion` | Not built yet | Not built yet | Not built yet |
-| [collapsible](https://ui.ouroboros.bot/docs/collapsible/) | `collapsible` | Not built yet | Not built yet | Not built yet |
-| [show-more](https://ui.ouroboros.bot/docs/show-more/) | `show-more` | Not built yet | Not built yet | Not built yet |
+| [breadcrumb](https://ui.ouroboros.bot/docs/breadcrumb/) | `breadcrumb` | Not built yet | Not built yet | Covered by WinUI's BreadcrumbBar |
+| [build-chip](https://ui.ouroboros.bot/docs/build-chip/) | `build-chip` | Not built yet | Not built yet | Not built yet |
+| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | `OuroButton` | `OuroButton` |
+| [button-group](https://ui.ouroboros.bot/docs/button-group/) | `button-group` | Not built yet | Not built yet | Not built yet |
+| [calendar](https://ui.ouroboros.bot/docs/calendar/) | `calendar` | Not built yet | Not built yet | Not built yet |
 | [card](https://ui.ouroboros.bot/docs/card/) | `card` | `OuroCard` | `OuroCard` | `OuroCard` |
+| [carousel](https://ui.ouroboros.bot/docs/carousel/) | `carousel` | Not built yet | Not built yet | Not built yet |
+| [celebrate](https://ui.ouroboros.bot/docs/celebrate/) | `celebrate` | Not built yet | Not built yet | Not built yet |
+| centered | Not built yet | Not built yet | Not built yet | `OuroCentered` |
+| [chart](https://ui.ouroboros.bot/docs/chart/) | `chart` | Not built yet | Not built yet | Not built yet |
+| [chat-header](https://ui.ouroboros.bot/docs/chat-header/) | `chat-header` | Not built yet | Not built yet | Not built yet |
+| [checkbox](https://ui.ouroboros.bot/docs/checkbox/) | `checkbox` | `OuroCheckbox` | `OuroCheckbox` | `OuroCheckbox` |
+| [checkbox-group](https://ui.ouroboros.bot/docs/checkbox-group/) | `checkbox-group` | Not built yet | Not built yet | Not built yet |
+| [checklist](https://ui.ouroboros.bot/docs/checklist/) | `checklist` | Not built yet | Not built yet | Not built yet |
+| [choice-card](https://ui.ouroboros.bot/docs/choice-card/) | `choice-card` | Not built yet | Not built yet | Not built yet |
+| [code-block](https://ui.ouroboros.bot/docs/code-block/) | `code-block` | Not built yet | Not built yet | Not built yet |
+| [collapsible](https://ui.ouroboros.bot/docs/collapsible/) | `collapsible` | Not built yet | Not built yet | Not built yet |
+| [color-field](https://ui.ouroboros.bot/docs/color-field/) | `color-field` | Not built yet | Not built yet | Not built yet |
+| [color-scheme-toggle](https://ui.ouroboros.bot/docs/color-scheme-toggle/) | `color-scheme-toggle` | Not built yet | Not built yet | Not built yet |
+| [combobox](https://ui.ouroboros.bot/docs/combobox/) | `combobox` | Not built yet | Not built yet | Not built yet |
+| [command](https://ui.ouroboros.bot/docs/command/) | `command` | Not built yet | Not built yet | Not built yet |
+| [composed-surface](https://ui.ouroboros.bot/docs/composed-surface/) | `composed-surface` | `ComposedSurface` | `OuroComposedSurface` | `OuroComposedSurface` |
+| [composer](https://ui.ouroboros.bot/docs/composer/) | `composer` | `OuroComposer` | `OuroComposer` | `OuroComposer` |
+| [confirm-dialog](https://ui.ouroboros.bot/docs/confirm-dialog/) | `confirm-dialog` | `OuroConfirmDialog` | `OuroConfirmDialog` | `OuroConfirmDialog` |
+| [context-meter](https://ui.ouroboros.bot/docs/context-meter/) | `context-meter` | Not built yet | Not built yet | Not built yet |
+| [conversation-find](https://ui.ouroboros.bot/docs/conversation-find/) | `conversation-find` | Not built yet | Not built yet | Not built yet |
+| [conversation-list](https://ui.ouroboros.bot/docs/conversation-list/) | `conversation-list` | `OuroConversationList` | `OuroConversationList` | `OuroConversationList` |
+| [copy-button](https://ui.ouroboros.bot/docs/copy-button/) | `copy-button` | Not built yet | Not built yet | Not built yet |
+| [cover](https://ui.ouroboros.bot/docs/cover/) | `cover` | Not built yet | Not built yet | Not built yet |
+| [date-picker](https://ui.ouroboros.bot/docs/date-picker/) | `date-picker` | Not built yet | Not built yet | Not built yet |
+| [description-list](https://ui.ouroboros.bot/docs/description-list/) | `description-list` | `OuroDescriptionList` | `OuroDescriptionList` | `OuroDescriptionList` |
+| [dialog](https://ui.ouroboros.bot/docs/dialog/) | `dialog` | `OuroDialog` | `OuroDialog` | `OuroDialog` |
+| [edit-sheet](https://ui.ouroboros.bot/docs/edit-sheet/) | `edit-sheet` | Not built yet | Not built yet | Not built yet |
+| [emoji](https://ui.ouroboros.bot/docs/emoji/) | `emoji` | Not built yet | Not built yet | Not built yet |
+| [emoji-picker](https://ui.ouroboros.bot/docs/emoji-picker/) | `emoji-picker` | Not built yet | Not built yet | Not built yet |
+| [empty](https://ui.ouroboros.bot/docs/empty/) | `empty` | `OuroEmptyState` | Not built yet | Not built yet |
+| [family-bar](https://ui.ouroboros.bot/docs/family-bar/) | `family-bar` | Doesn't apply: it is the strip of links above a website's header | Doesn't apply: it is the strip of links above a website's header | Doesn't apply: it is the strip of links above a website's header |
+| [family-footer](https://ui.ouroboros.bot/docs/family-footer/) | `family-footer` | Doesn't apply: it is a website's footer | Doesn't apply: it is a website's footer | Doesn't apply: it is a website's footer |
+| [field](https://ui.ouroboros.bot/docs/field/) | `field` | `OuroField` | `OuroField` | `OuroField` |
+| [fieldset](https://ui.ouroboros.bot/docs/fieldset/) | `fieldset` | Covered by SwiftUI's Section | Not built yet | Not built yet |
+| [file-field](https://ui.ouroboros.bot/docs/file-field/) | `file-field` | Not built yet | Not built yet | Not built yet |
+| [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
+| [form](https://ui.ouroboros.bot/docs/form/) | `form` | Not built yet | Not built yet | Not built yet |
+| [freshness](https://ui.ouroboros.bot/docs/freshness/) | `freshness` | Not built yet | Not built yet | Not built yet |
+| [heading](https://ui.ouroboros.bot/docs/heading/) | `heading` | Covered by SwiftUI's Text with a header trait | Covered by Compose's Text with heading semantics | Covered by WinUI's TextBlock with a heading level |
+| [hero](https://ui.ouroboros.bot/docs/hero/) | `hero` | Not built yet | Not built yet | Not built yet |
+| [hover-card](https://ui.ouroboros.bot/docs/hover-card/) | `hover-card` | Not built yet | Not built yet | Not built yet |
+| ideas | Not built yet | Not built yet | Not built yet | `OuroIdeas` |
+| ideas-board | Not built yet | Not built yet | `OuroIdeasBoard` | Not built yet |
+| [image-cropper](https://ui.ouroboros.bot/docs/image-cropper/) | `image-cropper` | Not built yet | Not built yet | Not built yet |
+| [image-field](https://ui.ouroboros.bot/docs/image-field/) | `image-field` | Not built yet | Not built yet | Not built yet |
+| immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
+| [inspector](https://ui.ouroboros.bot/docs/inspector/) | `inspector` | Not built yet | Not built yet | Not built yet |
+| [install-prompt](https://ui.ouroboros.bot/docs/install-prompt/) | `install-prompt` | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app |
 | [item](https://ui.ouroboros.bot/docs/item/) | `item` | `OuroItem` | `OuroItem` | `OuroItem` |
 | [item-group](https://ui.ouroboros.bot/docs/item-group/) | `item-group` | `OuroItemGroup` | `OuroItemGroup` | `OuroItemGroup` |
-| [empty](https://ui.ouroboros.bot/docs/empty/) | `empty` | `OuroEmptyState` | Not built yet | Not built yet |
-| [scroll-area](https://ui.ouroboros.bot/docs/scroll-area/) | `scroll-area` | Covered by SwiftUI's ScrollView | Covered by Compose's scroll modifiers and lazy lists | Covered by WinUI's ScrollViewer |
-| [aspect-ratio](https://ui.ouroboros.bot/docs/aspect-ratio/) | `aspect-ratio` | Covered by SwiftUI's aspectRatio | Covered by Compose's aspectRatio | Not built yet |
-| [stack](https://ui.ouroboros.bot/docs/stack/) | `stack` | Covered by SwiftUI's VStack | Covered by Compose's Column | Covered by WinUI's StackPanel |
-| [row](https://ui.ouroboros.bot/docs/row/) | `row` | Not built yet | Covered by Compose's Row and FlowRow | Not built yet |
-| [navbar](https://ui.ouroboros.bot/docs/navbar/) | `navbar` | Covered by SwiftUI's navigation bar and toolbar | Covered by Compose's TopAppBar | Covered by WinUI's NavigationView with its pane on top |
-| [sidebar](https://ui.ouroboros.bot/docs/sidebar/) | `sidebar` | `OuroSidebar` | `OuroSidebar` | `OuroSidebar` |
-| [sidebar-layout](https://ui.ouroboros.bot/docs/sidebar-layout/) | `sidebar-layout` | Not built yet | Not built yet | Not built yet |
-| [stacked-layout](https://ui.ouroboros.bot/docs/stacked-layout/) | `stacked-layout` | Not built yet | Not built yet | Not built yet |
-| [auth-layout](https://ui.ouroboros.bot/docs/auth-layout/) | `auth-layout` | Not built yet | Not built yet | Not built yet |
-| [breadcrumb](https://ui.ouroboros.bot/docs/breadcrumb/) | `breadcrumb` | Not built yet | Not built yet | Covered by WinUI's BreadcrumbBar |
-| [pagination](https://ui.ouroboros.bot/docs/pagination/) | `pagination` | Not built yet | Not built yet | Not built yet |
-| [navigation-menu](https://ui.ouroboros.bot/docs/navigation-menu/) | `navigation-menu` | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header |
-| [table](https://ui.ouroboros.bot/docs/table/) | `table` | `OuroTable` | `OuroTable` | `OuroTable` |
-| [description-list](https://ui.ouroboros.bot/docs/description-list/) | `description-list` | `OuroDescriptionList` | `OuroDescriptionList` | `OuroDescriptionList` |
-| [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not built yet | Not built yet | Not built yet |
-| [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not built yet | Not built yet | Not built yet |
-| [button-group](https://ui.ouroboros.bot/docs/button-group/) | `button-group` | Not built yet | Not built yet | Not built yet |
-| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | `OuroOtpField` |
-| [file-field](https://ui.ouroboros.bot/docs/file-field/) | `file-field` | Not built yet | Not built yet | Not built yet |
-| [color-field](https://ui.ouroboros.bot/docs/color-field/) | `color-field` | Not built yet | Not built yet | Not built yet |
-| [swipe-actions](https://ui.ouroboros.bot/docs/swipe-actions/) | `swipe-actions` | Not built yet | `OuroSwipeActions` | `OuroSwipeActions` |
-| [reorderable](https://ui.ouroboros.bot/docs/reorderable/) | `reorderable` | Not built yet | `OuroReorderable` | `OuroReorderable` |
-| [calendar](https://ui.ouroboros.bot/docs/calendar/) | `calendar` | Not built yet | Not built yet | Not built yet |
-| [date-picker](https://ui.ouroboros.bot/docs/date-picker/) | `date-picker` | Not built yet | Not built yet | Not built yet |
-| [carousel](https://ui.ouroboros.bot/docs/carousel/) | `carousel` | Not built yet | Not built yet | Not built yet |
-| [resizable](https://ui.ouroboros.bot/docs/resizable/) | `resizable` | Not built yet | Not built yet | Not built yet |
-| [chart](https://ui.ouroboros.bot/docs/chart/) | `chart` | Not built yet | Not built yet | Not built yet |
+| [kbd](https://ui.ouroboros.bot/docs/kbd/) | `kbd` | Not built yet | Not built yet | Not built yet |
+| [level-meter](https://ui.ouroboros.bot/docs/level-meter/) | `level-meter` | Not built yet | Not built yet | Not built yet |
+| [lightbox](https://ui.ouroboros.bot/docs/lightbox/) | `lightbox` | Not built yet | Not built yet | Not built yet |
+| [link](https://ui.ouroboros.bot/docs/link/) | `link` | Covered by SwiftUI's Link | Covered by Compose's LinkAnnotation | Covered by WinUI's HyperlinkButton |
+| list-button | Covered by tab-bar, whose item it is | Not built yet | Covered by tab-bar, whose item it is | `OuroListButton` |
+| [live-captions](https://ui.ouroboros.bot/docs/live-captions/) | `live-captions` | Not built yet | Not built yet | Not built yet |
+| [local-date](https://ui.ouroboros.bot/docs/local-date/) | `local-date` | Covered by SwiftUI's Text with a date format | Not built yet | Not built yet |
+| [markdown](https://ui.ouroboros.bot/docs/markdown/) | `markdown` | `OuroMarkdown` | Not built yet | Not built yet |
+| [media-tile](https://ui.ouroboros.bot/docs/media-tile/) | `media-tile` | Not built yet | Not built yet | Not built yet |
+| [menu](https://ui.ouroboros.bot/docs/menu/) | `menu` | Not built yet | Not built yet | Not built yet |
 | [message](https://ui.ouroboros.bot/docs/message/) | `message` | `OuroMessage` | `OuroMessage` | `OuroMessage` |
 | [message-list](https://ui.ouroboros.bot/docs/message-list/) | `message-list` | `OuroMessageList` | `OuroMessageList` | `OuroMessageList` |
 | [message-list-row](https://ui.ouroboros.bot/docs/message-list-row/) | `message-list-row` | Not built yet | Not built yet | Not built yet |
-| [attachment](https://ui.ouroboros.bot/docs/attachment/) | `attachment` | Not built yet | Not built yet | Not built yet |
-| [thread-summary](https://ui.ouroboros.bot/docs/thread-summary/) | `thread-summary` | Not built yet | Not built yet | Not built yet |
-| [checklist](https://ui.ouroboros.bot/docs/checklist/) | `checklist` | Not built yet | Not built yet | Not built yet |
-| [inspector](https://ui.ouroboros.bot/docs/inspector/) | `inspector` | Not built yet | Not built yet | Not built yet |
-| [skip-link](https://ui.ouroboros.bot/docs/skip-link/) | `skip-link` | Doesn't apply: it jumps past a web page's repeated links | Doesn't apply: it jumps past a web page's repeated links | Doesn't apply: it jumps past a web page's repeated links |
-| [tab-bar](https://ui.ouroboros.bot/docs/tab-bar/) | `tab-bar` | Not built yet | `OuroTabBar` | `OuroTabBar` |
-| [route-progress](https://ui.ouroboros.bot/docs/route-progress/) | `route-progress` | Doesn't apply: it shows that the next web page is loading | Doesn't apply: it shows that the next web page is loading | Doesn't apply: it shows that the next web page is loading |
-| [color-scheme-toggle](https://ui.ouroboros.bot/docs/color-scheme-toggle/) | `color-scheme-toggle` | Not built yet | Not built yet | Not built yet |
-| [page-header](https://ui.ouroboros.bot/docs/page-header/) | `page-header` | `OuroPageHeader` | `OuroPageHeader` | `OuroPageHeader` |
-| [copy-button](https://ui.ouroboros.bot/docs/copy-button/) | `copy-button` | Not built yet | Not built yet | Not built yet |
-| [code-block](https://ui.ouroboros.bot/docs/code-block/) | `code-block` | Not built yet | Not built yet | Not built yet |
-| [timer](https://ui.ouroboros.bot/docs/timer/) | `timer` | Not built yet | Not built yet | Not built yet |
-| [timer-tray](https://ui.ouroboros.bot/docs/timer-tray/) | `timer-tray` | Not built yet | Not built yet | Not built yet |
-| [celebrate](https://ui.ouroboros.bot/docs/celebrate/) | `celebrate` | Not built yet | Not built yet | Not built yet |
-| [choice-card](https://ui.ouroboros.bot/docs/choice-card/) | `choice-card` | Not built yet | Not built yet | Not built yet |
-| [image-cropper](https://ui.ouroboros.bot/docs/image-cropper/) | `image-cropper` | Not built yet | Not built yet | Not built yet |
-| [image-field](https://ui.ouroboros.bot/docs/image-field/) | `image-field` | Not built yet | Not built yet | Not built yet |
-| [share-button](https://ui.ouroboros.bot/docs/share-button/) | `share-button` | Covered by SwiftUI's ShareLink | Not built yet | Not built yet |
-| [sync-status](https://ui.ouroboros.bot/docs/sync-status/) | `sync-status` | `OuroSyncStatus` | Not built yet | Not built yet |
-| [local-date](https://ui.ouroboros.bot/docs/local-date/) | `local-date` | Covered by SwiftUI's Text with a date format | Not built yet | Not built yet |
-| [relative-time](https://ui.ouroboros.bot/docs/relative-time/) | `relative-time` | Not built yet | Not built yet | Not built yet |
-| [install-prompt](https://ui.ouroboros.bot/docs/install-prompt/) | `install-prompt` | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app | Doesn't apply: it installs a web app |
-| [conversation-list](https://ui.ouroboros.bot/docs/conversation-list/) | `conversation-list` | `OuroConversationList` | `OuroConversationList` | `OuroConversationList` |
-| [attention-card](https://ui.ouroboros.bot/docs/attention-card/) | `attention-card` | Not built yet | Not built yet | Not built yet |
-| [reaction-bar](https://ui.ouroboros.bot/docs/reaction-bar/) | `reaction-bar` | `OuroReactionBar` | `OuroReactionBar` | `OuroReactionBar` |
-| [lightbox](https://ui.ouroboros.bot/docs/lightbox/) | `lightbox` | Not built yet | Not built yet | Not built yet |
-| [composer](https://ui.ouroboros.bot/docs/composer/) | `composer` | `OuroComposer` | `OuroComposer` | `OuroComposer` |
-| [emoji-picker](https://ui.ouroboros.bot/docs/emoji-picker/) | `emoji-picker` | Not built yet | Not built yet | Not built yet |
-| [navigation-rail](https://ui.ouroboros.bot/docs/navigation-rail/) | `navigation-rail` | Not built yet | Not built yet | Not built yet |
-| [time-grid](https://ui.ouroboros.bot/docs/time-grid/) | `time-grid` | Not built yet | Not built yet | Not built yet |
-| [toolbar](https://ui.ouroboros.bot/docs/toolbar/) | `toolbar` | Not built yet | Not built yet | Not built yet |
-| [agent-presence](https://ui.ouroboros.bot/docs/agent-presence/) | `agent-presence` | Not built yet | Not built yet | Not built yet |
-| [autocomplete](https://ui.ouroboros.bot/docs/autocomplete/) | `autocomplete` | Not built yet | Not built yet | Not built yet |
-| [emoji](https://ui.ouroboros.bot/docs/emoji/) | `emoji` | Not built yet | Not built yet | Not built yet |
-| [level-meter](https://ui.ouroboros.bot/docs/level-meter/) | `level-meter` | Not built yet | Not built yet | Not built yet |
-| [live-captions](https://ui.ouroboros.bot/docs/live-captions/) | `live-captions` | Not built yet | Not built yet | Not built yet |
-| [media-tile](https://ui.ouroboros.bot/docs/media-tile/) | `media-tile` | Not built yet | Not built yet | Not built yet |
+| [model-picker](https://ui.ouroboros.bot/docs/model-picker/) | `model-picker` | Not built yet | Not built yet | Not built yet |
 | [moment](https://ui.ouroboros.bot/docs/moment/) | `moment` | Not built yet | Not built yet | Not built yet |
-| [snap-pip](https://ui.ouroboros.bot/docs/snap-pip/) | `snap-pip` | Not built yet | Not built yet | Not built yet |
-| [family-bar](https://ui.ouroboros.bot/docs/family-bar/) | `family-bar` | Doesn't apply: it is the strip of links above a website's header | Doesn't apply: it is the strip of links above a website's header | Doesn't apply: it is the strip of links above a website's header |
-| [family-footer](https://ui.ouroboros.bot/docs/family-footer/) | `family-footer` | Doesn't apply: it is a website's footer | Doesn't apply: it is a website's footer | Doesn't apply: it is a website's footer |
-| [hero](https://ui.ouroboros.bot/docs/hero/) | `hero` | Not built yet | Not built yet | Not built yet |
-| [porthole](https://ui.ouroboros.bot/docs/porthole/) | `porthole` | Not built yet | Not built yet | Not built yet |
-| [ring-card](https://ui.ouroboros.bot/docs/ring-card/) | `ring-card` | Not built yet | Not built yet | Not built yet |
-| [a2ui-surface](https://ui.ouroboros.bot/docs/a2ui-surface/) | `a2ui-surface` | `A2UISurface` | Covered by composed-surface, which reads A2UI messages | Covered by composed-surface, which reads A2UI messages |
-| [thread-rail](https://ui.ouroboros.bot/docs/thread-rail/) | `thread-rail` | Not built yet | Not built yet | Not built yet |
+| [native-select](https://ui.ouroboros.bot/docs/native-select/) | `native-select` | Doesn't apply: it is the browser's own select | Doesn't apply: it is the browser's own select | Doesn't apply: it is the browser's own select |
+| nav-button | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | `OuroNavButton` |
+| [navbar](https://ui.ouroboros.bot/docs/navbar/) | `navbar` | Covered by SwiftUI's navigation bar and toolbar | Covered by Compose's TopAppBar | Covered by WinUI's NavigationView with its pane on top |
+| [navigation-menu](https://ui.ouroboros.bot/docs/navigation-menu/) | `navigation-menu` | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header |
+| [navigation-rail](https://ui.ouroboros.bot/docs/navigation-rail/) | `navigation-rail` | Not built yet | Not built yet | Not built yet |
+| [number-field](https://ui.ouroboros.bot/docs/number-field/) | `number-field` | Not built yet | Not built yet | Not built yet |
+| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | `OuroOtpField` |
 | [ouro-mcp-app](https://ui.ouroboros.bot/docs/ouro-mcp-app/) | `ouro-mcp-app` | Doesn't apply: it is a web view an MCP host frames | Doesn't apply: it is a web view an MCP host frames | Doesn't apply: it is a web view an MCP host frames |
-| [composed-surface](https://ui.ouroboros.bot/docs/composed-surface/) | `composed-surface` | `ComposedSurface` | `OuroComposedSurface` | `OuroComposedSurface` |
-| [unread-dot](https://ui.ouroboros.bot/docs/unread-dot/) | `unread-dot` | Not built yet | Not built yet | Not built yet |
-| [agent-handoff](https://ui.ouroboros.bot/docs/agent-handoff/) | `agent-handoff` | Not built yet | Not built yet | Not built yet |
-| [app-window](https://ui.ouroboros.bot/docs/app-window/) | `app-window` | Not built yet | Not built yet | Not built yet |
-| [cover](https://ui.ouroboros.bot/docs/cover/) | `cover` | Not built yet | Not built yet | Not built yet |
 | [ouro-screen](https://ui.ouroboros.bot/docs/ouro-screen/) | `ouro-screen` | Not built yet | Not built yet | Not built yet |
-| [section-header](https://ui.ouroboros.bot/docs/section-header/) | `section-header` | Not built yet | Not built yet | Not built yet |
-| [thread-layout](https://ui.ouroboros.bot/docs/thread-layout/) | `thread-layout` | Not built yet | Not built yet | Not built yet |
-| [chat-header](https://ui.ouroboros.bot/docs/chat-header/) | `chat-header` | Not built yet | Not built yet | Not built yet |
-| [typing-indicator](https://ui.ouroboros.bot/docs/typing-indicator/) | `typing-indicator` | Not built yet | Not built yet | Not built yet |
-| [read-receipt](https://ui.ouroboros.bot/docs/read-receipt/) | `read-receipt` | Not built yet | Not built yet | Not built yet |
-| [theme-picker](https://ui.ouroboros.bot/docs/theme-picker/) | `theme-picker` | Not built yet | Not built yet | Not built yet |
+| page | Not built yet | Not built yet | `OuroPage` | `OuroPage` |
+| [page-header](https://ui.ouroboros.bot/docs/page-header/) | `page-header` | `OuroPageHeader` | `OuroPageHeader` | `OuroPageHeader` |
 | [page-shell](https://ui.ouroboros.bot/docs/page-shell/) | `page-shell` | Doesn't apply: it is a website's page column | Doesn't apply: it is a website's page column | Doesn't apply: it is a website's page column |
-| [conversation-find](https://ui.ouroboros.bot/docs/conversation-find/) | `conversation-find` | Not built yet | Not built yet | Not built yet |
-| [freshness](https://ui.ouroboros.bot/docs/freshness/) | `freshness` | Not built yet | Not built yet | Not built yet |
-| [preview-bar](https://ui.ouroboros.bot/docs/preview-bar/) | `preview-bar` | Not built yet | Not built yet | Not built yet |
-| [build-chip](https://ui.ouroboros.bot/docs/build-chip/) | `build-chip` | Not built yet | Not built yet | Not built yet |
-| [thinking-block](https://ui.ouroboros.bot/docs/thinking-block/) | `thinking-block` | Not built yet | Not built yet | Not built yet |
-| [tool-call](https://ui.ouroboros.bot/docs/tool-call/) | `tool-call` | Not built yet | Not built yet | Not built yet |
-| [tool-call-group](https://ui.ouroboros.bot/docs/tool-call-group/) | `tool-call-group` | Not built yet | Not built yet | Not built yet |
+| [pagination](https://ui.ouroboros.bot/docs/pagination/) | `pagination` | Not built yet | Not built yet | Not built yet |
+| [pane-header](https://ui.ouroboros.bot/docs/pane-header/) | `pane-header` | Not built yet | Not built yet | Not built yet |
 | [permission-prompt](https://ui.ouroboros.bot/docs/permission-prompt/) | `permission-prompt` | Not built yet | Not built yet | Not built yet |
 | [plan-approval](https://ui.ouroboros.bot/docs/plan-approval/) | `plan-approval` | Not built yet | Not built yet | Not built yet |
-| [queue-dock](https://ui.ouroboros.bot/docs/queue-dock/) | `queue-dock` | Not built yet | Not built yet | Not built yet |
-| [subagent-thread](https://ui.ouroboros.bot/docs/subagent-thread/) | `subagent-thread` | Not built yet | Not built yet | Not built yet |
-| [todo-list](https://ui.ouroboros.bot/docs/todo-list/) | `todo-list` | Not built yet | Not built yet | Not built yet |
-| [markdown](https://ui.ouroboros.bot/docs/markdown/) | `markdown` | `OuroMarkdown` | Not built yet | Not built yet |
-| [pane-header](https://ui.ouroboros.bot/docs/pane-header/) | `pane-header` | Not built yet | Not built yet | Not built yet |
-| [agent-change](https://ui.ouroboros.bot/docs/agent-change/) | `agent-change` | Not built yet | Not built yet | Not built yet |
-| [context-meter](https://ui.ouroboros.bot/docs/context-meter/) | `context-meter` | Not built yet | Not built yet | Not built yet |
-| [model-picker](https://ui.ouroboros.bot/docs/model-picker/) | `model-picker` | Not built yet | Not built yet | Not built yet |
-| [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not built yet | Not built yet | Not built yet |
-| [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not built yet | `OuroUpdateSurface` | `OuroUpdateSurface` |
-| [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
-| [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
-| [reaction-ring](https://ui.ouroboros.bot/docs/reaction-ring/) | `reaction-ring` | Not built yet | `OuroReactionRing` | Not built yet |
-| [reaction](https://ui.ouroboros.bot/docs/reaction/) | `reaction` | Not built yet | Not built yet | Not built yet |
-| immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
+| [popover](https://ui.ouroboros.bot/docs/popover/) | `popover` | Not built yet | Not built yet | Not built yet |
+| [porthole](https://ui.ouroboros.bot/docs/porthole/) | `porthole` | Not built yet | Not built yet | Not built yet |
+| [preview-bar](https://ui.ouroboros.bot/docs/preview-bar/) | `preview-bar` | Not built yet | Not built yet | Not built yet |
+| [progress](https://ui.ouroboros.bot/docs/progress/) | `progress` | `OuroProgress` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
-| ideas-board | Not built yet | Not built yet | `OuroIdeasBoard` | Not built yet |
-| page | Not built yet | Not built yet | `OuroPage` | `OuroPage` |
+| [queue-dock](https://ui.ouroboros.bot/docs/queue-dock/) | `queue-dock` | Not built yet | Not built yet | Not built yet |
+| [radio-group](https://ui.ouroboros.bot/docs/radio-group/) | `radio-group` | Not built yet | Not built yet | Not built yet |
+| [reaction](https://ui.ouroboros.bot/docs/reaction/) | `reaction` | Not built yet | Not built yet | Not built yet |
+| [reaction-bar](https://ui.ouroboros.bot/docs/reaction-bar/) | `reaction-bar` | `OuroReactionBar` | `OuroReactionBar` | `OuroReactionBar` |
+| [reaction-ring](https://ui.ouroboros.bot/docs/reaction-ring/) | `reaction-ring` | Not built yet | `OuroReactionRing` | Not built yet |
+| [read-receipt](https://ui.ouroboros.bot/docs/read-receipt/) | `read-receipt` | Not built yet | Not built yet | Not built yet |
+| [relative-time](https://ui.ouroboros.bot/docs/relative-time/) | `relative-time` | Not built yet | Not built yet | Not built yet |
+| [reorderable](https://ui.ouroboros.bot/docs/reorderable/) | `reorderable` | Not built yet | `OuroReorderable` | `OuroReorderable` |
+| [resizable](https://ui.ouroboros.bot/docs/resizable/) | `resizable` | Not built yet | Not built yet | Not built yet |
+| [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
+| [ring-card](https://ui.ouroboros.bot/docs/ring-card/) | `ring-card` | Not built yet | Not built yet | Not built yet |
+| [route-progress](https://ui.ouroboros.bot/docs/route-progress/) | `route-progress` | Doesn't apply: it shows that the next web page is loading | Doesn't apply: it shows that the next web page is loading | Doesn't apply: it shows that the next web page is loading |
+| [row](https://ui.ouroboros.bot/docs/row/) | `row` | Not built yet | Covered by Compose's Row and FlowRow | Not built yet |
 | screen | Not built yet | Not built yet | `OuroScreen` | `OuroScreen` |
-| centered | Not built yet | Not built yet | Not built yet | `OuroCentered` |
-| ideas | Not built yet | Not built yet | Not built yet | `OuroIdeas` |
-| list-button | Covered by tab-bar, whose item it is | Not built yet | Covered by tab-bar, whose item it is | `OuroListButton` |
-| nav-button | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | `OuroNavButton` |
+| [scroll-area](https://ui.ouroboros.bot/docs/scroll-area/) | `scroll-area` | Covered by SwiftUI's ScrollView | Covered by Compose's scroll modifiers and lazy lists | Covered by WinUI's ScrollViewer |
+| [section-header](https://ui.ouroboros.bot/docs/section-header/) | `section-header` | Not built yet | Not built yet | Not built yet |
+| [segmented-control](https://ui.ouroboros.bot/docs/segmented-control/) | `segmented-control` | `OuroSegmentedControl` | Not built yet | Not built yet |
+| [select](https://ui.ouroboros.bot/docs/select/) | `select` | `OuroSelect` | `OuroSelect` | `OuroSelect` |
 | select-box | Covered by select, whose box it is | Covered by select, whose box it is | Covered by select, whose box it is | `OuroSelectBox` |
+| [separator](https://ui.ouroboros.bot/docs/separator/) | `separator` | `OuroSeparator` | `OuroSeparator` | `OuroSeparator` |
+| [share-button](https://ui.ouroboros.bot/docs/share-button/) | `share-button` | Covered by SwiftUI's ShareLink | Not built yet | Not built yet |
+| [sheet](https://ui.ouroboros.bot/docs/sheet/) | `sheet` | `OuroSheet` | `OuroSheet` | `OuroSheet` |
+| [show-more](https://ui.ouroboros.bot/docs/show-more/) | `show-more` | Not built yet | Not built yet | Not built yet |
+| [sidebar](https://ui.ouroboros.bot/docs/sidebar/) | `sidebar` | `OuroSidebar` | `OuroSidebar` | `OuroSidebar` |
 | sidebar-button | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | `OuroSidebarButton` |
+| [sidebar-layout](https://ui.ouroboros.bot/docs/sidebar-layout/) | `sidebar-layout` | Not built yet | Not built yet | Not built yet |
+| [skeleton](https://ui.ouroboros.bot/docs/skeleton/) | `skeleton` | `OuroSkeleton` | Not built yet | Not built yet |
+| [skip-link](https://ui.ouroboros.bot/docs/skip-link/) | `skip-link` | Doesn't apply: it jumps past a web page's repeated links | Doesn't apply: it jumps past a web page's repeated links | Doesn't apply: it jumps past a web page's repeated links |
+| [slider](https://ui.ouroboros.bot/docs/slider/) | `slider` | Not built yet | Not built yet | Not built yet |
+| [snap-pip](https://ui.ouroboros.bot/docs/snap-pip/) | `snap-pip` | Not built yet | Not built yet | Not built yet |
+| [spinner](https://ui.ouroboros.bot/docs/spinner/) | `spinner` | `OuroSpinner` | Not built yet | Not built yet |
+| [stack](https://ui.ouroboros.bot/docs/stack/) | `stack` | Covered by SwiftUI's VStack | Covered by Compose's Column | Covered by WinUI's StackPanel |
+| [stacked-layout](https://ui.ouroboros.bot/docs/stacked-layout/) | `stacked-layout` | Not built yet | Not built yet | Not built yet |
+| [subagent-thread](https://ui.ouroboros.bot/docs/subagent-thread/) | `subagent-thread` | Not built yet | Not built yet | Not built yet |
+| [swipe-actions](https://ui.ouroboros.bot/docs/swipe-actions/) | `swipe-actions` | Not built yet | `OuroSwipeActions` | `OuroSwipeActions` |
+| [switch](https://ui.ouroboros.bot/docs/switch/) | `switch` | `OuroSwitch` | `OuroSwitch` | `OuroSwitch` |
+| [sync-status](https://ui.ouroboros.bot/docs/sync-status/) | `sync-status` | `OuroSyncStatus` | Not built yet | Not built yet |
+| [tab-bar](https://ui.ouroboros.bot/docs/tab-bar/) | `tab-bar` | Not built yet | `OuroTabBar` | `OuroTabBar` |
+| [table](https://ui.ouroboros.bot/docs/table/) | `table` | `OuroTable` | `OuroTable` | `OuroTable` |
+| [tabs](https://ui.ouroboros.bot/docs/tabs/) | `tabs` | `OuroTabs` | `OuroTabs` | `OuroTabs` |
+| [text](https://ui.ouroboros.bot/docs/text/) | `text` | Covered by SwiftUI's Text | Covered by Compose's Text | Covered by WinUI's TextBlock |
+| [text-area](https://ui.ouroboros.bot/docs/text-area/) | `text-area` | Not built yet | Not built yet | Not built yet |
+| [text-field](https://ui.ouroboros.bot/docs/text-field/) | `text-field` | `OuroTextField` | `OuroTextField` | `OuroTextField` |
+| [theme-picker](https://ui.ouroboros.bot/docs/theme-picker/) | `theme-picker` | Not built yet | Not built yet | Not built yet |
+| [thinking-block](https://ui.ouroboros.bot/docs/thinking-block/) | `thinking-block` | Not built yet | Not built yet | Not built yet |
+| [thread-layout](https://ui.ouroboros.bot/docs/thread-layout/) | `thread-layout` | Not built yet | Not built yet | Not built yet |
+| [thread-rail](https://ui.ouroboros.bot/docs/thread-rail/) | `thread-rail` | Not built yet | Not built yet | Not built yet |
+| [thread-summary](https://ui.ouroboros.bot/docs/thread-summary/) | `thread-summary` | Not built yet | Not built yet | Not built yet |
+| [time-grid](https://ui.ouroboros.bot/docs/time-grid/) | `time-grid` | Not built yet | Not built yet | Not built yet |
+| [timer](https://ui.ouroboros.bot/docs/timer/) | `timer` | Not built yet | Not built yet | Not built yet |
+| [timer-tray](https://ui.ouroboros.bot/docs/timer-tray/) | `timer-tray` | Not built yet | Not built yet | Not built yet |
+| [toaster](https://ui.ouroboros.bot/docs/toaster/) | `toaster` | `OuroToast` | Not built yet | Not built yet |
+| [todo-list](https://ui.ouroboros.bot/docs/todo-list/) | `todo-list` | Not built yet | Not built yet | Not built yet |
+| [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not built yet | Not built yet | Not built yet |
+| [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not built yet | Not built yet | Not built yet |
+| [tool-call](https://ui.ouroboros.bot/docs/tool-call/) | `tool-call` | Not built yet | Not built yet | Not built yet |
+| [tool-call-group](https://ui.ouroboros.bot/docs/tool-call-group/) | `tool-call-group` | Not built yet | Not built yet | Not built yet |
+| [toolbar](https://ui.ouroboros.bot/docs/toolbar/) | `toolbar` | Not built yet | Not built yet | Not built yet |
+| [tooltip](https://ui.ouroboros.bot/docs/tooltip/) | `tooltip` | Covered by SwiftUI's help modifier | Covered by Compose's TooltipBox | Covered by WinUI's ToolTip |
+| [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not built yet | Not built yet | Not built yet |
 | two-pages | Not built yet | Not built yet | Not built yet | `OuroTwoPages` |
+| [typing-indicator](https://ui.ouroboros.bot/docs/typing-indicator/) | `typing-indicator` | Not built yet | Not built yet | Not built yet |
+| [unread-dot](https://ui.ouroboros.bot/docs/unread-dot/) | `unread-dot` | Not built yet | Not built yet | Not built yet |
+| [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not built yet | `OuroUpdateSurface` | `OuroUpdateSurface` |
 
 ### Claim mappings (not test results)
 
