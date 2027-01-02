@@ -121,7 +121,8 @@ export function AppWindow(props: AppWindowProps): JSX.Element {
       // corners to the window's radius less its border instead, and only an edge-to-edge body that ends the window clips.
       className={cn("min-w-0 rounded-ouro-xl border border-solid border-border bg-card [--ouro-scroller-surface:var(--card)] [--ouro-message-list-bubble-default:var(--muted)] text-card-foreground shadow-(--shadow-lg)", className)}
     >
-      <div data-slot="app-window-bar" className="flex min-h-ouro-11 items-center gap-3 rounded-t-[calc(var(--radius-ouro-xl)-1px)] border-0 border-b border-solid border-border bg-muted ps-4 pe-2">
+      {/* Without corner-shape, a corner is capped at half the box. The bar is short and square below, so its corners may reach its 44px height, no further across than down. */}
+      <div data-slot="app-window-bar" className="flex min-h-ouro-11 items-center gap-3 rounded-t-[calc(var(--radius-ouro-xl)-1px)] not-supports-[corner-shape:squircle]:[--sq-h:100%] not-supports-[corner-shape:squircle]:[--sq-m:var(--ouro-size-11)]! border-0 border-b border-solid border-border bg-muted ps-4 pe-2">
         <span data-slot="app-window-title" className="min-w-0 truncate font-mono text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
           {title}
         </span>
