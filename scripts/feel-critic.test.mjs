@@ -253,6 +253,16 @@ test('a flow too long for the fresh reader is halved, and each half says which f
   assert.match(read[1], /frames 3 to 3 of 3 .* started before/);
   assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Fresh reader: long, s1-f001 to s1-f002/);
   assert.equal(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8').match(/nobody compared the whole of it/g).length, 2);
+  const messages = [];
+  const log = console.log;
+  try {
+    console.log = (message) => messages.push(message);
+    await main([frames, '--out', path.join(dir, 'cli'), '--tries', '1', '--only', 'reader'], models);
+  } finally {
+    console.log = log;
+  }
+  assert.match(messages[0], /0 didn't agree with the rest; long read in parts, so nobody compared the whole/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'cli', 'reader-report.json'), 'utf8')).readInParts, ['s1']);
 });
 
 test('reader observations have their own recall against expectations', async () => {

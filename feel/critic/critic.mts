@@ -796,6 +796,8 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
     incomplete: errors.length > 0,
     errors,
     reader,
+    // Flows the reader was given a part at a time, so it never compared the whole of them.
+    readInParts: [...new Set(reader.filter((r) => r.frames.length < frames.filter((f) => f.source === r.source).length).map((r) => r.source))],
     byClass: Object.fromEntries([...new Set(findings.map((f) => f.class))].sort().map((c) => [c, findings.filter((f) => f.class === c).length])),
     unguarded: [...new Set(findings.filter((f) => !f.detector).map((f) => f.class))].sort(),
     ...(scored ? { recall: scored } : {}),
@@ -817,7 +819,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   return { report, findings };
 }
 
-function summary(report: { only?: "reader"; findings: number; frames: { id: string; source: string; address?: string }[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; words?: { id: string; address: string }[] | undefined; unread?: string[]; sources: Record<string, string>; incomplete: boolean; errors: { error: string }[]; batches: number; reader: ReaderAnswer[]; recall?: ReturnType<typeof recall>; readerRecall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
+function summary(report: { only?: "reader"; findings: number; frames: { id: string; source: string; address?: string }[]; visitors?: unknown[] | undefined; whole?: Record<string, string> | undefined; left?: string[]; words?: { id: string; address: string }[] | undefined; unread?: string[]; sources: Record<string, string>; readInParts: string[]; incomplete: boolean; errors: { error: string }[]; batches: number; reader: ReaderAnswer[]; recall?: ReturnType<typeof recall>; readerRecall?: ReturnType<typeof recall>; unguarded: string[] }, findings: Finding[]): string {
   const lines = [report.only ? `# Fresh reader only: ${report.frames.length} frames, not reviewed for design` : `# Critic: ${report.findings} findings from ${report.frames.length} frames`, ""];
   if (report.incomplete) lines.push(`**Incomplete:** ${report.errors.length} review errors (${report.errors.map((e) => e.error).join("; ")}). This is not a clean review.`, "");
   if (report.recall) lines.push(`Recall against the expectation list: ${report.recall.found} of ${report.recall.expected} (${(report.recall.recall * 100).toFixed(0)}%); ${report.recall.unmatchedFindings} findings matched no expectation. Missed: ${report.recall.missed.map((m) => m.id).join(", ") || "none"}.`, "");
@@ -831,7 +833,7 @@ function summary(report: { only?: "reader"; findings: number; frames: { id: stri
   const page = (f: Finding) => (report.visitors ? ` on ${[...new Set(f.frames.map((id) => [...report.frames, ...(report.words ?? [])].find((x) => x.id === id)?.address))].join(" and ")}` : "");
   for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${page(f)}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   for (const answer of report.reader) {
-    const part = answer.frames.length < report.frames.filter((f) => f.source === answer.source).length;
+    const part = report.readInParts.includes(answer.source);
     lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${part ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
     const said = (q: ReaderQuote) => `- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`;
     const stopped = answer.confusing.filter((q) => q.stopped);
@@ -928,7 +930,7 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
     const stopped = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.stopped).length, 0);
     const misled = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.misled && !q.stopped).length, 0);
     const disagree = report.reader.reduce((n, r) => n + r.disagree.length, 0);
-    console.log(`${report.incomplete ? "Incomplete, not a clean review: " : ""}${report.only ? "" : `${report.findings} critic findings and `}${readerFindings} reader observations (${stopped} stopped the reader, ${misled} gave the wrong idea at first, ${disagree} didn't agree with the rest) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/${report.only ?? "critic"}-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
+    console.log(`${report.incomplete ? "Incomplete, not a clean review: " : ""}${report.only ? "" : `${report.findings} critic findings and `}${readerFindings} reader observations (${stopped} stopped the reader, ${misled} gave the wrong idea at first, ${disagree} didn't agree with the rest${report.readInParts.length ? `; ${report.readInParts.map((id) => report.sources[id] ?? id).join(", ")} read in parts, so nobody compared the whole` : ""}) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/${report.only ?? "critic"}-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
       return 3;
