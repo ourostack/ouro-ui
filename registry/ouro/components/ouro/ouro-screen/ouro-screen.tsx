@@ -327,6 +327,9 @@ function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
   now.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+/** What can be open over the window: a dialog or a popover, in the page or in a portal. */
+const overlays = ':modal, :popover-open, [aria-modal="true"], [role="dialog"], [role="alertdialog"]';
+
 /** A tree that is drawn, and what its parts are kept in. */
 interface Layer { key: number; drawing: Drawing; parts: Parts }
 
@@ -375,6 +378,7 @@ interface ScreenRootProps {
 class ScreenRoot extends Component<ScreenRootProps> {
   private readonly root = createRef<HTMLDivElement>();
   private fades = 0;
+  private toTitle = false;
 
   /** The pages in the document, by id, from the back to the front. Empty when the screen isn't a page. */
   private pages({ layers }: Shown): Map<string, HTMLElement> {
@@ -383,7 +387,7 @@ class ScreenRoot extends Component<ScreenRootProps> {
   }
 
   // React can move an element among its siblings without unmounting its slot, so read the places before it does.
-  override getSnapshotBeforeUpdate({ shown: previous }: ScreenRootProps): { place: ReturnType<typeof readPlace>; stands: ReturnType<typeof readPages> | null } | null {
+  override getSnapshotBeforeUpdate({ shown: previous }: ScreenRootProps): { place: ReturnType<typeof readPlace>; stands: ReturnType<typeof readPages> | null; covered: boolean } | null {
     const { shown } = this.props;
     if (!previous || !shown || previous === shown) return null;
     for (const { key, drawing, parts } of shown.layers) {
@@ -393,7 +397,10 @@ class ScreenRoot extends Component<ScreenRootProps> {
     }
     const pages = this.pages(previous);
     const id = idOf(previous.current);
-    return { place: readPlace(pages.get(id)!, previous.current.drawing.tree, shown.current.drawing.tree), stands: stage(previous) === stage(shown) ? null : readPages(pages, id) };
+    const [from, to] = [previous.current.drawing.tree, shown.current.drawing.tree];
+    // The end of a fade moves nothing, and putting a place back would stop a smooth scroll on its way.
+    const place = from === to ? null : readPlace(pages.get(id)!, from, to);
+    return stage(previous) === stage(shown) ? { place, stands: null, covered: false } : { place, stands: readPages(pages, id), covered: [...document.querySelectorAll(overlays)].some((over) => !over.contains(pages.get(id)!)) };
   }
 
   override componentDidUpdate({ shown: previous }: ScreenRootProps, _: unknown, before: ReturnType<ScreenRoot["getSnapshotBeforeUpdate"]>): void {
@@ -406,7 +413,11 @@ class ScreenRoot extends Component<ScreenRootProps> {
     keepPages(pages, tree.id, before.stands);
     // Another page starts at its top, and one that was still there comes back to where it was.
     if (isPage(shown.current) && idOf(previous!.current) !== tree.id) window.scrollTo({ top: before.stands.get(tree.id)?.scroll ?? 0, behavior: "instant" });
-    if (followsByFade(previous!.current, tree)) focusTitle(pages.get(tree.id)!);
+    if (followsByFade(previous!.current, tree)) this.toTitle = true;
+    // What a page opened over the window would stay there, and in use, while the page fades. So both go at once.
+    if (before.covered && pages.size > 1) return this.props.onFaded(stage(shown));
+    if (this.toTitle) focusTitle(pages.get(tree.id)!);
+    this.toTitle = false;
     const fade = ++this.fades;
     if (pages.size > 1) void Promise.allSettled([...pages.values()].flatMap((page) => page.getAnimations()).map((animation) => animation.finished)).then(() => {
       // Another change cancels what ran, and waits for its own.
@@ -443,12 +454,12 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
  * sets the document's title and `theme-color`.
  *
- * A page with `fadesIn` fades in over the page before it, and can be used from the first moment. With reduced motion it is simply there.
+ * A page with `fadesIn` fades in over the page before it, and can be used from the first moment. With reduced motion, or with a dialog or popover open, it is simply there.
  * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
  * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
  * @claim "A page with `fadesIn` fades in over the page before it" registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > takes the new page from clear to full over the one before, which stays as it is, in the platform's time and curve)
  * @claim "can be used from the first moment" registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > gives a press to the new page, also where the one before is drawn in front)
- * @claim "With reduced motion it is simply there." registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > starts each page afresh with reduced motion, and takes a screen reader to each one's title)
+ * @claim "With reduced motion, or with a dialog or popover open, it is simply there." registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > starts each page afresh with reduced motion, and takes a screen reader to each one's title) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > has a page's open dialog go with it at once, and takes focus to the new title: %s)
  *
  * @group Display
  * @example

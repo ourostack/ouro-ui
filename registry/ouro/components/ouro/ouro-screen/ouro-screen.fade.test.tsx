@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
@@ -20,8 +21,15 @@ function Field({ node: { id } }: OuroScreenPartProps) {
   return <input ref={input} aria-label={id} />;
 }
 
-const catalog = screenCatalog({ "App.Field": { description: "A field.", props: {} }, "App.Tall": { description: "Something tall.", props: {} } });
-const components = { "App.Field": Field, "App.Tall": () => <div style={{ height: 3000 }} /> };
+/** A part with a dialog that stays open until the part goes. */
+function Asks({ node: { props } }: OuroScreenPartProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return props.portal === true ? createPortal(<div role="dialog" aria-label="Sure?" style={{ position: "fixed", inset: 0 }}><button>OK</button></div>, document.body) : <dialog ref={dialog} aria-label="Sure?"><button>OK</button></dialog>;
+}
+
+const catalog = screenCatalog({ "App.Asks": { description: "A dialog.", props: { portal: { description: "Drawn outside the screen.", type: { kind: "boolean", default: false } } } }, "App.Field": { description: "A field.", props: {} }, "App.Tall": { description: "Something tall.", props: {} } });
+const components = { "App.Asks": Asks, "App.Field": Field, "App.Tall": () => <div style={{ height: 3000 }} /> };
 const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 const screen = (id: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = [node(`${id}-button`, "Screen.Button", { label: `Press ${id}` })]) => node(id, "Screen.Page", { title: id, fadesIn: true, ...props }, children);
 const tall = (id: string, props?: ComposedNode["props"]) => screen(id, props, [node(`${id}-tall`, "App.Tall")]);
@@ -205,6 +213,25 @@ describe("OuroScreen's fade between pages", () => {
     expect(document.title).toBe("One");
     await end();
     expect(document.title).toBe("One");
+  });
+
+  it.each([["a modal one", false], ["one in a portal", true]])("has a page's open dialog go with it at once, and takes focus to the new title: %s", async (_, portal) => {
+    await show(screen("One", {}, [node("asks", "App.Asks", { portal })]));
+    expect(document.querySelectorAll('dialog[open], [role="dialog"]')).toHaveLength(1);
+    await show(screen("Two"));
+    expect(pages()).toEqual([pageOf("Two")]);
+    expect(document.querySelectorAll('dialog, [role="dialog"]')).toHaveLength(0);
+    expect(document.activeElement).toBe(titleOf(pageOf("Two")));
+  });
+
+  it("lets a smooth scroll on the new page go on as the fade ends", async () => {
+    await show(tall("One"));
+    await show(tall("Two"));
+    hold();
+    window.scrollTo({ top: 2000, behavior: "smooth" });
+    await expect.poll(() => window.scrollY).toBeGreaterThan(0);
+    await end();
+    await expect.poll(() => window.scrollY).toBe(2000);
   });
 
   it("starts each page afresh with reduced motion, and takes a screen reader to each one's title", async () => {
