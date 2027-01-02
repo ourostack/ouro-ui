@@ -662,9 +662,9 @@ describe("toast()", () => {
     });
     expect(id).toMatch(/^ouro-toast-\d+$/);
     await until(() => showing("Recipe saved"), true);
-    expect(page.getByRole("dialog", { name: "Recipe saved" }).element()).toBeVisible();
+    expect(page.getByRole("group", { name: "Recipe saved" }).element()).toBeVisible();
     const item = toastNamed("Recipe saved")!;
-    expect(item.getAttribute("aria-modal")).toBe("false");
+    expect(item.getAttribute("aria-modal")).toBeNull();
     expect(item.querySelector("[data-ouro-toast-description]")!.textContent).toBe("Find it in your cookbook.");
     expect(document.getElementById(item.getAttribute("aria-describedby")!)!.textContent).toBe("Find it in your cookbook.");
   });
@@ -1130,9 +1130,9 @@ describe("toast()", () => {
     const buttons = [...viewport()!.querySelectorAll("button")];
     expect(buttons.map((button) => button.textContent || button.getAttribute("aria-label"))).toEqual(["Retry", "Dismiss", "Dismiss"]);
     for (const button of buttons) expect(hidden(button), button.outerHTML).toBe(false);
-    // The destructive toast is still told apart: an alertdialog, named by its message.
-    expect(toastNamed("Not synced: the server didn't answer")!.getAttribute("role")).toBe("alertdialog");
-    expect(toastNamed("Recipe saved")!.getAttribute("role")).toBe("dialog");
+    // The urgency belongs to the announcer, not to the group of buttons.
+    expect(toastNamed("Not synced: the server didn't answer")!.getAttribute("role")).toBe("group");
+    expect(toastNamed("Recipe saved")!.getAttribute("role")).toBe("group");
     expect(toasts().map((item) => item.getAttribute("data-ouro-part"))).toEqual(["alert", "toast"]);
   });
 

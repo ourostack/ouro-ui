@@ -209,8 +209,16 @@ function findClearanceIssues({ slackPx = 2, state = "" }: { slackPx?: number; st
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue;
       const boxes = paintBoxes(el, rect).map((box) => shown(box, el.parentElement, styleOf(el).position));
-      const crosses = boxes.some((box) => paintedRings.some((band) => overlaps(box, band)));
-      if (!crosses || [...below(el, ringed)].some(pinned)) continue;
+      const crossings = boxes.flatMap((box) => paintedRings.filter((band) => overlaps(box, band)).map((band) => ({ box, band })));
+      if (!crossings.length || [...below(el, ringed)].some(pinned)) continue;
+      const underFocusSurface = crossings.every(({ box, band }) => {
+        const intersection = { left: Math.max(box.left, band.left), right: Math.min(box.right, band.right), top: Math.max(box.top, band.top), bottom: Math.min(box.bottom, band.bottom) };
+        const stack = document.elementsFromPoint((intersection.left + intersection.right) / 2, (intersection.top + intersection.bottom) / 2);
+        const paint = stack.indexOf(el);
+        return paint >= 0 && stack.slice(0, paint).some((surface) => surface.contains(ringed) && !surface.contains(el) &&
+          solid(styleOf(surface).backgroundColor) && inside(intersection, shown(surface.getBoundingClientRect(), surface.parentElement, styleOf(surface).position)));
+      });
+      if (underFocusSurface) continue;
       issues.push({ ref: ref(el, ringed), rule: "clearance", element: describe(el), detail: `${state ? `${state}, ` : ""}its painted box crosses the focus ring of ${describe(ringed)}` });
       break;
     }

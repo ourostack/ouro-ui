@@ -1075,6 +1075,23 @@ describe("findOverlaps", () => {
     ]);
   });
 
+  it("recognizes a sticky wrapper's solid child backing while still finding see-through headings", () => {
+    render(`
+      <section style="position:relative">
+        <div style="position:sticky;top:0"><header style="background:white"><h1 style="margin:0;line-height:24px">Solid title</h1></header></div>
+        <p style="margin:-24px 0 0;line-height:24px">Covered row</p>
+      </section>
+      <section style="position:relative">
+        <div style="position:sticky;top:0"><header><h1 style="margin:0;line-height:24px">Clear title</h1></header></div>
+        <p style="margin:-24px 0 0;line-height:24px">Colliding row</p>
+      </section>
+      <section style="position:relative">
+        <div style="position:sticky;top:0;background:rgba(255,255,255,0.5)"><header><h1 style="margin:0;line-height:24px">Faint title</h1></header></div>
+        <p style="margin:-24px 0 0;line-height:24px">Uncovered row</p>
+      </section>`);
+    expect(findOverlaps().map((issue) => issue.element)).toEqual(['h1 "Clear title" × p "Colliding row"', 'h1 "Faint title" × p "Uncovered row"']);
+  });
+
   it("passes text under a sticky bar whose fill is on a box directly in it, but not under a see-through, unpainted or smaller one, nor text that collides in the bar", async () => {
     const under = (bar: string) => `<div style="position:relative;width:200px;height:40px"><div style="position:sticky;top:0;z-index:1;height:40px">${bar}</div><p style="position:absolute;top:0;margin:0;line-height:20px">Under</p></div>`;
     const bar = (words: string, style: string) => `<header style="height:40px;line-height:20px;${style}">${words}</header>`;

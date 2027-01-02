@@ -97,9 +97,8 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
     let opaque = false;
     for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
-      const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent";
       opaque ||= opaqueFill(node);
-      if ((style.position === "sticky" || style.position === "fixed") && (filled || filledInside(node))) return node;
+      if ((style.position === "sticky" || style.position === "fixed") && (opaqueFill(node) || filledInside(node))) return node;
       const box = node.getBoundingClientRect();
       const floating = (style.position === "absolute" || style.position === "fixed") && box.width >= 120 && box.height >= 48;
       if (opaque && (node.matches(overlay) || floating)) return node;

@@ -28,13 +28,13 @@ const endPadding = () => document.documentElement.style.getPropertyValue("scroll
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
-async function mount(tree: ComposedNode) {
+async function mount(tree: ComposedNode, onEvent?: OuroScreenProps["onEvent"]) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  const show = (next: ComposedNode) => act(async () => root.render(<OuroScreen {...props(next)} />));
+  const show = (next: ComposedNode) => act(async () => root.render(<OuroScreen {...props(next)} onEvent={onEvent ?? (() => next)} />));
   await show(tree);
   return { root, show };
 }
@@ -125,6 +125,71 @@ describe("the footer of OuroScreen's page", () => {
     expect(box(part("footer")).bottom).toBe(700);
     window.scrollBy(0, -10);
     await expect.poll(line).toBe("1px");
+  });
+
+  it("keeps a long page's footer above its main tabs and gives document padding only to the current page", async () => {
+    await page.viewport(390, 700);
+    const other = node("other-page", "Screen.Page", { title: "Other page", footer: ["next"] }, [button("next", "Choose another cookbook for tomorrow's dinner and the day after")]);
+    const tree = node("tabs", "Screen.TabView", { label: "Main", current: "feed" }, [
+      node("feed", "Screen.Tab", { label: "Feed", icon: "chat" }, [screen(rows(0, 30))]),
+      node("me", "Screen.Tab", { label: "Me", icon: "person" }, [other]),
+    ]);
+    const { show } = await mount(tree);
+    const footer = () => document.querySelector<HTMLElement>('[data-tab-page="feed"] [data-slot="ouro-screen-page-footer"]')!;
+    const nav = () => document.querySelector<HTMLElement>('[data-slot="ouro-screen-tab-bar"]')!;
+    for (const size of ["100%", "200%"]) {
+      document.documentElement.style.fontSize = size;
+      for (const top of [0, 200]) {
+        window.scrollTo({ top, behavior: "instant" });
+        await expect.poll(() => box(footer()).bottom <= box(nav()).top).toBe(true);
+      }
+      await expect.poll(() => Number.parseFloat(endPadding())).toBe(footer().offsetHeight + Number.parseFloat(getComputedStyle(footer()).bottom));
+    }
+    await userEvent.click(page.getByRole("button", { name: "Me", exact: true }));
+    await show({ ...tree, props: { ...tree.props, current: "me" } });
+    await userEvent.click(page.getByRole("button", { name: "Feed", exact: true }));
+    await show(tree);
+    await expect.poll(() => Number.parseFloat(endPadding())).toBe(footer().offsetHeight + Number.parseFloat(getComputedStyle(footer()).bottom));
+  });
+
+  it("holds scroll padding in each native pane without giving another pane's footer to the document", async () => {
+    await page.viewport(1000, 700);
+    const tree = node("pages", "Screen.TwoPages", { main: "page" }, [
+      screen(rows(0, 30)),
+      node("other-page", "Screen.Page", { title: "Other page", footer: ["next"] }, [button("next", "Next")]),
+    ]);
+    const before = endPadding();
+    await mount(tree);
+    const panes = [...document.querySelectorAll<HTMLElement>("[data-two-page]")];
+    expect(panes).toHaveLength(2);
+    for (const pane of panes) {
+      const footer = pane.querySelector<HTMLElement>('[data-slot="ouro-screen-page-footer"]')!;
+      await expect.poll(() => Number.parseFloat(pane.style.scrollPaddingBottom)).toBe(footer.offsetHeight);
+      expect(box(footer).bottom).toBe(box(pane).bottom);
+    }
+    expect(endPadding()).toBe(before);
+  });
+
+  it("removes a moved footer from its cached page without changing the saved tree", async () => {
+    await page.viewport(390, 700);
+    const order = button("order", "Order");
+    const original = screen(rows(0, 1), [order]);
+    const tree = node("tabs", "Screen.TabView", { label: "Main", current: "feed" }, [
+      node("feed", "Screen.Tab", { label: "Feed", icon: "chat" }, [original]),
+      node("me", "Screen.Tab", { label: "Me", icon: "person" }),
+    ]);
+    const { show } = await mount(tree, () => new Promise(() => {}));
+    const moved = { ...tree, props: { ...tree.props, current: "me" }, children: [
+      { ...tree.children[0]!, children: [] },
+      { ...tree.children[1]!, children: [node("other-page", "Screen.Page", { title: "Other page", footer: ["order"] }, [order])] },
+    ] };
+    await show(moved);
+    expect(page.getByRole("button", { name: "Order", exact: true }).elements()).toHaveLength(1);
+    await userEvent.click(page.getByRole("button", { name: "Feed", exact: true }));
+    expect(page.getByRole("button", { name: "Order", exact: true }).elements()).toHaveLength(0);
+    expect(document.querySelector('[data-tab-page="feed"] [data-slot="ouro-screen-page-footer"]')).toBeNull();
+    expect(original.props.footer).toEqual(["order"]);
+    expect(original.children.at(-1)).toBe(order);
   });
 
   it("has no line while everything fits", async () => {

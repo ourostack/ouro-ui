@@ -49,6 +49,16 @@ export interface ToastOptions {
   duration?: number | undefined;
   /** An id of your own. A toast with the id of one still showing replaces it in place. */
   id?: string | undefined;
+  /**
+   * The spoken name of this toast's dismiss button; otherwise the Toaster's closeLabel applies.
+   * @claim "The spoken name of this toast's dismiss button; otherwise the Toaster's closeLabel applies." registry/ouro/components/ouro/toast/toaster.native.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.native.test.tsx::native Toaster keeps localized buttons in Tab order and sends close only for dismissal)
+   */
+  closeLabel?: string | undefined;
+  /**
+   * Runs once on dismissal or timeout, but not when the action is pressed.
+   * @claim "Runs once on dismissal or timeout, but not when the action is pressed." registry/ouro/components/ouro/toast/toaster.native.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.native.test.tsx::native Toaster keeps localized buttons in Tab order and sends close only for dismissal) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx::ScreenToasts lifetime > expires on the original clock across a copied tree and a move to another page)
+   */
+  onClose?: (() => void) | undefined;
 
   /** Not an option. Ouro UI uses `tone`: `toast("Saved", { tone: "success" })`. */
   type?: { 'Use toast("Saved", { tone: "success" })': never };
@@ -71,6 +81,8 @@ export interface ToastRecord {
   tone: ToneName;
   description: ReactNode;
   action: ToastAction | undefined;
+  closeLabel?: string | undefined;
+  onClose?: (() => void) | undefined;
   /**
    * Milliseconds; 0 keeps the toast until it is dismissed.
    *
@@ -217,6 +229,8 @@ export function toast(message: string, options: ToastOptions = {}): string {
     tone,
     description,
     action,
+    closeLabel: options.closeLabel,
+    onClose: options.onClose,
     timeout: duration === Infinity ? 0 : duration,
   };
   const sink = sinks[0];
@@ -258,8 +272,10 @@ toast.dismiss = function dismiss(id?: string): void {
   const sink = sinks[0];
   if (sink) sink.close(id);
   else {
+    const removed = pending.filter((item) => id === undefined || item.id === id);
     pending = id === undefined ? [] : pending.filter((item) => item.id !== id);
     if (pending.length === 0) clearPendingFlag();
+    removed.forEach((item) => item.onClose?.());
   }
 };
 

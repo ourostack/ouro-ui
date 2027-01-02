@@ -300,17 +300,19 @@ export function SheetPortal({ onTouchEnd, ...props }: Omit<Drawer.Portal.Props, 
 }
 
 /**
- * Part: the dimming layer. It lightens as the sheet is dragged away. On iOS it
+ * Part: the dimming layer. Without snap points it lightens as the sheet is dragged away; with snap points it
+ * stays dimmed between open stops and fades when the sheet closes. On iOS it
  * stays anchored to the top of the screen on a scrolled page. A `ref` reaches
  * the backdrop element.
+ * @claim "with snap points it stays dimmed between open stops and fades when the sheet closes." registry/ouro/components/ouro/sheet/sheet.test.tsx verify:testExists(registry/ouro/components/ouro/sheet/sheet.test.tsx::feel > keeps a modal backdrop dimmed between open snap points and fades it on close)
  */
 export function SheetBackdrop({
   ref,
   ...props
 }: Omit<Drawer.Backdrop.Props, "className"> & { ref?: Ref<HTMLDivElement> | undefined }): JSX.Element {
-  useSheetPart("SheetBackdrop", "…");
+  const { snap } = useSheetPart("SheetBackdrop", "…");
   const anchorRef = useBackdropAnchor(ref);
-  return <Drawer.Backdrop data-slot="sheet-overlay" {...props} ref={anchorRef} data-ouro="sheet-backdrop" className={backdropClass} />;
+  return <Drawer.Backdrop data-slot="sheet-overlay" {...props} ref={anchorRef} data-ouro="sheet-backdrop" className={cn(backdropClass, snap && "opacity-(--ouro-backdrop-max)")} />;
 }
 
 /**

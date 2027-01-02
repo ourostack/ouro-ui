@@ -151,6 +151,14 @@
       "from": "dist/hx/components/tabs.spec.json",
       "sha256": "d0b782817cd729f6cc1f60f0d9620debf06989400f7e743b94236cfc29302bed"
     },
+    "test/fixtures/hx-components/tab-view.spec.json": {
+      "from": "standard/hx/components/tab-view.spec.json",
+      "sha256": "3f0a1fd7ddf55f7f83821dca3f78767f466bd1bd974c135d9778a3cc2db1b24e"
+    },
+    "test/fixtures/hx-components/tab.spec.json": {
+      "from": "standard/hx/components/tab.spec.json",
+      "sha256": "2f010ba84919c554f1f9fe90c432a24746e63d70ffc4fba5a6dd2be7e5a2ff5a"
+    },
     "test/fixtures/hx-components/text-field.spec.json": {
       "from": "dist/hx/components/text-field.spec.json",
       "sha256": "c32aa5766fd231ac441d93b59b3cd4045eb53a6da24e385b7b04a1f9e866d50c"
@@ -158,6 +166,15 @@
     "test/fixtures/hx-components/update-surface.spec.json": {
       "from": "dist/hx/components/update-surface.spec.json",
       "sha256": "ed9d88530f140974389c2e2123e2d51e210f2c67d953754223d1437bb817478e"
+    },
+    "test/fixtures/hx-components/two-pages.spec.json": {
+      "from": "standard/hx/components/two-pages.spec.json",
+      "sha256": "2a816780bbc74ee6b2b1da3fd625430ad21b35d292f9b3e223e85bf186462224"
+    },
+    "test/fixtures/hx-components/toast.spec.json": {
+      "coreTag": "v1.18.43",
+      "from": "standard/hx/components/toast.spec.json",
+      "sha256": "2c5ea61e4a6de24e8489f1502041d38955d995482ee5e2ceae03e575cfd4d071"
     }
   }
 }

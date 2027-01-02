@@ -624,6 +624,20 @@ describe("title and description", () => {
 });
 
 describe("feel", () => {
+  it("keeps a modal backdrop dimmed between open snap points and fades it on close", async () => {
+    await openUncontrolled({ snapPoints: [0.7, 1] });
+    const layer = backdrop()!;
+    const maximum = Number(getComputedStyle(layer).getPropertyValue("--ouro-backdrop-max"));
+    await expect.poll(() => Number(getComputedStyle(layer).opacity)).toBeCloseTo(maximum, 2);
+    layer.style.transition = "none";
+    for (const progress of ["0", "0.5", "1"]) {
+      layer.style.setProperty("--drawer-swipe-progress", progress);
+      expect(Number(getComputedStyle(layer).opacity)).toBeCloseTo(maximum, 2);
+    }
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.poll(() => !layer.isConnected || Number(getComputedStyle(layer).opacity) === 0).toBe(true);
+  });
+
   it("fades the backdrop with --drawer-swipe-progress up to --ouro-backdrop-max", async () => {
     await openUncontrolled();
     const layer = backdrop()!;
@@ -1063,6 +1077,25 @@ describe("dragging (Chromium)", () => {
     observer.disconnect();
     expect(durations.length).toBeGreaterThan(0);
     expect(durations.at(-1)).toBe("0.15s");
+  });
+
+  chromiumOnly("fades a snap backdrop when a flick dismisses the sheet", async () => {
+    const sheet = await openUncontrolled({ snapPoints: [0.7, 1] });
+    const layer = backdrop()!;
+    const maximum = Number(getComputedStyle(layer).getPropertyValue("--ouro-backdrop-max"));
+    await expect.poll(() => Number(getComputedStyle(layer).opacity)).toBeCloseTo(maximum, 2);
+    const fast = ms(getComputedStyle(layer).getPropertyValue("--ouro-duration-fast"));
+    const durations: number[] = [];
+    const observe = (event: TransitionEvent) => {
+      if (event.propertyName === "opacity" && layer.hasAttribute("data-ending-style")) {
+        durations.push(ms(getComputedStyle(layer).transitionDuration));
+      }
+    };
+    layer.addEventListener("transitionrun", observe);
+    await flickSheet(sheet.offsetHeight * 0.2, 40);
+    await expect.poll(() => popup()).toBeNull();
+    layer.removeEventListener("transitionrun", observe);
+    expect(durations).toContain(fast);
   });
 
   chromiumOnly("keeps Tab inside the sheet, wrapping from the last control to the first", async () => {

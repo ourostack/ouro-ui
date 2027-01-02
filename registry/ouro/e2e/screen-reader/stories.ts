@@ -21,6 +21,8 @@ export const storyIds = {
   menuBar: "menus-menu--bar",
   ouroScreen: "display-ouroscreen--recipe",
   ouroScreenPage: "display-ouroscreen--page-own-color",
+  ouroScreenSheet: "display-ouroscreen--native-sheet-footer",
+  ouroScreenTabs: "display-ouroscreen--main-tabs",
   patternDashboard: "reference-patterns--dashboard",
   patternListDetail: "reference-patterns--list-detail",
   reorderableDisabled: "lists-reorderable--disabled",

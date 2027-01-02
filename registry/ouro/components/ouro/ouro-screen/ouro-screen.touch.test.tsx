@@ -24,6 +24,35 @@ it("sends a real touch on the screen button as a pointer press", async () => {
   }
 });
 
+it("chooses a main page by touch before the app answers, with a 44px target for each tab", async () => {
+  const tree: ComposedNode = {
+    id: "main", component: "Screen.TabView", props: { label: "Main", current: "feed" }, children: [
+      { id: "feed", component: "Screen.Tab", props: { label: "Feed", icon: "chat" }, children: [{ id: "toilet", component: "Screen.Page", props: { title: "The Toilet" }, children: [] }] },
+      { id: "me", component: "Screen.Tab", props: { label: "Me", icon: "person" }, children: [{ id: "mine", component: "Screen.Page", props: { title: "My page" }, children: [] }] },
+    ],
+  };
+  const onEvent = vi.fn(() => new Promise<ComposedNode>(() => {}));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<OuroScreen catalog={screenCatalog()} tree={tree} onEvent={onEvent} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />));
+    for (const tab of host.querySelectorAll("[data-tab]")) {
+      const box = tab.getBoundingClientRect();
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    await commands.tap('[data-tab="me"]');
+    expect(host.querySelector('[data-tab="me"]')!.getAttribute("aria-current")).toBe("page");
+    expect(host.querySelector<HTMLElement>('[data-tab-page="me"]')!.hidden).toBe(false);
+    await expect.poll(() => onEvent.mock.calls.length).toBe(1);
+    expect(onEvent).toHaveBeenCalledWith({ id: "main", event: "select", value: { tab: "me" }, origin: "pointer" });
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
 describe("pulling a page down", () => {
   let cleanup = async () => {};
   afterEach(() => cleanup());

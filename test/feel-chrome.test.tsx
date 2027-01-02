@@ -298,6 +298,37 @@ describe("chrome check fixtures", () => {
     expect(report.measures.agentPresence).toBeTypeOf("number");
   });
 
+  it("lets reachable text scroll under floating glass but reports text that cannot clear it", () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div style="position:relative">
+      <div id="glass-pane" style="width:300px;height:200px;overflow:auto">
+        <div style="height:140px"></div><p style="margin:0;line-height:20px">Reachable reading</p><div id="tail" style="height:240px"></div>
+      </div>
+      <div style="position:absolute;left:8px;top:130px;width:284px;height:50px;background:rgba(255,255,255,.9);backdrop-filter:blur(12px)">Navigation</div>
+      </div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const pane = host.querySelector<HTMLElement>("#glass-pane")!;
+    expect(chromeFindings([pane]).filter((finding) => finding.measure === "chromeOcclusion")).toEqual([]);
+    host.querySelector<HTMLElement>("#tail")!.style.height = "41px";
+    expect(chromeFindings([pane]).some((finding) => finding.measure === "chromeOcclusion")).toBe(true);
+  });
+
+  it("does not move a glass-covered reading line into another chrome surface", () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<div style="position:relative;width:300px">
+      <div id="trapped-pane" style="height:200px;overflow:auto">
+        <div style="height:110px"></div><p style="margin:0;font-size:30px;line-height:30px">Reading line</p><div style="height:860px"></div>
+      </div>
+      <div style="position:absolute;top:0;width:300px;height:80px;background:white">Header</div>
+      <div style="position:absolute;top:100px;width:300px;height:50px;background:rgba(255,255,255,.9);backdrop-filter:blur(12px)">Navigation</div>
+      </div>`;
+    document.body.append(host);
+    hosts.push(host);
+    const pane = host.querySelector<HTMLElement>("#trapped-pane")!;
+    expect(chromeFindings([pane]).some((finding) => finding.measure === "chromeOcclusion")).toBe(true);
+  });
+
   it("measures only selected popup panes while retaining chrome outside them", async () => {
     const host = document.createElement("div");
     host.innerHTML = `<div style="position:relative">
