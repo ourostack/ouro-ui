@@ -15,10 +15,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/8bb12dcd361d0498506fa4f92d8ead1a5f356b99/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2027-01-02"
-  },
   "https://base-ui.com/react/components/navigation-menu": {
     "status": 200,
     "checked": "2026-12-14"
@@ -583,6 +579,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/blob/6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-02"
+  },
   "https://github.com/ourostack/ouro-ui-core/blob/16698c8ec52c6c597d21dae566beecfb3dccfb93/src/chat-approval.mts": {
     "status": 200,
     "checked": "2026-12-14"
@@ -650,6 +650,10 @@
   "https://github.com/ourostack/ouro-ui-core/blob/723e0b976a5fd9aac37627163fed13ac93ba73e8/docs/guides/actions.md": {
     "status": 200,
     "checked": "2026-12-28"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui-core/blob/8ffe74b1e8a0e60325866403f7316b2c900845be/docs/decisions/2026-11-17-composed-tree-leads.md#L31": {
     "status": 200,
@@ -770,10 +774,6 @@
   "https://github.com/ourostack/ouro-ui-core/releases/tag/v0.21.0": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.42": {
-    "status": 200,
-    "checked": "2027-01-01"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/076c29cb1e582ddb902a08cb832aa5a21c65ee3b/src/Ouro.Actions/MessageBoxConfirm.cs": {
     "status": 200,
@@ -943,6 +943,10 @@
     "status": 200,
     "checked": "2026-12-28"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.43": {
+    "status": 200,
+    "checked": "2027-01-02"
+  },
   "https://github.com/ourostack/ouro-ui/actions/runs/49089516094/job/151005519016": {
     "status": 200,
     "checked": "2026-12-14"
@@ -950,10 +954,6 @@
   "https://github.com/ourostack/ouro-ui/actions/runs/49106356179/job/151056073540": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.30.0": {
-    "status": 200,
-    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui/actions/runs/49125407219/job/151116804861": {
     "status": 200,
@@ -1287,6 +1287,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0": {
+    "status": 200,
+    "checked": "2027-01-02"
+  },
   "https://github.com/shadcn-ui/ui/blob/3502dbcde11d1eaf967a47ac375744dc336641f3/packages/registry/src/utils/updaters/update-dependencies.ts#L177-L206": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1298,10 +1302,6 @@
   "https://github.com/vitejs/vite-plugin-react/blob/04cac5020e349f452d76c5a4f6d788ad4b38930a/packages/common/warning.ts#L8-L22": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/144cf7c7f47557e17da303a68691a7e5d680c8c4/parity.json": {
-    "status": 200,
-    "checked": "2027-01-01"
   },
   "https://github.com/vitejs/vite/issues/15012": {
     "status": 200,
@@ -1391,10 +1391,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/8bb12dcd361d0498506fa4f92d8ead1a5f356b99/core-provenance.json": {
-    "status": 200,
-    "checked": "2027-01-02"
-  },
   "https://ui.shadcn.com/docs/components/toggle": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1414,6 +1410,10 @@
   "https://vite.dev/config/server-options.html#server-hmr": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/30bc4512bfc25ec1f96ce2f62fcbc90fea44f5aa/parity.json": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://vite.dev/guide/env-and-mode": {
     "status": 200,

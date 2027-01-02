@@ -161,7 +161,8 @@
         "name": "OuroToast",
         "web": "toast"
       }
-    ]
+    ],
+    "pieces": []
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
@@ -305,6 +306,9 @@
         "web": "update-surface"
       }
     ],
+    "pieces": [
+      "turn"
+    ],
     "claims": [
       "announce.urgency",
       "contrast.text",
@@ -322,8 +326,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.30.0",
-    "commit": "8bb12dcd361d0498506fa4f92d8ead1a5f356b99",
+    "tag": "v0.35.0",
+    "commit": "6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f",
     "components": [
       {
         "name": "OuroBadge",
@@ -336,6 +340,10 @@
       {
         "name": "OuroCard",
         "web": "card"
+      },
+      {
+        "name": "OuroCentered",
+        "web": "centered"
       },
       {
         "name": "OuroCheckbox",
@@ -470,9 +478,16 @@
         "web": "text-field"
       },
       {
+        "name": "OuroTwoPages",
+        "web": "two-pages"
+      },
+      {
         "name": "OuroUpdateSurface",
         "web": "update-surface"
       }
+    ],
+    "pieces": [
+      "turn"
     ],
     "claims": [
       "announce.urgency",

@@ -22,6 +22,8 @@
 //   node scripts/shard.mjs time <file>...            runs the named browser tests and end-to-end specs
 //                                                    and writes how long each took to .tmp/timings/
 //                                                    (.github/workflows/time-tests.yml)
+//   node scripts/shard.mjs untimed [<branch>]        how to time the tests CI would fail for having no
+//                                                    time, or nothing (scripts/pre-push.mjs)
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -260,10 +262,14 @@ export function e2eFiles(rootDir = root) {
 
 const SWEEP = /^site\/e2e\/(sameness|states)-[\w-]+\.spec\.ts$/;
 
-/** The sweep specs (cross-page sameness and state sweeps), which run in their own shards beside the e2e ones. */
-export function sweepFiles(rootDir = root) {
+/**
+ * The sweep specs (cross-page sameness and state sweeps), which run in their own shards beside the e2e ones. With an
+ * `engine`, those that sweep in it: a sameness spec names its one engine, and a state sweep runs in both.
+ */
+export function sweepFiles(rootDir = root, engine = undefined) {
+  if (engine !== undefined && !["chromium", "webkit"].includes(engine)) throw new Error(`No sweep runs in ${engine}: name chromium or webkit.`);
   const dir = join(rootDir, "site/e2e");
-  return existsSync(dir) ? treeFiles(dir).map((file) => `site/e2e/${file}`).filter((file) => SWEEP.test(file)).sort() : [];
+  return existsSync(dir) ? treeFiles(dir).map((file) => `site/e2e/${file}`).filter((file) => SWEEP.test(file) && (engine === undefined || !/\/sameness-/.test(file) || file.includes(`-${engine}`))).sort() : [];
 }
 
 /** The test file a timing key names: a `vitest` key's path after its project, and any other kind's whole key. */
@@ -293,6 +299,25 @@ export function mergeTimings(previous, found, files) {
     }
   }
   return next;
+}
+
+/** How to add the times of test files that have none, for the pull request's `branch`, whose own CI run stops before it could time them (#7512). */
+export const howToTime = (files, branch = "<branch>") => {
+  const list = files.join(" ");
+  return `time them on the pushed branch, with main merged in: gh workflow run time-tests.yml --ref ${branch} -f files="${list}"; when that run ends, gh run download <run id> -n timings -D .tmp/new-timings-<run id> && node scripts/shard.mjs refresh .tmp/new-timings-<run id> --only ${list}`;
+};
+
+/** The shared browser tests (not a component's own, which are small) that run whole in one shard and have no recorded time. */
+export function untimedSharedTests(rootDir = root) {
+  const measured = new Set(Object.keys(readTimings("vitest", join(rootDir, "scripts/shard-timings.json"))).map((key) => fileOf("vitest", key)));
+  return ["test", "site/src", "site/test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((path) => `${dir}/${path}`) : []))
+    .filter((path) => /\.test\.tsx?$/.test(path) && !/^test\/(?:conformance|paint)\/|\.visual\.test\./.test(path) && !measured.has(path) && !slicedSuites.includes(path));
+}
+
+/** The end-to-end specs that have no recorded time. */
+export function untimedSpecs(rootDir = root) {
+  const timings = readTimings("e2e", join(rootDir, "scripts/shard-timings.json"));
+  return e2eFiles(rootDir).filter((path) => !(path in timings));
 }
 
 /**
@@ -421,7 +446,7 @@ function main([command, ...args]) {
     return 0;
   }
   if (command === "sweeps") {
-    console.log(shardKeys(sweepFiles(), parseShard(args[0]), readTimings("e2e")).join("\n"));
+    console.log(shardKeys(sweepFiles(root, args[1]), parseShard(args[0]), readTimings("e2e")).join("\n"));
     return 0;
   }
   if (command === "install-e2e" || command === "install") {
@@ -440,6 +465,11 @@ function main([command, ...args]) {
     // Every browser shard also runs its slice of each sliced suite; a shard's report holds its slice's time.
     const sliced = kind === "vitest" ? Object.keys(timings).filter(isSliced).reduce((sum, key) => sum + timings[key], 0) : 0;
     for (const [position, shard] of balance(keys, Number(count), timings).entries()) console.log(`${position + 1}/${count}: ${((shard.weight + sliced) / 1000).toFixed(0)} s of test files, ${shard.keys.length} files${sliced ? " and a slice of each sliced suite" : ""}`);
+    return 0;
+  }
+  if (command === "untimed") {
+    const files = [...untimedSharedTests(), ...untimedSpecs()];
+    if (files.length > 0) console.log(`CI will fail this branch, because scripts/shard-timings.json has no time for ${files.join(", ")}. The push goes ahead. Slice a test that iterates the stories or pages (slicedSuites, test/slice.ts), or ${howToTime(files, args[0])}`);
     return 0;
   }
   if (command === "time") {
@@ -478,7 +508,7 @@ function main([command, ...args]) {
     if (items > 0) console.log(`Wrote ${relative(root, storyCostsFile)}: ${items} story and page costs.`);
     return 0;
   }
-  console.error("Usage: node scripts/shard.mjs scripts <index>/<count> | scripts-browser [<index>/<count>] | e2e <index>/<count> [<path>...] | install <index>/<count> <app> | install-e2e <index>/<count> <app> | plan <kind> <count> | refresh <dir> [--only <file>...] | time <file>...");
+  console.error("Usage: node scripts/shard.mjs scripts <index>/<count> | scripts-browser [<index>/<count>] | e2e <index>/<count> [<path>...] | install <index>/<count> <app> | install-e2e <index>/<count> <app> | plan <kind> <count> | refresh <dir> [--only <file>...] | time <file>... | untimed [<branch>]");
   return 2;
 }
 

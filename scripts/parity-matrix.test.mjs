@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { appleComponents, claimMatrix, componentMatrix, gapText, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents } from "./parity-matrix.mjs";
+import { appleComponents, claimMatrix, componentMatrix, gapText, gather, gatherApple, pinnedDrift, PAGE, Unreadable, readData, renderMatrix, renderPage, kitClaims, windowsComponents, androidComponents, pieceNames, PIECES } from "./parity-matrix.mjs";
 
 const real = (path) => readFileSync(path, "utf8");
 /** GitHub's answer: a file's text as it is, any other value as JSON. */
@@ -22,10 +22,23 @@ test("the parity page separates implementation names and claim mappings from cas
   const page = real(PAGE);
   assert.match(page, /source names; the claim rows show platform mappings/);
   assert.match(page, /The matrix has no per-case test-result feed/);
-  assert.match(page, /### Foundations/);
-  for (const foundation of ["Press feedback", "Spring settling", "Haptics", "Gestures", "Rotation"]) {
-    assert.match(page, new RegExp(`\\| ${foundation} \\| Not tracked \\|`));
-  }
+});
+
+test("a platform has a piece when its own test loads the shared cases, and a source name is no proof", () => {
+  const swift = 'appending(path: "turn.cases.json")';
+  assert.deepEqual(pieceNames("apple", { "Tests/OuroHXTests/TurnTests.swift": swift }), ["turn"]);
+  assert.deepEqual(pieceNames("apple", { "Tests/OuroHXTests/TurnTests.swift": "OuroTurn()" }), []);
+  assert.deepEqual(pieceNames("apple", { "Sources/OuroHX/OuroTurn.swift": swift }), []);
+  assert.deepEqual(pieceNames("android", { "ouro-hx/src/test/kotlin/bot/ouro/ui/hx/OuroTurnTest.kt": 'File("../vendor/core/turn.cases.json")' }), ["turn"]);
+  assert.deepEqual(pieceNames("android", { "ouro-hx/src/test/kotlin/bot/ouro/ui/hx/OuroRingTurnTest.kt": 'File("../vendor/core/turn.cases.json")' }), []);
+  assert.deepEqual(pieceNames("windows", { "tests/Ouro.Tests/TurnTests.cs": '"core", "turn.cases.json"' }), ["turn"]);
+  assert.deepEqual(readData().webPieces, ["turn"]);
+});
+
+test("the pieces table says which platforms run a piece's shared cases", () => {
+  const rows = renderMatrix({ ...readData(), platforms: { apple: {}, android: { pieces: ["turn"] }, windows: { pieces: [] } } }).split("\n");
+  assert.match(rows.find((row) => row.startsWith("| Rotation |")), /turn\.cases\.json\) \| Runs them \| Not yet \| Runs them \| Not yet \|$/);
+  assert.match(rows.find((row) => row.startsWith("| Haptics |")), /haptics\.cases\.json\) \| Not yet \| Not yet \| Not yet \| Not yet \|$/);
 });
 
 test("the Android and Windows guides direct missing parts to their native kits and core cases", () => {
@@ -40,7 +53,8 @@ test("the Android and Windows guides direct missing parts to their native kits a
 test("the hourly Apple release check reads GitHub again for the parity matrix, and a change to it runs that check", () => {
   const workflow = real(".github/workflows/apple-release.yml");
   assert.match(workflow, /node scripts\/parity-matrix\.mjs --live/);
-  for (const path of ["docs/platforms/parity.md", "scripts/parity-matrix.mjs"]) {
+  const pieceTests = PIECES.map(({ cases }) => `test/${cases}.test.ts`);
+  for (const path of ["docs/platforms/parity.md", "scripts/parity-matrix.mjs", ...pieceTests]) {
     assert.equal(workflow.split(`\n      - ${path}\n`).length - 1, 2, `${path} in the push and pull_request paths`);
     assert.ok(workflow.includes(`\n            ${path}\n`), `${path} in the sparse checkout`);
   }
@@ -248,11 +262,12 @@ test("gather reads Apple's components at the recorded commit, and Windows's comp
     if (url.includes("/git/trees/abc")) return body({ tree: [{ path: "Sources/OuroHX/Components/OuroButton.swift" }, { path: "Sources/OuroA2UI/ComposedSurface.swift" }, { path: "Sources/OuroHX/Color/OuroColor.swift" }] });
     if (url.endsWith("/abc/Sources/OuroHX/Components/OuroButton.swift")) return body("public struct OuroButton: View {}");
     if (url.endsWith("/abc/Sources/OuroA2UI/ComposedSurface.swift")) return body("public struct ComposedSurface: View {}");
+    if (url.endsWith("/def/tests/Ouro.Tests/TurnTests.cs")) return body('"core", "turn.cases.json"');
     if (url.endsWith("ouro-ui-android")) return body({}, 404);
     if (url.endsWith("ouro-ui-windows")) return body({ name: "ouro-ui-windows" });
     if (url.endsWith("ouro-ui-windows/releases/latest")) return body({ tag_name: "v0.1.0" });
     if (url.endsWith("ouro-ui-windows/commits/v0.1.0")) return body({ sha: "def" });
-    if (url.includes("/git/trees/def")) return body({ tree: [{ path: "src/Ouro.UI.Windows/OuroBadge.cs" }, { path: "src/Ouro.UI.Windows/OuroPaint.cs" }, { path: "tests/Ouro.Tests/RuntimeTests.cs" }, { path: "vendor/core/components/badge.spec.json" }] });
+    if (url.includes("/git/trees/def")) return body({ tree: [{ path: "src/Ouro.UI.Windows/OuroBadge.cs" }, { path: "src/Ouro.UI.Windows/OuroPaint.cs" }, { path: "tests/Ouro.Tests/RuntimeTests.cs" }, { path: "tests/Ouro.Tests/TurnTests.cs" }, { path: "vendor/core/components/badge.spec.json" }] });
     if (url.endsWith("/def/vendor/core/components/badge.spec.json")) return body('{"claims":["contrast.text"]}');
     if (url.endsWith("/def/src/Ouro.UI.Windows/OuroBadge.cs")) return body("public sealed partial class OuroBadge : Control\n{\n}");
     if (url.endsWith("/def/src/Ouro.UI.Windows/OuroPaint.cs")) return body("public static class OuroPaint\n{\n}");
@@ -267,6 +282,7 @@ test("gather reads Apple's components at the recorded commit, and Windows's comp
   assert.equal(facts.windows.commit, "def");
   assert.deepEqual(facts.windows.components, [{ name: "OuroBadge", web: "badge" }]);
   assert.deepEqual(facts.windows.claims, ["contrast.text"]);
+  assert.deepEqual([facts.apple.pieces, facts.android.pieces, facts.windows.pieces], [[], [], ["turn"]]);
   assert.equal(facts.android.claims, undefined);
 });
 

@@ -116,19 +116,19 @@ jobs:
       conformance_shards: ${{ steps.plan.outputs.conformance_shards }}
       install_shards: ${{ steps.plan.outputs.install_shards }}
       install_shard_count: ${{ steps.plan.outputs.install_shard_count }}
-      browser_shards: ${{ steps.plan.outputs.browser_shards }}
-      browser_shard_count: ${{ steps.plan.outputs.browser_shard_count }}
+      browser_shards: ${{ steps.push.outputs.browser_shards || steps.plan.outputs.browser_shards }}
+      browser_shard_count: ${{ steps.push.outputs.browser_shard_count || steps.plan.outputs.browser_shard_count }}
       tested: ${{ steps.tested.outputs.tested }}
       tree: ${{ steps.tree.outputs.tree }}
       design: ${{ steps.design.outputs.run }}
-      design_pages: ${{ steps.design-pages.outputs.pages }}
-      design_shards: ${{ steps.design-pages.outputs.shards }}
-      design_matrix: ${{ steps.design-pages.outputs.matrix }}
+      design_pages: ${{ steps.push.outputs.design_pages || steps.design-pages.outputs.pages }}
+      design_shards: ${{ steps.push.outputs.design_shards || steps.design-pages.outputs.shards }}
+      design_matrix: ${{ steps.push.outputs.design_matrix || steps.design-pages.outputs.matrix }}
       feel_gate: ${{ steps.feel-gate.outputs.run }}
       feel_gate_stories: ${{ steps.feel-gate.outputs.stories }}
       feel_gate_shards: ${{ steps.feel-gate.outputs.shards }}
       feel_gate_matrix: ${{ steps.feel-gate.outputs.matrix }}
-      installs: ${{ steps.tiers.outputs.installs }}
+      installs: ${{ steps.push.outputs.installs || steps.tiers.outputs.installs }}
       heavy: ${{ steps.tiers.outputs.heavy }}
       check_node: ${{ steps.check-node.outputs.run }}
       browser: ${{ steps.browser.outputs.run }}
@@ -136,6 +136,10 @@ jobs:
       screen_reader: ${{ steps.lane.outputs.screen_reader }}
       screen_reader_specs: ${{ steps.lane.outputs.screen_reader_specs }}
       quarantined_files: ${{ steps.quarantined-files.outputs.run }}
+      e2e_shards: ${{ steps.push.outputs.e2e_shards }}
+      sweep_shards: ${{ steps.push.outputs.sweep_shards }}
+      sweep_engine: ${{ steps.push.outputs.sweep_engine }}
+      theme_shards: ${{ steps.push.outputs.theme_shards }}
     steps:
       # How many of the repository's runs wait for a runner as this one starts, in the run's
       # summary: every run's jobs share the organization's runners.
@@ -440,6 +444,20 @@ jobs:
           else
             node scripts/design-pages.mjs --full 6
           fi
+      # How few machines a push needs (scripts/push-plan.mjs): a pull request whose change the plan mapped folds its jobs,
+      # sweeps the site in one engine and checks fewer pages, since the merge queue runs what this leaves out before the
+      # change lands. A change that is shared or unmapped (full is not false), every other event and a script that fails
+      # write nothing, and the outputs above then give the plan's own answers, or each job's every shard.
+      - id: push
+        name: How few machines does this push need?
+        if: github.event_name == 'pull_request' && steps.base.outputs.ref != '' && steps.plan.outputs.full == 'false'
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+          FULL: ${{ steps.plan.outputs.full }}
+          COMPONENTS: ${{ steps.plan.outputs.components }}
+          BROWSER_SHARDS: ${{ steps.plan.outputs.browser_shard_count }}
+        run: |
+          node scripts/push-plan.mjs "$BASE" HEAD || echo "::warning::Could not narrow this push, so it runs what the merge queue runs."
       # Which stories the Feel gate sweeps (scripts/feel-gate.mjs): on a pull request or merge group
       # into main, those of the components whose stories can render differently, or none; every story
       # for a change to anything shared or to the gate's own files, a diff that cannot be read and a
@@ -811,12 +829,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]' || needs.plan.outputs.browser_shards || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]') }}
-    name: browser (${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }})
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]' || needs.plan.outputs.browser_shards || '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22]') }}
+    name: browser (${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }})
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
+      SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }}
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
@@ -1494,7 +1512,7 @@ jobs:
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      BROWSER_SHARDS: ${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}
+      BROWSER_SHARDS: ${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }}
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
     steps:
       # A failed shard decides the ci check whatever the full suite would do, so it runs only after every shard passed.
@@ -1505,7 +1523,7 @@ jobs:
         run: |
           if [ "$BROWSER_RUN" = false ]; then
             if [ "$BROWSER" != skipped ]; then
-              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/18) jobs."
+              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/22) jobs."
               exit 1
             fi
             echo "Nothing the browser tests read changed, so the browser shards did not run and there is no coverage to measure."
@@ -1513,7 +1531,7 @@ jobs:
             exit 0
           fi
           if [ "$BROWSER" != success ]; then
-            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/18) jobs."
+            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/22) jobs."
             exit 1
           fi
           echo "ran=true" >> "$GITHUB_OUTPUT"
@@ -2393,8 +2411,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
-    name: themes (${{ matrix.shard }}/6)
+        shard: ${{ fromJSON(needs.plan.outputs.theme_shards || '[1,2,3,4,5,6]') }}
+    name: themes (${{ matrix.shard }}/${{ strategy.job-total }})
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -2462,11 +2480,12 @@ jobs:
         name: Theme scans
         env:
           SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
         run: |
           if [ "$FULL" = true ]; then
-            pnpm test:themes --shard="$SHARD/6"
+            pnpm test:themes --shard="$SHARD/$SHARDS"
           else
-            OURO_STORIES=$(node scripts/test-impact.mjs stories "$COMPONENTS") pnpm test:themes --shard="$SHARD/6"
+            OURO_STORIES=$(node scripts/test-impact.mjs stories "$COMPONENTS") pnpm test:themes --shard="$SHARD/$SHARDS"
           fi
           # The shipped contrast tests under cookbook, once, on the first shard.
           if [ "$SHARD" = 1 ]; then pnpm test:themes-contrast; fi
@@ -3185,7 +3204,7 @@ jobs:
       fail-fast: false
       matrix:
         # Half as many shards, twice as long each, for a run that is not a pull request's: main has no one waiting on it, and fewer jobs leave runners for the pull requests.
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
+        shard: ${{ fromJSON(needs.plan.outputs.e2e_shards || (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     permissions:
       packages: read # pull the Playwright image from ghcr.io
@@ -3343,11 +3362,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14]' || '[1,2,3,4]') }}
+        shard: ${{ fromJSON(needs.plan.outputs.sweep_shards || (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14]' || '[1,2,3,4]') }}
     name: sweeps (${{ matrix.shard }}/${{ strategy.job-total }})
     env:
       SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       OURO_E2E_TIMINGS: .tmp/timings/e2e-sweeps-${{ matrix.shard }}of${{ strategy.job-total }}.json
+      ENGINE: ${{ needs.plan.outputs.sweep_engine }}
     steps:
       # Its Playwright web server runs pnpm site:build, which reads the newest release's registry.json with git show, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -3408,13 +3428,15 @@ jobs:
           fi
       - name: Sweep specs
         run: |
-          specs=$(node scripts/shard.mjs sweeps "$SHARD")
+          # Both engines' sweeps, or on a push the plan narrowed one engine's (scripts/push-plan.mjs).
+          # shellcheck disable=SC2086
+          specs=$(node scripts/shard.mjs sweeps "$SHARD" $ENGINE)
           [ -n "$specs" ] || { echo "::error::Shard $SHARD has no sweep spec to run."; exit 1; }
           # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
           node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
-          pnpm test:e2e $specs
+          pnpm test:e2e $specs ${ENGINE:+--project="site-$ENGINE"}
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/upload-artifact
         with:
@@ -5056,13 +5078,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
+      - if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' && needs.plan.outputs.sweep_engine == '' }}
+        # A push that swept one engine leaves the other's waivers unused, so only a run of both can call one stale.
         name: Download the sweeps' timings
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/download-newest-artifacts.mjs timings-sweeps- .tmp/sweep-waivers
       - name: No sweep waiver is stale
-        if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
+        if: ${{ needs.e2e.result == 'success' && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' && needs.plan.outputs.sweep_engine == '' }}
         run: node scripts/waivers.mjs .tmp/sweep-waivers
       - name: Critical path
         id: timings
