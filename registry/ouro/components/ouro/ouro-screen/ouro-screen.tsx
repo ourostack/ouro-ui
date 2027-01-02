@@ -104,7 +104,7 @@ export interface OuroScreenProps {
 export interface OuroScreenActions {
   /**
    * Sends what a person has typed and the app's tree doesn't say yet. Wait for it before telling the app of a back, a link or going to the
-   * background, so the app doesn't act on older words. Resolves once `onEvent` has answered every event sent until then.
+   * background, so the app doesn't act on older words. Resolves after `onEvent` has answered what was sent until then.
    *
    * @claim "Sends what a person has typed and the app's tree doesn't say yet." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen checks events against what is in use now > sends what is typed when the app asks, before the pause is over)
    */

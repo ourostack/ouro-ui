@@ -239,7 +239,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   /** The screen's, also after it has gone: its last words can still be on their way then. */
   const screen = useRef<OuroScreenActions>(null);
   const [keepActions] = useState(() => (actions: OuroScreenActions | null) => { if (actions) screen.current = actions; });
-  /** Tells the host something once it has every word typed before it. */
+  /** Tells the host something after the words typed before it. */
   const afterTyped = (tell: (app: BrowserAppHost) => void) => {
     const now = () => { if (host.current) tell(host.current); };
     if (screen.current) void screen.current.sendTyped().then(now);

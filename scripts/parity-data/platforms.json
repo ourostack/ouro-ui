@@ -166,8 +166,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.34.0",
-    "commit": "4a5bc94e75ad746c2ff9c49390df8a861bbdb375",
+    "tag": "v0.38.1",
+    "commit": "f396a64c0ee3c2b1036858315cd63b34d8e07fb1",
     "components": [
       {
         "name": "OuroBadge",
@@ -180,6 +180,10 @@
       {
         "name": "OuroCard",
         "web": "card"
+      },
+      {
+        "name": "OuroCentered",
+        "web": "centered"
       },
       {
         "name": "OuroCheckbox",
@@ -240,6 +244,10 @@
       {
         "name": "OuroPageHeader",
         "web": "page-header"
+      },
+      {
+        "name": "OuroPicture",
+        "web": "picture"
       },
       {
         "name": "OuroReactionBar",
@@ -326,8 +334,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.36.0",
-    "commit": "8d82bc4a0b14178a72ec1fcede7268d2c00991c7",
+    "tag": "v0.37.0",
+    "commit": "43e6ee8d45a6e35149c248731e093f61d7f9b4fb",
     "components": [
       {
         "name": "OuroBadge",
