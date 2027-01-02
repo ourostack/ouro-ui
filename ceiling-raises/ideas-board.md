@@ -1,0 +1,6 @@
+ceiling-raise: docs initial JavaScript, gzip bytes +322 The idea board's page joins the lists every docs page loads: Linux CI measures 168,527 bytes against its base's 168,213, a growth of 314 with 8 spare.[^ideas]
+ceiling-raise: docs CSS, gzip bytes +889 The idea board's paper, pin, drawings and forced-colours writing edge add 881 bytes: Linux CI measures 70,381 against its base's 69,500, with 8 spare.[^edge]
+ceiling-raise: docs-demo CSS, gzip bytes +933 The same rules on a page with a demo add 925 bytes: Linux CI measures 72,997 against its base's 72,072, with 8 spare.[^edge]
+
+[^ideas]: https://github.com/ourostack/ouro-ui/actions/runs/53303175485/job/165080467212; site/e2e/catalog.spec.ts; registry/ouro/components/ouro/ideas-board/ideas-board-styles.ts verify:fileLine(site/e2e/catalog.spec.ts, /each page loads only its own JavaScript closure/) verify:fileLine(registry/ouro/components/ouro/ideas-board/ideas-board-styles.ts, /const paperClass =/)
+[^edge]: https://github.com/ourostack/ouro-ui/actions/runs/53303175485/job/165080467212; scripts/size-budget.mjs; registry/ouro/components/ouro/ideas-board/ideas-board-parts.tsx verify:fileLine(scripts/size-budget.mjs, /export function measure/) verify:fileLine(registry/ouro/components/ouro/ideas-board/ideas-board-parts.tsx, /forced-colors:\[&_textarea\]:outline/)

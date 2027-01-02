@@ -598,6 +598,7 @@ Components:
 `heading`,
 `hero`,
 `hover-card`,
+`ideas-board`,
 `image-cropper`,
 `image-field`,
 `inspector`,
@@ -775,6 +776,10 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-glide-timing`,
 `lib-halve`,
 `lib-hero-preload-script`,
+`lib-idea-photo`,
+`lib-ideas`,
+`lib-ideas-page`,
+`lib-in-view`,
 `lib-input-center`,
 `lib-insert-text`,
 `lib-intl-cache`,
@@ -845,6 +850,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-use-field`,
 `lib-use-find-highlights`,
 `lib-use-fold-posture`,
+`lib-use-ideas`,
 `lib-use-install-prompt`,
 `lib-use-keyboard-scrollable`,
 `lib-use-loading-visible`,
@@ -985,6 +991,9 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **formatDuration** — Seconds as a clock reads them: `9:05`, or `1:02:03` from an hour up. [Docs](docs/formatDuration.md)
 - **formatPortholeAge** — An age in ms as short English words, rounded down so it never claims more recent than it is: `"less than a minute"`, `"4 min"`, `"3 hr"`, `"1 day"`, `"2 days"`. [Docs](docs/formatPortholeAge.md)
 - **Freshness** — How old the data on screen is, and whether the app's cache is fetching it again: "Updated 3 minutes ago", with a small icon that turns while it refreshes. [Docs](docs/Freshness.md)
+- **IdeasBoard** — An app's idea board: paper to write an idea on, what came back on the ones the person sent, and everybody else's ideas, without names. [Docs](docs/IdeasBoard.md)
+- **IdeasRow** — "Got an idea?", the row in an app's settings that opens its idea board. [Docs](docs/IdeasRow.md)
+- **IdeasSpot** — Goes around a finished idea, where it is in the app. [Docs](docs/IdeasSpot.md)
 - **InstallPrompt** — A quiet offer to install the web app, shown only where the browser can install it (Chromium on Android and desktops), never while it already runs installed, and not again for two weeks after Not now. [Docs](docs/InstallPrompt.md)
 - **LevelMeter** — A small live input level: a row of bars that light from the start edge as a microphone picks up sound, so the person can tell it hears them before anyone else does (before joining a call, in a device menu, in a "test your microphone" row). [Docs](docs/LevelMeter.md)
 - **Moment** — A moment in an app's life, shown in the space it is given: nothing here yet, on its way, something failed, a first run, or something finished. [Docs](docs/Moment.md)

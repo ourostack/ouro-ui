@@ -93,6 +93,8 @@
 @source not "call-demo.tsx";
 @source not "call-surface.tsx";
 @source not "chat-demo.tsx";
+@source not "demos/ideas-board.page-demo.tsx";
+@source not "demos/ideas-demo.tsx";
 @source not "demos/inspector.demo.tsx";
 @source not "demos/install-prompt.demo.tsx";
 @source not "demos/level-meter.demo.tsx";

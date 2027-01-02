@@ -1,0 +1,1 @@
+- Fixed: `TextArea` with `autoGrow` makes room for a longer placeholder in Safari when the placeholder changes, as it already did in browsers that size a field by its content.

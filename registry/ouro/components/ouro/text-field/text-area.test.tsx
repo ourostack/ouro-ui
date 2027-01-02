@@ -568,6 +568,16 @@ describe("TextArea autoGrow", () => {
     expect(height(textarea)).toBeCloseTo(linesHeight(textarea, 3), 0);
   });
 
+  it("grows for a longer placeholder, and back for a shorter one", async () => {
+    const { textarea, rerender } = await render(<TextArea label="Notes" autoGrow rows={1} maxRows={4} placeholder="one" />);
+    const short = height(textarea);
+    await rerender(<TextArea label="Notes" autoGrow rows={1} maxRows={4} placeholder={"one\ntwo\nthree"} />);
+    expect(height(textarea)).toBeGreaterThan(short);
+    expect(textarea.scrollHeight).toBeLessThanOrEqual(textarea.clientHeight);
+    await rerender(<TextArea label="Notes" autoGrow rows={1} maxRows={4} placeholder="one" />);
+    expect(height(textarea)).toBeCloseTo(short, 0);
+  });
+
   it("refits when its width changes and the text rewraps", async () => {
     const { host, textarea } = await render(<TextArea label="Notes" autoGrow rows={1} defaultValue={"word ".repeat(30).trim()} />);
     const wide = height(textarea);

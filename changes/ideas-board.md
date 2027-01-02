@@ -1,0 +1,1 @@
+- New: `IdeasBoard`, `IdeasRow` and `IdeasSpot` give a web app an idea board: "Got an idea?" in its settings, a page to write an idea and see what came back, and the finished thing with the person's own words under it. The app says where ideas are kept with `createIdeas`.
