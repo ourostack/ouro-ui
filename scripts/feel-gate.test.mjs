@@ -44,6 +44,10 @@ test("the Feel gate overlaps a long motion sweep after one build, keeps both rep
       if (process.env.WAIT === "${kind}") {
         await waitFor(() => existsSync("summary") && readFileSync("summary", "utf8").includes(peer.split(".")[0]));
         if ("${kind}" === "motion" && !existsSync(".tmp/feel/gate/stability-report.json")) throw new Error("stability report still missing");
+        if ("${kind}" === "motion") {
+          const { freeSlot } = await new Promise(resolve => process.once("message", resolve));
+          if (!freeSlot || !existsSync("stability.done")) throw new Error("expected stability's slot once it ended");
+        }
       }
     } else if ("${kind}" === "motion" && !existsSync("stability.done")) throw new Error("expected serial sweeps");
     if ("${kind}" !== "motion" || process.env.FAIL !== "missing") {
