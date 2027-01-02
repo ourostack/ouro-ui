@@ -24,3 +24,20 @@ test("an app's part keeps its text, its caret and the focus when it moves to ano
   await page.keyboard.type("six");
   await expect(note).toHaveValue("Buy six lemons");
 });
+
+test("a page refreshes from its bar by keyboard, and somebody halfway down keeps their row", async ({ page }) => {
+  await openStory(page, "display-ouroscreen--page-own-color");
+  await expect(page).toHaveTitle("Market");
+  const row = page.getByText("Basket 10", { exact: true });
+  await page.evaluate(() => window.scrollTo(0, 500));
+  const before = (await row.boundingBox())!.y;
+  const refresh = page.getByRole("button", { name: "Look for new ones" });
+  await refresh.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Refreshing");
+  await expect(page.getByText("Basket 26", { exact: true })).toBeAttached();
+  await expect(page.getByText("Basket 27", { exact: true })).not.toBeAttached();
+  expect(Math.abs((await row.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  await expect(refresh).toBeFocused();
+  await expect(refresh).not.toHaveAttribute("aria-disabled");
+});

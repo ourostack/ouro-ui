@@ -8,6 +8,7 @@ import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
+import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
@@ -20,6 +21,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
+import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Props passed to an app's screen component. */
@@ -89,7 +91,7 @@ const tones: Record<string, "primary" | "success" | "warning" | "destructive"> =
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.ReactionRing", "Screen.Reaction"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.Page", "Screen.ReactionRing", "Screen.Reaction"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -327,18 +329,26 @@ function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
 }
 
 class ScreenRoot extends Component<{ className?: string | undefined; tree: ComposedNode | undefined; parts: Parts; children: ReactNode }> {
+  private readonly root = createRef<HTMLDivElement>();
+
   // React can move an element among its siblings without unmounting its slot, so read the places before it does.
-  override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): null {
+  override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): ReturnType<typeof readPlace> {
     const { tree, parts } = this.props;
     // Stryker disable next-line ConditionalExpression: when nothing moves, reading the places only puts back what is there; not reading them saves the layout it forces.
     if (JSON.stringify(layout(previous)) !== JSON.stringify(layout(tree))) parts.kept.forEach((kept) => savePlace(parts, kept));
-    return null;
+    // Stryker disable next-line ConditionalExpression: a tree that has not changed moves nothing; not reading the rows saves the layout it forces.
+    return tree === previous ? null : readPlace(this.root.current!, previous, tree);
   }
 
-  override componentDidUpdate(): void {}
+  override componentDidUpdate({ tree: previous }: { tree: ComposedNode | undefined }, _: unknown, place: ReturnType<typeof readPlace>): void {
+    const { tree } = this.props;
+    if (place) keepPlace(this.root.current!, tree!, place);
+    // Another page starts at its top.
+    else if (tree?.component === "Screen.Page" && previous && previous.id !== tree.id) window.scrollTo({ top: 0, behavior: "instant" });
+  }
 
   override render(): ReactNode {
-    return <div data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
+    return <div ref={this.root} data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
   }
 }
 
@@ -362,6 +372,11 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * Preview: draws an app's own screen from core's validated screen tree.
  *
  * Use `ComposedSurface` instead for a card an agent sends.
+ *
+ * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
+ * sets the document's title and `theme-color`.
+ * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
+ * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
  *
  * @group Display
  * @example
@@ -413,7 +428,8 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   },
   // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
   []);
-  const enqueue = useCallback((item: Waiting) => {
+  /** Settles once the event's turn is over: the app has answered it, or it was refused. */
+  const enqueue = useCallback((item: Waiting): Promise<void> => {
     const { message, drawn } = item;
     waiting.current.add(item);
     queue.current = queue.current.then(async () => {
@@ -440,6 +456,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
         void reportFailure(error, live.current.onError);
       }
     });
+    return queue.current;
   },
   // Stryker disable next-line ArrayDeclaration: both stay the same for good.
   [renew, tell]);
@@ -504,7 +521,7 @@ async function reportFailure(error: unknown, onError: OuroScreenProps["onError"]
   }
 }
 
-type Send = (event: ScreenEventMessage, drawn: Drawing) => void;
+type Send = (event: ScreenEventMessage, drawn: Drawing) => Promise<void>;
 
 // React keeps a component's state only while its parent stays the same, and a screen's tree may give a part another
 // parent. So the tree draws a slot for each app part and reaction ring, and the parts themselves are one flat list, keyed by
@@ -691,12 +708,12 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
   const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 function ScreenReaction({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
+  return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
 }
 
 function loseButton(parts: Parts, id: string): void {
@@ -710,7 +727,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   const actions = (p.actions ?? []) as string[];
   const show = (child: ComposedNode) => draw(child, pen);
   const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
-  const press = (event: MouseEvent) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
+  const press = (event: MouseEvent) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
   const row = {
     title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
     description: p.description as string | undefined,
@@ -724,6 +741,11 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
 }
 
+function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+}
+
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
   if (node.component === "Screen.ReactionRing") {
     const p = node.props;
@@ -735,10 +757,10 @@ function drawPart(node: ComposedNode, pen: Pen): ReactNode {
       mine: child.props.mine === true,
       disabled: child.props.disabled === true,
     }));
-    return <ReactionRing label={(p["@label"] ?? p.label) as string} closeLabel={p.closeLabel as string | undefined} open={p.open === true} disabled={p.disabled === true} centre={centre && draw(centre, pen)} reactions={reactions} onPress={(id, event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
+    return <ReactionRing label={(p["@label"] ?? p.label) as string} closeLabel={p.closeLabel as string | undefined} open={p.open === true} disabled={p.disabled === true} centre={centre && draw(centre, pen)} reactions={reactions} onPress={(id, event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
   }
   const Part = pen.drawing.parts[node.component]!;
-  return <Part node={node} emit={(event, value, origin) => pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
+  return <Part node={node} emit={(event, value, origin) => void pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
 }
 
 function draw(node: ComposedNode, pen: Pen): ReactNode {
@@ -779,6 +801,8 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
     case "Screen.Item":
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Page":
+      return <PageNode key={key} node={node} label={label} pen={pen} />;
     case "Screen.Reaction":
       return <ScreenReaction key={key} node={node} label={label} pen={pen} />;
     default: {
