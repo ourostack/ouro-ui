@@ -139,3 +139,42 @@ export const PageOwnColorLargestText: Story = {
   render: () => <LargestText tree={visits(3, { title: "Notifications and sounds", fill: "#6b3f1d", layout: "edge" })} />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color-largest-text" } },
 };
+
+const scoops = ["Lemon", "Lime", "Mint", "Cherry", "Plum", "Fig", "Pear", "Hazelnut", "Honey", "Ginger", "Coffee", "Cocoa", "Almond", "Apricot"];
+
+/** A page's main button, which stays at the bottom while the flavours scroll under it. */
+function flavours(count: number, line?: string) {
+  return node("flavours", "Screen.Page", { title: "Flavour of the week", layout: "edge", footer: line ? ["order", "line"] : ["order"] }, [
+    ...scoops.slice(0, count).map((title, index) => node(title, "Screen.Item", { title, description: `Tub ${index + 1}` })),
+    node("order", "Screen.Button", { label: "Order" }),
+    ...(line ? [node("line", "Text", { text: line, tone: "muted" })] : []),
+  ]);
+}
+
+const firstRun = node("reminders", "Screen.Page", { title: "Reminders", hideTitle: true, footer: ["later", "line"] }, [
+  node("heading", "Heading", { text: "One last thing", level: 1 }),
+  node("words", "Text", { text: "A reminder on Friday evening, so you don't miss the market." }),
+  node("set-up", "Screen.Button", { label: "Set it up" }),
+  node("later", "Screen.Button", { label: "Not now", variant: "plain" }),
+  node("line", "Text", { text: "You can do it later in Settings", tone: "muted" }),
+]);
+
+const shownAs = (tree: ComposedNode) => <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+
+/** A page whose main button stays at the bottom while the rest scrolls under it. */
+export const PageFooter: Story = {
+  render: () => shownAs(flavours(14)),
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-footer", forcedColors: true } },
+};
+
+/** A page without a bar, as in an app's first run: its title names it for a screen reader only. Its footer is at the bottom though everything fits. */
+export const PageNoBar: Story = {
+  render: () => shownAs(firstRun),
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-no-bar" } },
+};
+
+/** At the largest text size a footer with a long line would leave too little of the window, so it comes after the rest. */
+export const PageFooterLargestText: Story = {
+  render: () => <LargestText tree={flavours(5, "You can change what you ordered until the market opens on Saturday morning.")} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-footer-largest-text" } },
+};

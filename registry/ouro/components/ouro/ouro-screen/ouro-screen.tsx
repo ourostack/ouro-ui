@@ -19,7 +19,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
-import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
+import { keepPlace, pageParts, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Props passed to an app's screen component. */
@@ -372,7 +372,11 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * Use `ComposedSurface` instead for a card an agent sends.
  *
  * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
- * sets the document's title and `theme-color`.
+ * sets the document's title and `theme-color`. Its `footer` stays at the bottom of the window, above an on-screen
+ * keyboard, and comes after the rest of the page when it would leave less than half of the window for that.
+ * @claim "Its `footer` stays at the bottom of the window" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > is at the bottom from margin to margin when everything fits, and doesn't move when what is above it grows)
+ * @claim "above an on-screen keyboard" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > with an on-screen keyboard > sits on the keyboard, also while what shows of the window moves, and goes back down with it)
+ * @claim "comes after the rest of the page when" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > with an on-screen keyboard > comes after the rest on a phone on its side, at the bottom when little is there, and keeps a press in progress)
  * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
  * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
  *
@@ -734,9 +738,12 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
 }
 
-function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+function PageNode({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { footer, rest } = pageParts(node);
+  const show = (child: ComposedNode) => draw(child, pen);
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)} footer={footer.length > 0 && footer.map(show)}>{rest.map(show)}</ScreenPage>;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
