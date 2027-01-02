@@ -319,13 +319,13 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
             className={penClass}
             onClick={() => change({ ...current.current, pen: color })}
           >
-            <span className={discClass} style={{ backgroundColor: color }} />
+            <span data-slot="drawing-pad-disc" className={discClass} style={{ backgroundColor: color }} />
           </button>
         ))}
       </div>
       <div data-slot="drawing-pad-actions" className={actionsClass}>
         <Button variant="plain" tone="secondary" disabled={off || empty} onClick={undo}>
-          <span className="text-muted-foreground">{undoLabel}</span>
+          <span data-slot="drawing-pad-undo-label" className="text-muted-foreground">{undoLabel}</span>
         </Button>
         <Button className="grow" data-ouro-drawing-pad-done="" disabled={empty} loading={off} loadingLabel={words.loading} onClick={done}>
           {doneLabel}
