@@ -308,6 +308,13 @@ test("going round a command is a trip only where the answer was first seen witho
   assert.deepEqual(firstCalls([...shell("ls", "a"), run("x")]), { "jars look": true });
 });
 
+test("a look-up that finds nothing is a trip until the command has given the answer, and after that it's a check for more", () => {
+  const run = (text, outcome = "worked") => ({ name: "jars look", args: ["look", text], text, outcome, code: outcome === "worked" ? null : "x", run: true });
+  const kinds = (...calls) => tripsOf(calls, { tool: "jars", answer: /half full/, job: "look" }).map((trip) => `${trip.kind} ${trip.index}`);
+  assert.deepEqual(kinds(run("nothing matches", "empty"), run("half full"), run("nothing matches", "empty")), ["empty 0"]);
+  assert.deepEqual(kinds(run("half full"), run("no such flag", "refused")), ["refused 1"], "a refusal is always a trip");
+});
+
 const JARS = `#!/bin/sh
 case "$1 $2" in
   "help ") echo "look: say how full a jar is, with --jar" ;;
