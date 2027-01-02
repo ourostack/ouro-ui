@@ -1820,14 +1820,24 @@ it.each(["clipped", "explained allowance", "opaque cover"] as const)("passes %s"
 
 it.each(["in a notch", "without a notch"] as const)("tells a badge drawn by an SVG %s from the surface's own paint", async (kind) => {
   const restore = forceSquircleFallback();
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
   try {
     // As in Avatar: the root leaves its dot unclipped, and a surface inside it is cut round the dot.
     const notch = kind === "in a notch" ? "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')" : "";
     render(`<div id="root" class="rounded-ouro-xl" style="position:relative;width:80px;height:80px;clip-path:none"><div class="rounded-ouro-xl" style="position:absolute;inset:0;${notch}"></div><span style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:flex"><svg viewBox="0 0 18 18" width="18" height="18" style="display:block"><rect width="18" height="18" rx="6" fill="#b44939"/></svg></span></div>`);
     const issues = await findSquirclePaint();
-    if (kind === "in a notch") expect(issues).toEqual([]);
+    if (kind === "in a notch") {
+      expect(issues).toEqual([]);
+      expect(captures).toBeLessThanOrEqual(8);
+    }
     else expect(issues.map((issue) => issue.element)).toContain("div#root.rounded-ouro-xl");
   } finally {
+    state.__ouroPaintCapture = capture;
     restore();
   }
 }, paintTimeout);
@@ -2035,6 +2045,172 @@ it.each(["clean", "leaking"] as const)("rereads a %s surface whose return restor
     expect(returned).toBe(true);
   } finally {
     removeEventListener("scroll", follow);
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("reuses parsed paint colours across a dense page without retaining them across scans", async () => {
+  forceSquircleFallback();
+  const root = render(`<div style="display:flex;gap:12px">${["a", "b", "c", "d"].map((id) =>
+    `<div id="${id}" class="rounded-ouro-xl" style="position:relative;width:60px;height:60px;background:transparent"></div>`,
+  ).join("")}</div>`);
+  const read = CanvasRenderingContext2D.prototype.getImageData;
+  let colourReads = 0;
+  const spy = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData").mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
+    if (args[2] === 1 && args[3] === 1) colourReads++;
+    return read.apply(this, args);
+  });
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(colourReads).toBeLessThan(20);
+    const before = colourReads;
+    const surface = root.querySelector<HTMLElement>("#a")!;
+    surface.style.background = "#579";
+    surface.style.clipPath = "none";
+    surface.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#a.rounded-ouro-xl"]);
+    expect(colourReads).toBeGreaterThan(before);
+  } finally {
+    spy.mockRestore();
+  }
+}, paintTimeout);
+
+it.each(["marker", "custom element", "shadow root", "plain element"] as const)("keeps a list card's %s out of a shared capture", async (kind) => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px;clip-path:inset(0 round 16px)";
+  const labelTag = kind === "custom element" ? "x-label" : "div";
+  const root = render(`<ul style="margin:0;padding:12px;list-style:${kind === "marker" ? "outside disc" : "none"}">
+    <li id="a" style="display:list-item;position:relative;width:100px;height:60px;margin-bottom:12px;background:#eef4fa;${shape}">${kind === "marker" ? "" : `<${labelTag} id="label" style="display:block;width:100px"></${labelTag}>`}</li>
+    <li id="b" style="display:list-item;position:relative;width:100px;height:60px;background:#eef4fa;${shape}"></li>
+  </ul>`);
+  const surface = root.querySelector<HTMLElement>("#a")!;
+  const label = surface.querySelector("#label");
+  if (label) {
+    const parent = kind === "shadow root" ? label.attachShadow({ mode: "open" }) : label;
+    parent.innerHTML = '<div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label past it</div>';
+    surface.style.clipPath = "none";
+  }
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  try {
+    const found = (await findSquirclePaint()).map(({ element }) => element);
+    expect(found).toEqual(kind === "marker" ? [] : ["li#a"]);
+    if (kind !== "plain element") expect(captures).toBeGreaterThan(3);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("reads a returning peer after a shared round reveals it", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;background:#579;${shape}"></div>
+    <div id="a" style="position:fixed;left:40px;top:20px;width:100px;height:60px;background:#579;${shape}"></div>
+    <div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#579;${shape}"></div>`);
+  root.style.position = "absolute";
+  const first = root.querySelector<HTMLElement>("#a")!;
+  const peer = root.querySelector<HTMLElement>("#b")!;
+  const capture = state.__ouroPaintCapture!;
+  let away = false;
+  let returned = false;
+  let revealed = false;
+  const follow = () => {
+    if (scrollY > 10) {
+      away = true;
+      first.style.opacity = peer.style.opacity = "0";
+      peer.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+    } else if (away) {
+      returned = true;
+      first.style.opacity = "1";
+    }
+  };
+  addEventListener("scroll", follow);
+  state.__ouroPaintCapture = (clip) => {
+    if (returned && !revealed) {
+      revealed = true;
+      peer.style.opacity = "1";
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#b"]);
+    expect(revealed).toBe(true);
+  } finally {
+    removeEventListener("scroll", follow);
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("does not capture a returning surface still moving at its settle deadline", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;background:#579;${shape}"></div>
+    <div id="surface" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#579;${shape}"></div>`);
+  root.style.position = "absolute";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  const rect = surface.getBoundingClientRect.bind(surface);
+  let now = Date.now();
+  let away = false;
+  let returned = false;
+  let moves = 0;
+  let finalCaptures = 0;
+  const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+  const bounds = vi.spyOn(surface, "getBoundingClientRect").mockImplementation(() => {
+    if (returned) {
+      surface.style.transform = `translateY(${++moves}px)`;
+      now += 3100;
+    }
+    return rect();
+  });
+  const follow = () => {
+    if (scrollY > 10) {
+      away = true;
+      surface.style.opacity = "0";
+    } else if (away) {
+      returned = true;
+      surface.style.opacity = "1";
+    }
+  };
+  addEventListener("scroll", follow);
+  state.__ouroPaintCapture = (clip) => {
+    if (returned) finalCaptures++;
+    return capture(clip);
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(returned).toBe(true);
+    expect(moves).toBeGreaterThan(1);
+    expect(finalCaptures).toBe(0);
+  } finally {
+    removeEventListener("scroll", follow);
+    state.__ouroPaintCapture = capture;
+    bounds.mockRestore();
+    clock.mockRestore();
+  }
+}, paintTimeout);
+
+it("does not report a surface removed while its final probes are restored", async () => {
+  const root = render('<div id="surface" style="position:relative;width:100px;height:60px;background:#579;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px"><div style="position:absolute;inset:0;background:#f40"></div></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  const remove = surface.style.removeProperty.bind(surface.style);
+  const restore = vi.spyOn(surface.style, "removeProperty").mockImplementation((property) => {
+    const value = remove(property);
+    if (property === "transition" && captures >= 3) surface.remove();
+    return value;
+  });
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(surface.isConnected).toBe(false);
+  } finally {
+    restore.mockRestore();
     state.__ouroPaintCapture = capture;
   }
 }, paintTimeout);

@@ -648,11 +648,16 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
     }
   };
   const colorContext = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const alphas = new Map<string, number>();
   const alpha = (color: string) => {
+    const cached = alphas.get(color);
+    if (cached !== undefined) return cached;
     colorContext.clearRect(0, 0, 1, 1);
     colorContext.fillStyle = color;
     colorContext.fillRect(0, 0, 1, 1);
-    return colorContext.getImageData(0, 0, 1, 1).data[3]!;
+    const value = colorContext.getImageData(0, 0, 1, 1).data[3]!;
+    alphas.set(color, value);
+    return value;
   };
   const opaque = (color: string) => alpha(color) === 255;
   const detachedDivider = (element: Element, pseudo: CSSStyleDeclaration, bounds: DOMRect) => {
@@ -1663,6 +1668,84 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
             let clippedEffects: boolean[] = [];
             let withoutLines: string | null = null;
             let clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined;
+            let withoutBadges: string | null = null;
+            let badgeRects: Badge[] = [];
+            let badgesRead = false;
+            const captureBadges = async () => {
+              if (badgesRead) return;
+              badgesRead = true;
+              const detached = surfaceLayers.filter((other): other is HTMLElement => {
+                if (!(other instanceof HTMLElement) || !hasPaint(other)) return false;
+                const rect = other.getBoundingClientRect();
+                if (!(rect.right <= r.left || rect.left >= r.right || rect.bottom <= r.top || rect.top >= r.bottom)) return false;
+                const radius = Math.min(rect.width, rect.height) / 2;
+                if (radius < 1) return false;
+                const style = getComputedStyle(other);
+                const length = radiusLength;
+                return names.every(({ property }) => {
+                  const [x, y = x] = radiusParts(style[`border${property}Radius`]);
+                  return length(x!, other.offsetWidth) >= radius && length(y!, other.offsetHeight) >= radius;
+                });
+              });
+              const badges = [...new Set([...notchedBadges(el, siblings, r, initial, outlines.length > 0), ...detached])];
+              if (badges.length) {
+                const saved = badges.map((badge) => ({
+                  badge,
+                  style: badge.getAttribute("style"),
+                  normalized: badge.style.cssText,
+                  opacity: save(badge, "opacity"),
+                  transition: save(badge, "transition"),
+                }));
+                try {
+                  for (const { badge } of saved) {
+                    badge.style.setProperty("transition", "none", "important");
+                    badge.style.setProperty("opacity", "0", "important");
+                  }
+                  withoutBadges = await captureFrame();
+                } finally {
+                  for (const { badge, style, normalized, opacity, transition } of saved) {
+                    restore(badge, "opacity", opacity);
+                    restore(badge, "transition", transition);
+                    restoreStyle(badge, style, normalized);
+                  }
+                }
+                badgeRects = badges.map((badge) => {
+                  const { left, top, right, bottom, width, height } = badge.getBoundingClientRect();
+                  return { left, top, right, bottom, width, height, radius: cutRound.has(badge) ? 0 : Math.min(width, height) / 2 };
+                });
+                const unbadged = sources.filter((source) => !badges.some((badge) => badge.contains(source)));
+                const painted = unbadged.filter((source) => {
+                  const style = getComputedStyle(source);
+                  return hasPaint(source) || !["none", "blur(0px)"].includes(style.filter) || style.textShadow !== "none" ||
+                    [...source.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) ||
+                    ["::before", "::after"].some((pseudo) => {
+                      const content = getComputedStyle(source, pseudo).content;
+                      return content !== "none" && content !== "normal" && content !== '""';
+                    });
+                });
+                const clips = painted.map((source) => {
+                  const candidates: InlineElement[] = [];
+                  for (let ancestor: Element | null = source; ancestor; ancestor = ancestor.parentElement) {
+                    if (hasInlineStyle(ancestor) && getComputedStyle(ancestor).clipPath !== "none") candidates.push(ancestor);
+                    if (active.some((layer) => layer.el === ancestor)) break;
+                  }
+                  return candidates;
+                });
+                // If every remaining painted source is clipped away at this point, its residual is clip antialiasing.
+                clippedBadgeBackground = (x, y) => painted.length > 0 && clips.every((candidates) => candidates.some((candidate) => {
+                  const original = candidate.getAttribute("style");
+                  const normalized = candidate.style.cssText;
+                  const pointer = save(candidate, "pointer-events");
+                  try {
+                    candidate.style.setProperty("pointer-events", "auto", "important");
+                    return !document.elementsFromPoint(x, y).includes(candidate);
+                  } finally {
+                    restore(candidate, "pointer-events", pointer);
+                    restoreStyle(candidate, original, normalized);
+                  }
+                }));
+              }
+            };
             const compare = async (withoutBadges: string | null, badges: Badge[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], withoutNativePaint: string | null = null, current = actual) => {
               try {
                 const fragmentRects = fragments.map((fragment) => fragment.rect);
@@ -1695,9 +1778,13 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 restoreLayers();
                 differs = await compare(null, [], null);
                 if (differs) {
+                  await captureBadges();
+                  if (withoutBadges) differs = await compare(withoutBadges, badgeRects, null);
+                }
+                if (differs) {
                   await captureHidden();
                   restoreLayers();
-                  differs = await compare(null, [], null);
+                  differs = await compare(withoutBadges, badgeRects, null);
                 }
               } else {
                 await captureHidden();
@@ -1705,7 +1792,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
                 differs = await compare(null, [], null);
               }
             }
-            if (differs && !solo) {
+            if (differs && !solo && (initial.native || ownBorderImage || fragmented || strokes.length > 0 || ring)) {
               solo = await captureSolo();
               differs = await compare(null, [], null);
             }
@@ -1967,81 +2054,15 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               }
               differs = await compare(null, [], withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint);
             }
-            let withoutBadges: string | null = null;
-            let badgeRects: Badge[] = [];
             if (differs) {
-              const detached = surfaceLayers.filter((other): other is HTMLElement => {
-                if (!(other instanceof HTMLElement) || !hasPaint(other)) return false;
-                const rect = other.getBoundingClientRect();
-                if (!(rect.right <= r.left || rect.left >= r.right || rect.bottom <= r.top || rect.top >= r.bottom)) return false;
-                const radius = Math.min(rect.width, rect.height) / 2;
-                if (radius < 1) return false;
-                const style = getComputedStyle(other);
-                const length = radiusLength;
-                return names.every(({ property }) => {
-                  const [x, y = x] = radiusParts(style[`border${property}Radius`]);
-                  return length(x!, other.offsetWidth) >= radius && length(y!, other.offsetHeight) >= radius;
-                });
-              });
-              const badges = [...new Set([...notchedBadges(el, siblings, r, initial, outlines.length > 0), ...detached])];
-              if (badges.length) {
-                const saved = badges.map((badge) => ({
-                  badge,
-                  style: badge.getAttribute("style"),
-                  normalized: badge.style.cssText,
-                  opacity: save(badge, "opacity"),
-                  transition: save(badge, "transition"),
-                }));
-                try {
-                  for (const { badge } of saved) {
-                    badge.style.setProperty("transition", "none", "important");
-                    badge.style.setProperty("opacity", "0", "important");
-                  }
-                  withoutBadges = await captureFrame();
-                } finally {
-                  for (const { badge, style, normalized, opacity, transition } of saved) {
-                    restore(badge, "opacity", opacity);
-                    restore(badge, "transition", transition);
-                    restoreStyle(badge, style, normalized);
-                  }
-                }
-                badgeRects = badges.map((badge) => {
-                  const { left, top, right, bottom, width, height } = badge.getBoundingClientRect();
-                  return { left, top, right, bottom, width, height, radius: cutRound.has(badge) ? 0 : Math.min(width, height) / 2 };
-                });
-                const unbadged = sources.filter((source) => !badges.some((badge) => badge.contains(source)));
-                const painted = unbadged.filter((source) => {
-                  const style = getComputedStyle(source);
-                  return hasPaint(source) || !["none", "blur(0px)"].includes(style.filter) || style.textShadow !== "none" ||
-                    [...source.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) ||
-                    ["::before", "::after"].some((pseudo) => {
-                      const content = getComputedStyle(source, pseudo).content;
-                      return content !== "none" && content !== "normal" && content !== '""';
-                    });
-                });
-                const clips = painted.map((source) => {
-                  const candidates: InlineElement[] = [];
-                  for (let ancestor: Element | null = source; ancestor; ancestor = ancestor.parentElement) {
-                    if (hasInlineStyle(ancestor) && getComputedStyle(ancestor).clipPath !== "none") candidates.push(ancestor);
-                    if (active.some((layer) => layer.el === ancestor)) break;
-                  }
-                  return candidates;
-                });
-                // If every remaining painted source is clipped away at this point, its residual is clip antialiasing.
-                clippedBadgeBackground = (x, y) => painted.length > 0 && clips.every((candidates) => candidates.some((candidate) => {
-                  const original = candidate.getAttribute("style");
-                  const normalized = candidate.style.cssText;
-                  const pointer = save(candidate, "pointer-events");
-                  try {
-                    candidate.style.setProperty("pointer-events", "auto", "important");
-                    return !document.elementsFromPoint(x, y).includes(candidate);
-                  } finally {
-                    restore(candidate, "pointer-events", pointer);
-                    restoreStyle(candidate, original, normalized);
-                  }
-                }));
+              await captureBadges();
+              if (withoutBadges) {
                 differs = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint);
               }
+            }
+            if (differs && !solo) {
+              solo = await captureSolo();
+              differs = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint);
             }
             let changed = false;
             // Restored layers can still show the masked frame until the compositor catches up.
