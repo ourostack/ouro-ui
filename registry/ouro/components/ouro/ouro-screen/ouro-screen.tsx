@@ -1,12 +1,14 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type MouseEvent, type ReactNode } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
+import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
+import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
@@ -17,6 +19,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
+import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Props passed to an app's screen component. */
@@ -82,9 +85,11 @@ export interface OuroScreenProps {
 
 const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md", large: "lg" };
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
+/** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
+const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.Page"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -94,7 +99,7 @@ interface Drawing {
   catalog: ScreenCatalog;
 }
 
-interface Offset { left: number; top: number }
+interface Offset { left: number; top: number; restored?: { left: number; top: number } }
 
 /** An app's part: its own element, and the scroll offsets to put back once it has moved. */
 interface Kept {
@@ -118,13 +123,13 @@ function keep(host: HTMLElement): Kept {
 type Selected = [Node | null, number, Node | null, number];
 
 /**
- * What a part's own drawing needs to move its children: React draws them again only where the tree changes, so nothing says
- * beforehand that they are about to leave the page. The offsets and the selection are noted as they change instead.
+ * What a part's own drawing needs to move its children: reads before its DOM moves, and offsets noted before it hides a list.
  */
 interface OwnMoves {
   offsets: WeakMap<Element, Offset>;
   selection: Selected | null;
   observer: MutationObserver | null;
+  parents: Map<Element, () => void>;
 }
 
 /** What one screen keeps by node id. `kept` and `own` last; the others last for one commit: `around` is the scrollers the screen is in, with whether a missing part cut them short, and `saved` the elements read so far. */
@@ -147,6 +152,11 @@ function forgetAfterCommit(parts: Parts): void {
     parts.focus = parts.selection = parts.button = null;
     parts.around.clear();
     parts.saved.clear();
+    for (const [parent, undo] of parts.own.parents) {
+      if (parent.isConnected && [...parts.kept.values()].some(({ host }) => parent.contains(host))) continue;
+      undo();
+      parts.own.parents.delete(parent);
+    }
     // What an element on the page could not reach by now, it is too short for. A hidden one gets its turn when it shows.
     for (const { scrolls, scrolled } of parts.kept.values()) {
       for (const element of scrolls.keys()) {
@@ -160,9 +170,13 @@ function forgetAfterCommit(parts: Parts): void {
 /** The first read of a commit counts: once React has taken things out, the browser may have cut the offset short. */
 function saveScroll(parts: Parts, into: Map<Element, Offset>, element: Element): void {
   const { scrollLeft: left, scrollTop: top } = element;
-  if (parts.saved.has(element) || left === 0 && top === 0) return;
-  into.set(element, { left, top });
+  if (parts.saved.has(element)) return;
   parts.saved.add(element);
+  const drawn = isDrawn(element);
+  if (drawn) parts.own.offsets.set(element, { left, top });
+  const offset = drawn ? { left, top } : parts.own.offsets.get(element);
+  if (!offset) return;
+  into.set(element, { left: offset.left, top: offset.top });
 }
 
 /** Setting the page's selection would take the caret out of a focused field, where the browser or React puts it back itself. */
@@ -182,23 +196,82 @@ function savePlace(parts: Parts, { host, scrolls }: Kept): void {
   for (let around = host.parentElement; around; around = around.parentElement) {
     if (!parts.around.has(around)) parts.around.set(around, { left: around.scrollLeft, top: around.scrollTop });
   }
-  forgetAfterCommit(parts);
 }
 
 /** Notes offsets as they change, in a part and in the parts inside it: a scroll event does not bubble, but it can be captured. */
 function noteScrolls({ own }: Parts, host: HTMLElement): void {
   host.addEventListener("scroll", ({ target }) => {
+    if (!isDrawn(target as Element)) return;
     const { scrollLeft: left, scrollTop: top } = target as Element;
     own.offsets.set(target as Element, { left, top });
   }, true);
+  own.observer!.observe(host, { attributes: true, attributeFilter: ["hidden", "style", "class"], subtree: true });
+}
+
+const movingParents = new WeakMap<Element, { readers: Set<(node: Node, moved?: boolean) => void>; undo: () => void }>();
+
+/** React can reorder a reused child without calling its refs or waiting for scroll and selection events. */
+function readBeforeMove(parts: Parts, parent: Element): void {
+  if (parts.own.parents.has(parent)) return;
+  let watched = movingParents.get(parent);
+  if (!watched) {
+    const readers = new Set<(node: Node, moved?: boolean) => void>();
+    const append = parent.appendChild;
+    const insert = parent.insertBefore;
+    const appendDescriptor = Object.getOwnPropertyDescriptor(parent, "appendChild");
+    const insertDescriptor = Object.getOwnPropertyDescriptor(parent, "insertBefore");
+    const ownAppend = function <T extends Node>(this: Element, node: T): T {
+      readers.forEach((read) => read(node));
+      const result = append.call(this, node) as T;
+      readers.forEach((read) => read(node, true));
+      return result;
+    };
+    const ownInsert = function <T extends Node>(this: Element, node: T, before: Node | null): T {
+      readers.forEach((read) => read(node));
+      const result = insert.call(this, node, before) as T;
+      readers.forEach((read) => read(node, true));
+      return result;
+    };
+    parent.appendChild = ownAppend;
+    parent.insertBefore = ownInsert;
+    watched = { readers, undo: () => {
+      if (parent.appendChild === ownAppend) {
+        if (appendDescriptor) Object.defineProperty(parent, "appendChild", appendDescriptor);
+        else delete (parent as Partial<Element>).appendChild;
+      }
+      if (parent.insertBefore === ownInsert) {
+        if (insertDescriptor) Object.defineProperty(parent, "insertBefore", insertDescriptor);
+        else delete (parent as Partial<Element>).insertBefore;
+      }
+      movingParents.delete(parent);
+    } };
+    movingParents.set(parent, watched);
+  }
+  const read = (node: Node, moved = false) => {
+    if (!node.isConnected) return;
+    if (moved) {
+      for (const [element, offset] of parts.around) offset.restored = { left: element.scrollLeft, top: element.scrollTop };
+      return;
+    }
+    for (const kept of parts.kept.values()) {
+      if (node.contains(kept.host)) savePlace(parts, kept);
+    }
+  };
+  watched.readers.add(read);
+  parts.own.parents.set(parent, () => {
+    watched.readers.delete(read);
+    if (!watched.readers.size) watched.undo();
+  });
 }
 
 /** Watches what a part draws around a child part, in the part or in its portal, which can be anywhere in the page. */
-function watchMoves({ own }: Parts, slot: Element): void {
+function watchMoves(parts: Parts, slot: Element): void {
+  const { own } = parts;
   const around = slot.parentElement!.closest(`${screenRoot}, [data-slot="ouro-screen-part"]`) ?? document.body;
   // Stryker disable next-line ConditionalExpression: only the tree moves what the screen itself draws, and those records are thrown away; not watching saves making them.
   if (around.matches(screenRoot)) return;
   own.observer!.observe(around, { childList: true, subtree: true });
+  for (let parent = slot.parentElement; parent; parent = parent === around ? null : parent.parentElement) readBeforeMove(parts, parent);
 }
 
 /** Puts back the place in the child parts that their parent part has moved by itself. */
@@ -207,15 +280,22 @@ function settleMoves(parts: Parts, records: MutationRecord[]): void {
   const added = records.flatMap((record) => [...record.addedNodes]);
   const moved = [...kept.values()].filter(({ host }) => added.some((element) => element.contains(host)));
   // Stryker disable next-line ConditionalExpression: with nothing moved there is nothing to put back; leaving early saves the work.
-  if (!moved.length) return;
+  if (!moved.length) {
+    restorePlaces(parts);
+    return;
+  }
   for (const { host, scrolls } of moved) {
     for (const element of host.querySelectorAll("*")) {
-      const offset = own.offsets.get(element);
-      // The move left it at the start; anywhere else, an effect of the app's has chosen a place since.
-      if (offset && !element.scrollLeft && !element.scrollTop) scrolls.set(element, offset);
+      const saved = scrolls.get(element);
+      if (saved && !saved.restored && isDrawn(element) && (element.scrollLeft || element.scrollTop)) scrolls.delete(element);
+      if (!saved) {
+        const offset = own.offsets.get(element);
+        if (offset && !element.scrollLeft && !element.scrollTop) scrolls.set(element, { left: offset.left, top: offset.top });
+      }
     }
   }
-  if (!caretInField() && leftBehind(own.selection!, moved)) parts.selection ??= own.selection;
+  if (!parts.selection && !caretInField() && own.selection && leftBehind(own.selection, moved)) parts.selection = own.selection;
+  if (parts.selection && !leftBehind(parts.selection, moved)) parts.selection = null;
   restorePlaces(parts);
 }
 
@@ -233,15 +313,32 @@ const isDrawn = (element: Element) => element.getClientRects().length > 0;
 const within = (node: Node, offset: number) => Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.nodeValue!.length : node.childNodes.length);
 
 function restoreScrolls(parts: Parts, { scrolls }: Kept): void {
-  for (const [element, { left, top }] of scrolls) {
+  for (const [element, offset] of scrolls) {
+    if (!isDrawn(element)) {
+      offset.restored = { left: element.scrollLeft, top: element.scrollTop };
+      continue;
+    }
+    const { left, top } = offset;
+    if (chosePlace(element, offset)) {
+      scrolls.delete(element);
+      continue;
+    }
     const away = () => Math.trunc(element.scrollLeft - left) || Math.trunc(element.scrollTop - top);
     // Only what the move reset: setting an offset stops a smooth scroll.
     if (away()) element.scrollTo({ left, top, behavior: "instant" });
+    offset.restored = { left: element.scrollLeft, top: element.scrollTop };
     // One that is still too short may be waiting for a part inside it, or be hidden.
     if (away()) continue;
     scrolls.delete(element);
     parts.saved.delete(element);
   }
+}
+
+/** A retry must not undo a place chosen after the previous, possibly clamped restoration. */
+function chosePlace(element: Element, { left, top, restored }: Offset): boolean {
+  if (!restored || element.scrollLeft === restored.left && element.scrollTop === restored.top) return false;
+  const fits = (value: number, maximum: number) => Math.max(-maximum, Math.min(value, maximum));
+  return element.scrollLeft !== fits(left, element.scrollWidth - element.clientWidth) || element.scrollTop !== fits(top, element.scrollHeight - element.clientHeight);
 }
 
 /** Puts focus back in a field that has just been put in the page, and scrolls nothing. */
@@ -259,10 +356,15 @@ function restorePlaces(parts: Parts): void {
   // Only what was cut short: the browser itself moves a scroller on when something is added above. Safari does that
   // to a cut one too, as the part that was missing returns.
   for (const [element, around] of parts.around) {
+    if (chosePlace(element, around)) {
+      parts.around.delete(element);
+      continue;
+    }
     const { left, top } = around;
     const short = () => Math.trunc(Math.abs(left) - Math.abs(element.scrollLeft)) > 0 || Math.trunc(Math.abs(top) - Math.abs(element.scrollTop)) > 0;
     around.cut ||= short();
     if (around.cut) element.scrollTo({ left, top, behavior: "instant" });
+    around.restored = { left: element.scrollLeft, top: element.scrollTop };
     if (!short()) parts.around.delete(element);
   }
   forgetAfterCommit(parts);
@@ -322,18 +424,26 @@ function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
 }
 
 class ScreenRoot extends Component<{ className?: string | undefined; tree: ComposedNode | undefined; parts: Parts; children: ReactNode }> {
+  private readonly root = createRef<HTMLDivElement>();
+
   // React can move an element among its siblings without unmounting its slot, so read the places before it does.
-  override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): null {
+  override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): ReturnType<typeof readPlace> {
     const { tree, parts } = this.props;
     // Stryker disable next-line ConditionalExpression: when nothing moves, reading the places only puts back what is there; not reading them saves the layout it forces.
     if (JSON.stringify(layout(previous)) !== JSON.stringify(layout(tree))) parts.kept.forEach((kept) => savePlace(parts, kept));
-    return null;
+    // Stryker disable next-line ConditionalExpression: a tree that has not changed moves nothing; not reading the rows saves the layout it forces.
+    return tree === previous ? null : readPlace(this.root.current!, previous, tree);
   }
 
-  override componentDidUpdate(): void {}
+  override componentDidUpdate({ tree: previous }: { tree: ComposedNode | undefined }, _: unknown, place: ReturnType<typeof readPlace>): void {
+    const { tree } = this.props;
+    if (place) keepPlace(this.root.current!, tree!, place);
+    // Another page starts at its top.
+    else if (tree?.component === "Screen.Page" && previous && previous.id !== tree.id) window.scrollTo({ top: 0, behavior: "instant" });
+  }
 
   override render(): ReactNode {
-    return <div data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
+    return <div ref={this.root} data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
   }
 }
 
@@ -357,6 +467,11 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * Preview: draws an app's own screen from core's validated screen tree.
  *
  * Use `ComposedSurface` instead for a card an agent sends.
+ *
+ * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
+ * sets the document's title and `theme-color`.
+ * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
+ * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
  *
  * @group Display
  * @example
@@ -408,7 +523,8 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   },
   // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
   []);
-  const enqueue = useCallback((item: Waiting) => {
+  /** Settles once the event's turn is over: the app has answered it, or it was refused. */
+  const enqueue = useCallback((item: Waiting): Promise<void> => {
     const { message, drawn } = item;
     waiting.current.add(item);
     queue.current = queue.current.then(async () => {
@@ -435,6 +551,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
         void reportFailure(error, live.current.onError);
       }
     });
+    return queue.current;
   },
   // Stryker disable next-line ArrayDeclaration: both stay the same for good.
   [renew, tell]);
@@ -468,7 +585,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   }, [problems, tree, tell]);
 
   const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null }));
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null, parents: new Map() }, focus: null, selection: null, button: null }));
   return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
 }
 
@@ -499,7 +616,7 @@ async function reportFailure(error: unknown, onError: OuroScreenProps["onError"]
   }
 }
 
-type Send = (event: ScreenEventMessage, drawn: Drawing) => void;
+type Send = (event: ScreenEventMessage, drawn: Drawing) => Promise<void>;
 
 // React keeps a component's state only while its parent stays the same, and a screen's tree may give a part another
 // parent. So the tree draws a slot where each `App.` part goes, and the parts themselves are one flat list, keyed by
@@ -562,6 +679,8 @@ class PlaceParts extends Component<{ screen: string; parts: Parts }> {
   override componentWillUnmount(): void {
     document.removeEventListener("selectionchange", this.noteSelection);
     this.props.parts.own.observer!.disconnect();
+    this.props.parts.own.parents.forEach((undo) => undo());
+    this.props.parts.own.parents.clear();
   }
 
   override componentDidUpdate(): void {
@@ -666,13 +785,8 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
 }
 
 /** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
-function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
-  const { parts } = pen;
-  // Not `disabled`, which would take focus from the person whose press turned the button off.
-  const off = p.disabled === true;
-  // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
-  const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
-  const keepFocus = useCallback((element: HTMLElement | null) => {
+function useKeptFocus(id: string, parts: Parts): (element: HTMLElement | null) => () => void {
+  return useCallback((element) => {
     // React calls a ref that returns a cleanup only with the element.
     const button = element!;
     if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
@@ -683,7 +797,15 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   },
   // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
   [id, parts]);
-  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+}
+
+function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  // Not `disabled`, which would take focus from the person whose press turned the button off.
+  const off = p.disabled === true;
+  // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
+  const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
+  const keepFocus = useKeptFocus(id, pen.parts);
+  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 function loseButton(parts: Parts, id: string): void {
@@ -691,9 +813,34 @@ function loseButton(parts: Parts, id: string): void {
   forgetAfterCommit(parts);
 }
 
+/** A row: its media and actions are the children those props name, and the rest are its content, in the tree's order. */
+function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  const actions = (p.actions ?? []) as string[];
+  const show = (child: ComposedNode) => draw(child, pen);
+  const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
+  const press = (event: MouseEvent) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
+  const row = {
+    title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
+    description: p.description as string | undefined,
+    variant: p.variant as ItemProps["variant"],
+    size: p.size as ItemProps["size"],
+    mediaSize: p.mediaSize as ItemProps["mediaSize"],
+    media: children.filter((child) => child.id === p.media).map(show)[0],
+    content: content.length > 0 && <Stack gap="sm" className={columnClass}>{content.map(show)}</Stack>,
+    actions: actions.length > 0 && actions.map((action) => show(children.find((child) => child.id === action)!)),
+  };
+  return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
+}
+
+function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+}
+
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
   const Part = pen.drawing.parts[node.component]!;
-  return <Part node={node} emit={(event, value, origin) => pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
+  return <Part node={node} emit={(event, value, origin) => void pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
 }
 
 function draw(node: ComposedNode, pen: Pen): ReactNode {
@@ -705,12 +852,12 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     case "Card": {
       const [first, ...rest] = node.children;
       const media = first?.component === "Image" ? draw(first, pen) : undefined;
-      return <Card key={key} aria-label={label} media={media}><Stack gap="md">{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
+      return <Card key={key} aria-label={label} media={media}><Stack gap="md" className={columnClass}>{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
     }
     case "Stack":
       return p.direction === "horizontal"
         ? <Row key={key} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
-        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]}>{children()}</Stack>;
+        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
       return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
@@ -732,6 +879,10 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <Alert key={key} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Item":
+      return <ScreenItem key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Page":
+      return <PageNode key={key} node={node} label={label} pen={pen} />;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.

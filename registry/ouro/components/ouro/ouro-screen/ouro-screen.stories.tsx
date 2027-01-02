@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -58,6 +58,42 @@ function PlannerScreen() {
   }} onProblems={() => {}} /></div>;
 }
 
+const people = ["Maya", "Leo", "Ana", "Sam", "Noor", "Kai", "Ines", "Theo", "Uma", "Ravi"];
+
+function visits(count: number, props: ComposedNode["props"]) {
+  return node("visits", "Screen.Page", { title: "Market", refreshable: true, ...props }, Array.from({ length: count }, (_, index) => count - index).flatMap((number) => [
+    node(`visit-${number}`, "Screen.Item", { title: people[number % people.length]!, description: `Basket ${number}` }),
+    ...(number > 1 ? [node(`line-${number}`, "Separator")] : []),
+  ]));
+}
+
+/** A page whose refresh brings two more rows to its top. */
+function VisitsScreen({ rows = 24, ...props }: { rows?: number; fill?: string; layout?: string; refreshLabel?: string; refreshing?: boolean }) {
+  const [count, setCount] = useState(rows);
+  return <OuroScreen catalog={catalog} tree={visits(count, props)} onEvent={async () => {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    setCount(count + 2);
+    return visits(count + 2, props);
+  }} onProblems={() => {}} />;
+}
+
+const settings = node("settings", "Screen.Page", { title: "Settings" }, [
+  node("words", "Text", { text: "Dark at night" }),
+  node("note", "Card", {}, [node("note-words", "Text", { text: "What you choose here follows you to every device.", tone: "muted" })]),
+  node("share", "Screen.Button", { label: "Share", variant: "soft" }),
+]);
+
+/** The page at twice the browser's text size, as somebody who needs it sets it. */
+function LargestText({ tree }: { tree: ComposedNode }) {
+  useLayoutEffect(() => {
+    const { style } = document.documentElement;
+    const before = style.fontSize;
+    style.fontSize = "200%";
+    return () => { style.fontSize = before; };
+  }, []);
+  return <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+}
+
 const meta = {
   title: "Display/OuroScreen",
   component: OuroScreen,
@@ -73,3 +109,33 @@ export const Recipe: Story = { parameters: { screenshot: { name: "ouro-screen-re
 
 /** An app's own part keeps what a person typed when the tree moves it from one card to another. */
 export const MovingPart: Story = { render: () => <PlannerScreen />, parameters: { screenshot: { name: "ouro-screen-moving-part" } } };
+
+/** A whole page: its title in a bar that stays at the top, over what it holds in the theme's margins. */
+export const Page: Story = {
+  render: () => <OuroScreen catalog={catalog} tree={settings} onEvent={() => settings} onProblems={() => {}} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page" } },
+};
+
+/** A page in the app's own colour that can be refreshed, with rows from side to side. Pull it down, or press the button in its bar. */
+export const PageOwnColor: Story = {
+  render: () => <VisitsScreen fill="#6b3f1d" layout="edge" refreshLabel="Look for new ones" />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color", forcedColors: true } },
+};
+
+/** A page while what's new is on its way. */
+export const PageRefreshing: Story = {
+  render: () => <VisitsScreen rows={3} refreshing />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-refreshing" } },
+};
+
+/** A page at the largest text size: a long title wraps, and the bar grows with it. */
+export const PageLargestText: Story = {
+  render: () => <LargestText tree={{ ...settings, props: { title: "Notifications and sounds", refreshable: true } }} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-largest-text" } },
+};
+
+/** A page in the app's own colour at the largest text size. */
+export const PageOwnColorLargestText: Story = {
+  render: () => <LargestText tree={visits(3, { title: "Notifications and sounds", fill: "#6b3f1d", layout: "edge" })} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color-largest-text" } },
+};

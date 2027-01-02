@@ -278,7 +278,7 @@ describe("A2UISurface", () => {
       <>
         {(["none", "sm", "md", "lg"] as const).map((gap) => (
           <div key={gap} data-gap={gap}>
-            <Stack gap={gap} />
+            <Stack gap={gap} className="[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit" />
             <Row wrap gap={gap} />
           </div>
         ))}
