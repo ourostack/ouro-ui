@@ -272,15 +272,16 @@ export function DialogPopup({ size: sizeProp = "auto", ...props }: DialogPopupPr
 export function DialogPopupUnchecked({
   className,
   size,
+  scrollFallback = false,
   // Off for a popup of rows, such as Command, which would measure its text on every letter typed.
   fillText = true,
   ref,
   children,
   ...props
-}: Omit<DialogPopupProps, "size"> & { size: DialogSize; fillText?: boolean }): JSX.Element {
+}: Omit<DialogPopupProps, "size"> & { size: DialogSize; fillText?: boolean; scrollFallback?: boolean }): JSX.Element {
   useDialogPart("DialogPopup");
   const handoff = useExitHandoff(props.finalFocus, props.initialFocus);
-  const holdRef = useMergedRef(useMergedRef(useMergedRef(ref, useHeldTop()), fillText ? fillWidenedText : null), handoff.ref);
+  const holdRef = useMergedRef(useMergedRef(useMergedRef(useMergedRef(ref, useHeldTop()), fillText ? fillWidenedText : null), handoff.ref), useDialogScrollFallback(scrollFallback));
   return (
     <BaseDialog.Popup
       data-slot="dialog-content"
@@ -296,6 +297,76 @@ export function DialogPopupUnchecked({
       {children}
     </BaseDialog.Popup>
   );
+}
+
+function useDialogScrollFallback(enabled: boolean): (popup: HTMLElement) => void | (() => void) {
+  return useCallback((popup: HTMLElement) => {
+    if (!enabled) return;
+    let frame = 0;
+    const overflowY = popup.style.overflowY;
+    const overscrollBehavior = popup.style.overscrollBehavior;
+    const bodyFlex = new WeakMap<HTMLElement, string>();
+    let scrolling = false;
+    const revealFocus = () => {
+      if (!scrolling) return;
+      const focused = popup.ownerDocument.activeElement;
+      if (!(focused instanceof HTMLElement) || focused === popup || !popup.contains(focused)) return;
+      const bounds = popup.getBoundingClientRect();
+      const target = focused.getBoundingClientRect();
+      if (target.top < bounds.top + 4) popup.scrollTop += target.top - bounds.top - 4;
+      else if (target.bottom > bounds.bottom - 4) popup.scrollTop += target.bottom - bounds.bottom + 4;
+    };
+    const update = () => {
+      frame = 0;
+      const header = popup.querySelector<HTMLElement>(":scope > [data-ouro-dialog-header]");
+      const footer = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-footer]");
+      const body = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-body]");
+      const scroller = body?.querySelector<HTMLElement>("[data-slot=dialog-scroller]");
+      const available = popup.clientHeight - (header?.offsetHeight ?? 0) - (footer?.offsetHeight ?? 0);
+      // Keep the usual pinned header and footer until the body has less than 96px or its natural height.
+      const next = scroller ? available + 1 < Math.min(96, scroller.scrollHeight) : available < -1;
+      if (next !== scrolling) {
+        scrolling = next;
+        popup.toggleAttribute("data-ouro-scroll-all", scrolling);
+        popup.style.overflowY = scrolling ? "auto" : overflowY;
+        popup.style.overscrollBehavior = scrolling ? "contain" : overscrollBehavior;
+        if (body) {
+          if (!bodyFlex.has(body)) bodyFlex.set(body, body.style.flex);
+          body.style.flex = scrolling ? "none" : bodyFlex.get(body)!;
+        }
+      }
+      revealFocus();
+    };
+    const schedule = () => { frame ||= requestAnimationFrame(update); };
+    const resize = new ResizeObserver(schedule);
+    const observe = () => {
+      resize.disconnect();
+      resize.observe(popup);
+      for (const child of popup.children) resize.observe(child);
+      const scroller = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-body] [data-slot=dialog-scroller]");
+      if (scroller) {
+        resize.observe(scroller);
+        for (const child of scroller.children) resize.observe(child);
+      }
+      schedule();
+    };
+    const mutations = new MutationObserver(observe);
+    mutations.observe(popup, { childList: true, subtree: true, characterData: true });
+    popup.addEventListener("focusin", revealFocus, true);
+    observe();
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      mutations.disconnect();
+      popup.removeEventListener("focusin", revealFocus, true);
+      popup.removeAttribute("data-ouro-scroll-all");
+      popup.style.overflowY = overflowY;
+      popup.style.overscrollBehavior = overscrollBehavior;
+      const body = popup.querySelector<HTMLElement>(":scope > [data-slot=dialog-body]");
+      // Stryker disable next-line LogicalOperator: CSS ignores an unrecorded body's undefined flex, and WeakMap.has(null) is false.
+      if (body && bodyFlex.has(body)) body.style.flex = bodyFlex.get(body)!;
+    };
+  }, [enabled]);
 }
 
 /**

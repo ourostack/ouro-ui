@@ -1,10 +1,11 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState, type ReactNode } from "react";
 import { commands } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ConfirmDialog } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
+import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
@@ -13,6 +14,7 @@ const nodes: Element[] = [];
 afterEach(async () => {
   await act(() => root?.unmount());
   for (const node of nodes.splice(0)) node.remove();
+  document.documentElement.style.fontSize = "";
 });
 
 async function mount(node: ReactNode) {
@@ -52,6 +54,58 @@ describe("ConfirmDialog initial focus after a tap", () => {
     await mount(<ConfirmDialog title="Delete recipe?" confirmLabel="Delete" onConfirm={() => {}} trigger={<Button>Delete</Button>} />);
     await commands.tap('[data-ouro="button"]');
     await cancelFocused();
+  });
+
+  describe("ConfirmDialog in a short window with enlarged text", () => {
+    it("scrolls the question and actions by touch, then confirms or cancels", async () => {
+      await rotate(800, 320);
+      document.documentElement.style.fontSize = "200%";
+      const action = vi.fn();
+      const title = "Review this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies before continuing";
+      try {
+        await mount(
+          <ConfirmDialog
+            title={title}
+            description="This action cannot be undone. Check every detail before continuing."
+            confirmLabel="Continue"
+            onConfirm={action}
+            trigger={<Button>Open</Button>}
+          />,
+        );
+        await commands.tap('[data-ouro="button"]');
+        const element = document.querySelector<HTMLElement>('[data-ouro="dialog"]')!;
+        await cancelFocused();
+        const swipe = async (down: boolean) => {
+          const bounds = element.getBoundingClientRect();
+          const x = bounds.left + 20;
+          const start = down ? bounds.top + 30 : bounds.bottom - 30;
+          const end = down ? bounds.bottom - 30 : bounds.top + 30;
+          await commands.touchStep({ type: "touchStart", x, y: start });
+          try {
+            await commands.touchStep({ type: "touchMove", x, y: end });
+          } finally {
+            await commands.touchStep({ type: "touchEnd" });
+          }
+        };
+        for (let i = 0; i < 5; i++) await swipe(true);
+        await expect.poll(() => element.scrollTop).toBe(0);
+        expect(element.querySelector<HTMLElement>("[data-slot=dialog-title]")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(element.getBoundingClientRect().top);
+        for (let i = 0; i < 5; i++) await swipe(false);
+        const confirm = element.querySelector<HTMLElement>('[data-ouro-part="confirm"]')!;
+        await expect.poll(() => confirm.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom).toBe(true);
+        await commands.tap('[data-ouro-part="confirm"]');
+        expect(action).toHaveBeenCalledOnce();
+        await expect.poll(() => document.querySelector('[data-ouro="dialog"]')).toBeNull();
+        await commands.tap('[data-ouro="button"]');
+        await cancelFocused();
+        await commands.tap('[data-ouro-part="cancel"]');
+        await expect.poll(() => document.querySelector('[data-ouro="dialog"]')).toBeNull();
+        expect(action).toHaveBeenCalledOnce();
+      } finally {
+        document.documentElement.style.fontSize = "";
+        await rotate(390, 844);
+      }
+    });
   });
 
   it("focuses Cancel when the app's own button is tapped, as with its trigger", async () => {

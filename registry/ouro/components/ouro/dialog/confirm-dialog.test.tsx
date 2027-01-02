@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ConfirmDialog, type ConfirmDialogProps } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 // Runs in Chromium and WebKit.
 
@@ -80,8 +81,38 @@ const deferred = () => {
 };
 
 describe("ConfirmDialog", () => {
+  it("reaches the end of a long question and both actions in a short window with enlarged text", async () => {
+    await page.viewport(800, 320);
+    document.documentElement.style.fontSize = "200%";
+    try {
+      const element = await open({
+        title: "Delete this recipe and all of its associated notes, ingredients, instructions, revisions, and shared copies permanently?",
+        description: "This action removes the recipe from every collection and cannot be undone. Review the details before continuing.",
+      });
+      const cancel = button("Cancel").element();
+      expect(document.activeElement).toBe(cancel);
+      await expect.poll(() => cancel.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom).toBe(true);
+      await userEvent.keyboard("{Home}");
+      await expect.poll(() => element.scrollTop).toBe(0);
+      await pressTab();
+      const confirm = button("Delete").element();
+      expect(document.activeElement).toBe(confirm);
+      await expect.poll(() => confirm.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom).toBe(true);
+      await pressTab({ shift: true });
+      expect(document.activeElement).toBe(cancel);
+      expect(cancel.getBoundingClientRect().top).toBeGreaterThanOrEqual(element.getBoundingClientRect().top);
+      const title = element.querySelector<HTMLElement>("[data-slot=dialog-title]")!;
+      title.scrollIntoView({ block: "start" });
+      expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
   it("is an alert dialog named by its title and described by its description", async () => {
     const element = await open();
+    expect(element.hasAttribute("data-ouro-scroll-all")).toBe(false);
+    expect(getComputedStyle(element).overflowY).toBe("visible");
     await expect.element(page.getByRole("alertdialog", { name: "Delete recipe?" })).toBeVisible();
     const describedBy = element.getAttribute("aria-describedby")!;
     expect(document.getElementById(describedBy)!.textContent).toBe("This can't be undone.");

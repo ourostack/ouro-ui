@@ -558,6 +558,7 @@ export function DialogFrame({
         <DialogViewport>
           <DialogPopupUnchecked
             ref={popupRef}
+            scrollFallback
             className={className}
             size={size}
             {...centeredFinalFocus}
