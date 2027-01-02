@@ -1,4 +1,4 @@
-import { cdp, commands, server, userEvent } from "vitest/browser";
+import { cdp, commands, page, server, userEvent } from "vitest/browser";
 import { expect, test, vi } from "vitest";
 
 test("projectDefaultViewport reads the page's own unconfigured viewport instead of a hardcoded guess", async () => {
@@ -398,6 +398,81 @@ test("the next test's presses arrive after a drag was left open", async () => {
     await expectPresses();
   } finally {
     await done();
+  }
+});
+
+// Each pair below is one test that ends with a command still going, and the test after it.
+let leftover: { command: Promise<unknown>; page: ReturnType<typeof dragPage> } | undefined;
+
+/** Keeps a command its test doesn't wait for, so the next test can see how it ended. */
+function leave(command: Promise<unknown>, page: ReturnType<typeof dragPage>) {
+  // Vitest starts a click only when something asks for its result, which the catch does.
+  command.catch(() => {});
+  leftover = { command, page };
+}
+
+/** Adds the button a leftover command waits for, and returns it. */
+function lateButton() {
+  const button = document.createElement("button");
+  button.dataset.testid = "late-button";
+  button.textContent = "Late";
+  document.body.append(button);
+  return button;
+}
+
+test("a test ends while a press still waits for its button", async () => {
+  leave(commands.pointerPress({ selector: '[data-testid="late-button"]', action: "click" }), dragPage());
+  await commands.viewportState();
+});
+
+test("a press left waiting by a timed-out test never lands in the next one", async () => {
+  const { command, page: pressed } = leftover!;
+  const button = lateButton();
+  try {
+    pressed.events.length = 0;
+    await expect(command).rejects.toThrow("pointerPress: the test that ran this has ended, so it stops here.");
+    expect(pressed.events).toEqual([]);
+    await pressed.expectPresses();
+  } finally {
+    button.remove();
+    await pressed.done();
+  }
+});
+
+test("a test ends while a drag still runs", async () => {
+  const dragged = dragPage();
+  // Over the button, so the drag stays a mouse drag and opens no native one.
+  leave(commands.drag({ from: dragged.at(20, 60), to: dragged.at(80, 60), steps: 2, durationMs: 2000 }), dragged);
+  await expect.poll(() => dragged.events).toContain("pointerdown");
+});
+
+test("a drag left running by a timed-out test sends the next one nothing, and holds no button", async () => {
+  const { command, page: dragged } = leftover!;
+  try {
+    dragged.events.length = 0;
+    await expect(command).rejects.toThrow("drag: the test that ran this has ended, so it stops here.");
+    expect(dragged.events).toEqual([]);
+    await dragged.expectPresses();
+  } finally {
+    await dragged.done();
+  }
+});
+
+test.fails("a test times out while a click still waits for its button", { timeout: 1000 }, async () => {
+  leave(userEvent.click(page.getByTestId("late-button"), { timeout: 60_000 }), dragPage());
+  await leftover!.command;
+});
+
+test("a click left waiting by a timed-out test never lands in the next one", async () => {
+  const { command, page: clicked } = leftover!;
+  const button = lateButton();
+  try {
+    clicked.events.length = 0;
+    await expect(command).rejects.toThrow();
+    expect(clicked.events).toEqual([]);
+  } finally {
+    button.remove();
+    await clicked.done();
   }
 });
 

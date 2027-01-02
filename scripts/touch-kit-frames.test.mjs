@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { performance } from "node:perf_hooks";
 import { mock, test } from "node:test";
 import { clearTimeout, setTimeout } from "node:timers";
-import { DRAG_SLOW_MS, drag, touchDrag, touchStep } from "../registry/ouro/lib/ouro/testing/commands.ts";
+import { DRAG_SLOW_MS, drag, resetPointer, touchDrag, touchStep } from "../registry/ouro/lib/ouro/testing/commands.ts";
 
 // The touch kit's frame logic against a stand-in Chromium page, where Playwright lists a frame
 // exactly when the test says. In a real browser the delay before Playwright lists a new frame in
@@ -746,6 +746,74 @@ test("a touch Chromium never acknowledges is refused at the time limit, saying s
     await assert.rejects(start(), /^Error: touchStep: Chromium had not acknowledged the touchStart at \(100, 350\) within 5000ms\b/);
     assert.ok(performance.now() - started < 8000);
     assert.deepEqual(sent.map(({ type }) => type), ["touchStart"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a touch drag still waiting for its frame when its test ends sends no touch", async () => {
+  const { ctx, sent, drag, stop } = stage();
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    const dragged = assert.rejects(drag(), /^Error: touchDrag: the test that ran this has ended, so it stops here\./);
+    await resetPointer(ctx);
+    await dragged;
+    assert.deepEqual(sent.filter(({ type }) => type.startsWith("touch")), []);
+  } finally {
+    stop();
+  }
+});
+
+test("a touch drag under way when its test ends lifts its finger before the next test, then throws", async () => {
+  const { ctx, sent, stop } = stage({ onPage: true, listAfter: 60_000, holds: true, delays: { "Input.dispatchTouchEvent": 20 } });
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    const dragged = assert.rejects(touchDrag(ctx, { from: [100, 50], to: [100, 90], steps: 4 }), /^Error: touchDrag: the test that ran this has ended, so it stops here\./);
+    while (sentTypes(sent).length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+    await resetPointer(ctx);
+    assert.equal(sentTypes(sent).at(-1), "touchEnd");
+    await dragged;
+  } finally {
+    stop();
+  }
+});
+
+test("a lift still waiting when its test ends is sent once by resetPointer, and never into the next test's gesture", async () => {
+  const { ctx, sent, stop } = stage({ onPage: true, listAfter: 60_000, holds: true });
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    await touchStep(ctx, { type: "touchStart", x: 100, y: 50 });
+    const lifted = assert.rejects(touchStep(ctx, { type: "touchEnd" }), /^Error: touchStep: the test that ran this has ended, so it stops here\./);
+    await resetPointer(ctx);
+    await lifted;
+    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd"]);
+    await touchStep(ctx, { type: "touchStart", x: 100, y: 50 });
+    await touchStep(ctx, { type: "touchMove", x: 100, y: 60 });
+    await touchStep(ctx, { type: "touchEnd" });
+    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd", "touchStart", "touchMove", "touchEnd"]);
+  } finally {
+    stop();
+  }
+});
+
+test("a touch step the page is still handling when its test ends throws, though Chromium had answered", async () => {
+  const { ctx, tests, sent, stop } = stage({ onPage: true, listAfter: 60_000, holds: true });
+  const evaluate = tests.evaluate.bind(tests);
+  const [waiting, handled] = [Promise.withResolvers(), Promise.withResolvers()];
+  tests.evaluate = async (call) => {
+    if (!call.includes(')("wait"')) return evaluate(call);
+    waiting.resolve();
+    await handled.promise;
+    return evaluate(call);
+  };
+  Object.assign(ctx.page, { evaluate: async () => {}, mouse: { move: async () => {}, up: async () => {} } });
+  try {
+    const step = assert.rejects(touchStep(ctx, { type: "touchStart", x: 100, y: 50 }), /^Error: touchStep: the test that ran this has ended, so it stops here\./);
+    await waiting.promise;
+    await resetPointer(ctx);
+    handled.resolve();
+    await step;
+    assert.deepEqual(sentTypes(sent), ["touchStart", "touchEnd"]);
   } finally {
     stop();
   }
