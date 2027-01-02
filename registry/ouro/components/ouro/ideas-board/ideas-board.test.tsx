@@ -643,7 +643,9 @@ describe("writing an idea", () => {
   it("keeps a lone question still, holds one while there are words, and shows none when the app has none", async () => {
     vi.useFakeTimers();
     try {
+      const rotating = vi.spyOn(window, "setInterval");
       const one = await board();
+      expect(rotating.mock.calls.filter(([, delay]) => delay === 4500)).toEqual([]);
       const several = await board({}, { questions: ["one?", "two?"] });
       await write(several.host, "a");
       await act(async () => vi.advanceTimersByTime(9000 + 4500));
@@ -1315,6 +1317,13 @@ describe("IdeasBoard for an agent", () => {
 describe("what counts as seen", () => {
   const crowd = Array.from({ length: 15 }, (_, i) => mine({ id: `m${i}`, words: `number ${i}` }));
   const far = mine({ id: "far", words: "far down", state: "no", answer: "Too loud.", unseen: true });
+
+  it("does not watch an idea whose news has already been seen", async () => {
+    const observing = vi.spyOn(IntersectionObserver.prototype, "observe");
+    const { host, calls } = await board({ yours: [mine({ unseen: false })] });
+    expect(observing.mock.calls.some(([element]) => element === row(host, "mine"))).toBe(false);
+    expect(calls).toEqual(["load"]);
+  });
 
   it("does not scroll to an idea named undefined when there is no opening news", async () => {
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
