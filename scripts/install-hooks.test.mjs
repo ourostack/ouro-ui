@@ -349,3 +349,61 @@ test("the pre-push hook lets a first push through with an exemption no descripti
   assert.equal(claimed.status, 1, claimed.stdout + claimed.stderr);
   assert.match(claimed.stderr, /changes\/fast\.md:1: .*states a number/);
 });
+
+test("the pre-push hook prints how to time new tests for the pushed branch, names every file, and lets the push go ahead", () => {
+  const dir = realpathSync(repo());
+  const write = (path, text) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  for (const file of readdirSync("scripts").filter((name) => /\.mjs$/.test(name) && !/\.test\.mjs$/.test(name))) {
+    mkdirSync(join(dir, "scripts"), { recursive: true });
+    copyFileSync(join("scripts", file), join(dir, "scripts", file));
+  }
+  write(".gitignore", "");
+  write("scripts/claims.mjs", "");
+  const times = (vitest, e2e) => write("scripts/shard-timings.json", JSON.stringify({ vitest, e2e }));
+  const git = (...args) => spawnSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], { cwd: dir, encoding: "utf8" }).stdout.trim();
+  const commit = () => {
+    git("add", "-A");
+    git("commit", "-q", "-m", "change");
+    return git("rev-parse", "HEAD");
+  };
+  write("test/old.test.tsx", "");
+  // A component's own test, a conformance test and a sliced suite need no time.
+  for (const file of ["registry/ouro/components/ouro/a/a.test.tsx", "test/conformance/a.test.tsx", "test/controls.test.tsx"]) write(file, "");
+  times({ "ouro-chromium (chromium) test/old.test.tsx": 1 }, {});
+  const timed = commit();
+  write("test/new.test.tsx", "");
+  write("site/test/new.test.ts", "");
+  write("site/e2e/new.spec.ts", "");
+  const untimed = commit();
+  const bin = scratchDir("ouro-gh-untimed-");
+  writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(bin, "gh"), 0o755);
+  const push = (sha) => spawnSync(process.execPath, [join(dir, "scripts/pre-push.mjs")], {
+    cwd: dir, input: `refs/heads/local ${sha} refs/heads/fade ${"0".repeat(40)}\n`, encoding: "utf8", env: sandboxEnv({ CI: "" }, [bin]),
+  });
+
+  const files = "test/new.test.tsx site/test/new.test.ts site/e2e/new.spec.ts";
+  const first = push(untimed);
+  assert.equal(first.status, 0, first.stderr);
+  assert.ok(first.stderr.includes(`gh workflow run time-tests.yml --ref fade -f files="${files}"`), first.stderr);
+  assert.ok(first.stderr.includes(`--only ${files}\n`), first.stderr);
+
+  // It reads the pushed commit, not the one checked out.
+  const earlier = push(timed);
+  assert.equal(earlier.status, 0, earlier.stderr);
+  assert.doesNotMatch(earlier.stderr, /time-tests/);
+
+  times({ "ouro-chromium (chromium) test/old.test.tsx": 1, "ouro-chromium (chromium) test/new.test.tsx": 1, "site (chromium) site/test/new.test.ts": 1 }, { "site/e2e/new.spec.ts": 1 });
+  const all = push(commit());
+  assert.equal(all.status, 0, all.stderr);
+  assert.doesNotMatch(all.stderr, /time-tests|recorded time/);
+
+  // A check that could not run says so, or it would read as every test having a time.
+  write("scripts/shard.mjs", "process.exit(1);");
+  const broken = push(commit());
+  assert.equal(broken.status, 0, broken.stderr);
+  assert.match(broken.stderr, /Could not check whether every shared test has a recorded time/);
+});

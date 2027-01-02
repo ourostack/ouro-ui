@@ -5,7 +5,8 @@
 // title and body with the change fragments the branch adds; without one it lints the fragments
 // alone, and only reminds you of what the description will have to name, such as a claims exemption.
 // Before that it refuses a push to a branch whose open pull request is in the merge queue, because a push removes that pull request from the queue and cancels every group behind it
-// (ourostack/ouro-ui#3849); it allows the push when gh can't answer. CI skips it.
+// (ourostack/ouro-ui#3849); it allows the push when gh can't answer. It also says how to time a new shared browser test or
+// end-to-end spec with no recorded time, which CI would fail, and lets the push go on. CI skips it.
 //
 //   node scripts/pre-push.mjs
 import { spawnSync } from "node:child_process";
@@ -158,6 +159,20 @@ export function massDeletion(input, cwd = root) {
   return null;
 }
 
+/**
+ * What to run when the tree in `dir` has a shared browser test or end-to-end spec with no recorded time, or "". CI fails
+ * on one about 15 minutes in and cancels the rest of its run (#7995). Timing it needs the branch on GitHub, so this never
+ * stops a push. It runs the pushed tree's own shard.mjs, whose list of sliced suites goes with that tree.
+ */
+export function untimedTests(dir, branch) {
+  const shard = join(dir, "scripts/shard.mjs");
+  if (!existsSync(shard)) return "";
+  const result = spawnSync(process.execPath, [shard, "untimed", branch], { cwd: dir, encoding: "utf8" });
+  if (result.status === 0) return result.stdout.trim();
+  // 2 is its usage message: a tree from before it had this command.
+  return result.status === 2 ? "" : "Could not check whether every shared test has a recorded time, so the push goes ahead. To see why: node scripts/shard.mjs untimed";
+}
+
 export function main(env = process.env, input = "", cwd = root) {
   if (env.CI) return 0;
   const branch = pushedBranch(input, cwd);
@@ -181,6 +196,8 @@ export function main(env = process.env, input = "", cwd = root) {
   const dir = mkdtempSync(join(tmpdir(), "ouro-pre-push-"));
   const target = lintWorktree(input, cwd);
   try {
+    const untimed = pushedSha(input) ? untimedTests(target.dir, branch) : "";
+    if (untimed) process.stderr.write(`${untimed}\n`);
     const file = join(dir, "body.md");
     writeFileSync(file, body);
     const claims = join(target.dir, "scripts/claims.mjs");
