@@ -19,8 +19,13 @@ export const hxSpecTests = {
   reason: "a standalone HX keyboard test that no story, install or site page loads",
 };
 
+/** The changed scripts scripts/ci-reach.mjs found no planned job can load, on a push to a pull request; null everywhere else. */
+const names = (process.env["OURO_UNREACHED"] ?? "").split(" ").filter(Boolean);
+export const unreached = names.length === 0 ? null : { pattern: new RegExp(`^(?:${names.map((name) => name.replaceAll(".", "\\.")).join("|")})$`), tiers: [], components: false, reason: "a script no job the plan narrows can load (scripts/ci-reach.mjs)" };
+
 /** @type {{ pattern: RegExp, tiers: string[], components: boolean, reason: string }[]} */
 export const scoped = [
+  ...(unreached ? [unreached] : []),
   { pattern: /^scripts\/feel-hard-cut-page\.mjs$/, tiers: [], components: false, reason: "the page the Feel hard-cut script tests share, which only they import and the scripts-browser shards run" },
   { pattern: /^scripts\/feel-reach-sweep\.mjs$/, tiers: [], components: false, reason: "the motion sweep the Feel reach script tests share, which only they import and the scripts-browser shards run" },
   { pattern: /^scripts\/feel-motion-timeout\.test\.mjs$/, tiers: [], components: false, reason: "a Feel script test run by the scripts-browser shard, not by the component, design or install tiers" },
@@ -130,7 +135,7 @@ export const scoped = [
 export const runsAll = {
   scripts: [
     "a11y-evidence/", "addresses.d.mts", "addresses.mjs", "adoption/", "agent-benchmark/", "agent-usability/", "apple-release.mjs", "attribution.mjs", "ax-docs.mts",
-    "branch-holds-pin.mjs", "browser-deps.sh", "catalog-groups.mts", "changes.mjs", "check/", "chromium-launch.d.mts", "chromium-launch.mjs", "ci-paths.mjs", "ci-relevance.mjs", "claims.mjs", "components.mts", "conformance-exemptions.mjs", "control-matrix.mts",
+    "branch-holds-pin.mjs", "browser-deps.sh", "catalog-groups.mts", "changes.mjs", "check/", "chromium-launch.d.mts", "chromium-launch.mjs", "ci-paths.mjs", "ci-reach.mjs", "ci-relevance.mjs", "claims.mjs", "components.mts", "conformance-exemptions.mjs", "control-matrix.mts",
     "core-actions.mjs", "core-apps.mts", "core-bundle.mts", "core-note.mjs", "core-specs.mjs", "coverage-merge.mjs", "design-pages.mjs", "design-pages.test.mjs", "design-weights.mjs", "design-weights.test.mjs", "cross-kit/", "docs-summary.mts", "drift/", "empty-coverage.mjs", "feel-gate.mjs", "fixtures/", "form-answer-impact.mjs", "gen-docs.mts", "generate.mjs",
     "generated-files.d.mts", "generated-files.mjs", "git-hooks/", "goto-timeout-reporter.mjs", "gradient-known.json", "headroom-ratchet.mjs", "headroom-reporter.mts", "headroom.d.mts", "headroom.mjs", "images/", "install-check.mjs", "install-folders.mts", "install-hooks.mjs",
     "kit-pages.mts", "kit-pin.mjs", "kits/", "latency-quiet.mjs", "latency-retry.mjs", "latest-release.mjs", "local-test-gate.sh", "links.mjs", "lint/", "mcp-app.mts", "mcp-app/", "memory-note.mjs", "mirror/", 

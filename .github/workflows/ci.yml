@@ -302,6 +302,18 @@ jobs:
         env:
           BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
         run: node scripts/lockfile-age.mjs "$BASE"
+      # A push that changes only scripts none of the jobs below can load (scripts/ci-reach.mjs works that out from the code)
+      # starts no browser, design, install or Feel job: every planner below then reads OURO_UNREACHED. Only a pull request
+      # asks. The merge queue and main plan without it, so they run what they did. A step that fails or runs out of time
+      # writes nothing, and every changed script is shared, as before.
+      - id: reach
+        name: Can a job below load the changed scripts?
+        if: github.event_name == 'pull_request' && steps.base.outputs.ref != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          BASE: ${{ steps.base.outputs.ref }}
+        run: node scripts/ci-reach.mjs "$BASE" HEAD
       - id: plan
         name: Plan the tests
         env:

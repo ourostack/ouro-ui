@@ -182,11 +182,12 @@ export function shardsForPlan(count, components, seconds) {
  * no story can render differently. `reasons` says why.
  */
 export async function feelGatePlan(changedFiles, root = repoRoot) {
-  const { hxSpecTests } = await import("./ci-paths.mjs");
+  const { hxSpecTests, unreached } = await import("./ci-paths.mjs");
   const noStoryPaths = [
     [/^claims\.config\.json$/, "the claims configuration, which no story reads"],
     [/^registry\/ouro\/lib\/ouro\/claims-check\.mjs$/, "the Node claims checker CLI, which no story reads"],
     [hxSpecTests.pattern, hxSpecTests.reason],
+    ...(unreached ? [[unreached.pattern, unreached.reason]] : []),
   ];
   const full = (reasons) => ({ run: true, full: true, stories: [], shards: fullShards, reasons });
   const skippedReasons = [];
