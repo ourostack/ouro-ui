@@ -24,7 +24,7 @@ import {
 import { type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { screenCatalog, screenEventProblems, type ScreenCatalog, type ScreenPart } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-// Vendored from ourostack/ouro-ui-core v1.18.42: src/app-host-reference.mts, with its imports read from web's copies by scripts/core-bundle.mts.
+// Vendored from ourostack/ouro-ui-core v1.18.43: src/app-host-reference.mts, with its imports read from web's copies by scripts/core-bundle.mts.
 // Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 

@@ -581,6 +581,10 @@ test("ungatedHover finds a hover variant with no pointer-fine before it", () => 
     "group-hover/tab:underline",
   ]);
   assert.deepEqual(ungatedHover("'hover:bg-accent' `peer-hover/x:flex` 'pointer-fine:hover:flex'"), ["hover:bg-accent", "peer-hover/x:flex"]);
+  assert.deepEqual(ungatedHover('"hover:[color:var(--accent)] hover:bg-[color:var(--accent)]"'), [
+    "hover:[color:var(--accent)]",
+    "hover:bg-[color:var(--accent)]",
+  ]);
   // An object's key (core's fillColors returns one) is no class.
   assert.deepEqual(ungatedHover("return { fill, hover: shade(fill, 8) };"), []);
   assert.deepEqual(ungatedHover('"not-data-disabled:pointer-fine:hover:before:opacity-8 data-hovering:opacity-100 hover"'), []);
