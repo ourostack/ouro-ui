@@ -1,0 +1,106 @@
+{
+  "recorded": "2027-01-02",
+  "what": "Jobs one push to a pull request asks for, before scripts/push-plan.mjs and after it. Each is ci.yml's own conditions and matrices over the outputs its plan scripts gave for that merged pull request's diff, plus one job for each other workflow a push starts (two for Feel corners). Mutation shards, browser fallback and the screen-reader lane are left out: this changes none of them.",
+  "queue": "The merge queue's count is the same before and after for each of these.",
+  "pullRequests": {
+    "8042": {
+      "changed": "the Android pages",
+      "before": 131,
+      "after": 81,
+      "ci": {
+        "browser": [
+          12,
+          7
+        ],
+        "design": [
+          28,
+          8
+        ],
+        "e2e": [
+          10,
+          7
+        ],
+        "sweeps": [
+          14,
+          8
+        ],
+        "install": [
+          11,
+          0
+        ]
+      },
+      "otherWorkflows": [
+        13,
+        8
+      ]
+    },
+    "8049": {
+      "changed": "the Platforms pages",
+      "before": 131,
+      "after": 81,
+      "ci": {
+        "browser": [
+          12,
+          7
+        ],
+        "design": [
+          28,
+          8
+        ],
+        "e2e": [
+          10,
+          7
+        ],
+        "sweeps": [
+          14,
+          8
+        ],
+        "install": [
+          11,
+          0
+        ]
+      },
+      "otherWorkflows": [
+        13,
+        8
+      ]
+    },
+    "7904": {
+      "changed": "one component",
+      "before": 149,
+      "after": 127,
+      "ci": {
+        "browser": [
+          12,
+          7
+        ],
+        "themes": [
+          6,
+          2
+        ],
+        "e2e": [
+          10,
+          7
+        ],
+        "sweeps": [
+          14,
+          8
+        ]
+      },
+      "otherWorkflows": [
+        13,
+        9
+      ]
+    },
+    "8050": {
+      "changed": "shared files, so the push still runs everything",
+      "before": 213,
+      "after": 208,
+      "ci": {},
+      "otherWorkflows": [
+        13,
+        8
+      ]
+    }
+  }
+}
