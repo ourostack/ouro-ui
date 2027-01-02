@@ -64,15 +64,15 @@ function steps(error: Error): { name: string | undefined; place: string }[] {
   // Chrome begins with the error's name and message even when no step follows. A message can look like a step of Firefox's or Safari's.
   if (start === lines.length && !/^(?!.*: ).*@|^\w+ code$/.test(lines[0]!)) return [];
   const found = start < lines.length
-    ? lines.slice(start).map((line) => /^\s+at (?:async )?(?:(.+?) \((.*)\)|(.+))$/.exec(line))
-    : lines.map((line) => /^(.*?)@(.*(?::\d+|:0x[0-9a-f]+|\[\w+ code\]|wasm-function\[\d+\]))$/.exec(line));
+    ? lines.slice(start).map((line) => /at (?:async )?(?:(.+?) \((.*)\)|(.+))$/.exec(line))
+    : lines.map((line) => /(.*?)@(.*(?::\d+|:0x[0-9a-f]+|\[\w+ code\]|wasm-function\[\d+\]))$/.exec(line));
   return found.flatMap((match) => match ? [{ name: match[1], place: (match[2] ?? match[3])! }] : []);
 }
 
 function frame({ name, place }: { name: string | undefined; place: string }): Frame {
   const at = /^(?:(.+?):)?(?:(\d+):(\d+)|(wasm-function\[\d+\])(?::0x([0-9a-f]+))?)$/.exec(place);
   // Safari calls a WebAssembly function with no name by its number. Chrome adds the key a function was found under, which can be somebody's own word.
-  const known = /^\d*$/.test(name ?? "") ? at?.[4] : name!.replace(/ \[as .*\]$/, "").replace(/^Object\..*/, "Object");
+  const known = /^\d*$/.test(name ?? "") ? at?.[4] : name!.replace(/ \[as .*/, "").replace(/^Object\..*/, "Object");
   const called = known?.replace(/[/#\r\n\u2028\u2029]|: /g, "_").slice(0, 300);
   // Only a script's own name: a page's address can hold a code, and a script inside the page has the page's address.
   const file = at?.[1] && /[^/]+\.(?:[cm]?[jt]sx?|wasm)$/.exec(at[1].split(/[?#]/, 1)[0]!)?.[0].replace(/[^\w.$+-]/g, "_").slice(0, 200);

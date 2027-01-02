@@ -126,6 +126,10 @@ describe("a web app's crash reports", () => {
     const crashes = start();
     for (const line of [1, 1, 2]) crashes.report(broken(`f@https://a.example/a.js:${line}:1`));
     expect(await keptBeside()).toHaveLength(2);
+    await crashes.isOff();
+    crashes.report(broken("f@https://a.example/a.js:1:1"));
+    crashes.report(broken("", { name: "Later" }));
+    expect((await waits(4)).filter((report) => report.exceptionType === "Error")).toHaveLength(2);
   });
 
   it("keeps and sends nothing while the person has turned reports off, and deletes what waited", async () => {
@@ -234,6 +238,7 @@ describe("a web app's crash reports", () => {
     beforeEach(async () => {
       for (const at of [2, 1, 3]) await saved((data) => data.put(`"${at}"`, `crash:${String(at).padStart(16, "0")}`));
       await saved((data) => data.put("other", "crasher"));
+      await saved((data) => data.put("other", "apple"));
     });
     const sent = () => posts.map((post) => post.init.body);
 
@@ -242,7 +247,7 @@ describe("a web app's crash reports", () => {
       start();
       await waits(0);
       expect(sent()).toEqual(['"1"', '"2"', '"3"']);
-      expect(await saved((data) => data.get("crasher"))).toBe("other");
+      for (const key of ["apple", "crasher"]) expect(await saved((data) => data.get(key))).toBe("other");
     });
 
     it.each([408, 429, 500, 503, "offline"] as const)("keeps the rest for later after %s", async (answer) => {
@@ -303,31 +308,39 @@ describe("where the code stopped", () => {
       "    at async https://a.example/x/door.js:14:22",
       "    at Object.Mum (https://a.example/x/door.js:15:2)",
       "    at Object.lock [as Mum] (https://a.example/x/door.js:16:2)",
+      "    at MyObject.open (https://a.example/(x)/door.js:17:2)",
+      "    at https://a.example/a (b)/door.js:18:2",
       "    at Array.map (<anonymous>)",
       "    at hinge (eval at open (https://a.example/x/door.js:1:2), <anonymous>:3:4)",
       "    at https://a.example/app.wasm:wasm-function[12]:0x1f",
       "    at reply (https://a.example/app.wasm:wasm-function[120]:0xa1b2c)\n",
     ].join("\n"), [
       V8, { function: "Door.lock", file: "door.js", line: 11, column: 8 }, { function: "new Door", file: "door.js", line: 12, column: 9 },
-      { file: "door.js", line: 13, column: 1 }, { file: "door.js", line: 14, column: 22 }, { function: "Object", file: "door.js", line: 15, column: 2 }, { function: "Object", file: "door.js", line: 16, column: 2 }, { function: "Array.map" }, { function: "hinge", line: 3, column: 4 },
+      { file: "door.js", line: 13, column: 1 }, { file: "door.js", line: 14, column: 22 }, { function: "Object", file: "door.js", line: 15, column: 2 }, { function: "Object", file: "door.js", line: 16, column: 2 },
+      { function: "MyObject.open", file: "door.js", line: 17, column: 2 }, { file: "door.js", line: 18, column: 2 }, { function: "Array.map" }, { function: "hinge", line: 3, column: 4 },
       { function: "wasm-function[12]", file: "app.wasm", offset: 31 }, { function: "reply", file: "app.wasm", offset: 0xa1b2c },
     ], "no"],
-    ["Firefox's stack", "open@https://a.example/door.js:10:7\n@https://a.example/door.js:11:8\nreply@https://a.example/app.wasm:wasm-function[12]:0x1f\nasync*lock@https://a.example/@v/door.js:12:9\n", [
-      V8, { file: "door.js", line: 11, column: 8 }, { function: "reply", file: "app.wasm", offset: 31 }, { function: "async*lock", file: "door.js", line: 12, column: 9 },
+    ["Firefox's stack", "open@https://a.example/door.js:10:7\n@https://a.example/door.js:11:28\nreply@https://a.example/app.wasm:wasm-function[12]:0x1f\nasync*lock@https://a.example/@v/door.js:12:9\n", [
+      V8, { file: "door.js", line: 11, column: 28 }, { function: "reply", file: "app.wasm", offset: 31 }, { function: "async*lock", file: "door.js", line: 12, column: 9 },
     ]],
-    ["Safari's stack", "open@https://a.example/door.js:10:7\nmap@[native code]\n<?>.wasm-function[reply]@[wasm code]\nglobal code", [
-      V8, { function: "map" }, { function: "<?>.wasm-function[reply]" },
+    ["Safari's stack", "open@https://a.example/door.js:10:7\nmap@[native code]\n<?>.wasm-function[reply]@[wasm code]\n@[native code]\nglobal code", [
+      V8, { function: "map" }, { function: "<?>.wasm-function[reply]" }, {},
     ]],
     ["Safari's stack that begins outside a function", "global code\nopen@https://a.example/door.js:10:7", [V8]],
     ["Safari's WebAssembly", "0@wasm-function[0]\nreply@door:wasm-function[12]\n34@a.wasm:wasm-function[34]", [
       { function: "wasm-function[0]" }, { function: "reply" }, { function: "wasm-function[34]", file: "a.wasm" },
     ]],
     ["lines in the message that look like a stack", "Error: hi\n    at Mum (https://a.example/mum.js:1:2)\n    at open (https://a.example/door.js:10:7)", [V8], "hi\n    at Mum (https://a.example/mum.js:1:2)"],
-    ["a message that has changed since", "Error: call Mum\n    at Mum (https://a.example/mum.js:1:2)\nor mail mum@home.example\n    at open (https://a.example/door.js:10:7)", [V8], "other"],
+    ["a message that has changed since", "Error: call Mum\n    at Mum (https://a.example/mum.js:1:2)\nlook at mum@home.example\n    at open (https://a.example/door.js:10:7)", [V8], "other"],
     ["a changed message with no stack after it", "Error: mail mum@home.example", [], "other"],
     ["a message that looks like a step, with no stack after it", "Error: mail mum@home.example:42", [], "mail mum@home.example:42"],
     ["a changed message that looks like a step", "Error: mail mum@home.example:42", [], "other"],
     ["a changed message whose next line looks like a step", "Error: mail\nmum@home.example:42", [], "other"],
+    ["a changed message that ends like a step outside a function", "Error: fix my code\nmum@home.example:42", [], "other"],
+    ["a name that begins like a step outside a function", "Door code error: mail\nmum@home.example:42", [], "other"],
+    ["a changed message whose words are a function's name", "Error: no\n    at open (https://a.example/door.js:10:7)\n    at zz (https://a.example/door.js:11:8)", [V8, { function: "zz", file: "door.js", line: 11, column: 8 }], "zz"],
+    ["a message that is part of a later function's name", "open@https://a.example/door.js:10:7\nset: zz@https://a.example/door.js:11:8", [V8, { function: "set_zz", file: "door.js", line: 11, column: 8 }], "zz"],
+    ["an address with no column", "    at f (https://a.example/4:2)", [{ function: "f" }]],
     ["a name of two words", "Lock Error: hi\n    at Mum (https://a.example/mum.js:1:2)\n    at open (https://a.example/door.js:10:7)", [V8], "hi\n    at Mum (https://a.example/mum.js:1:2)"],
     ["a short message that is also in the stack", "open@https://a.example/door.js:10:7", [V8], "a"],
     ["an address with a code in it", "    at a (https://a.example/invite/s3cret:1:2)\n    at b (https://a.example/?next=/s3cret.js:3:4)\n    at c (https://a.example/a.mjs#/s3cret.js:5:6)", [
