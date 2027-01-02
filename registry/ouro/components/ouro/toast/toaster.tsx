@@ -296,13 +296,19 @@ function Connect({ onActive }: { onActive: (active: boolean) => void }): null {
       }
     };
     const show = (record: ToastRecord) => {
-      shown.add(record.id);
+      let finished = false;
       add({
         id: record.id,
         title: record.message,
         description: record.description,
         type: record.tone,
         timeout: record.timeout,
+        data: { closeLabel: record.closeLabel, record },
+        onClose: () => {
+          if (finished) return;
+          finished = true;
+          record.onClose?.();
+        },
         // No priority, which Base UI takes as "low", never "high": it hides such a toast, buttons and all, from
         // screen readers until focused, and speaks it from an alert of its own. ToastAnnouncer speaks a
         // destructive toast assertively instead, and the toast stays reachable.
@@ -321,12 +327,15 @@ function Connect({ onActive }: { onActive: (active: boolean) => void }): null {
                 </>
               ),
               onClick: () => {
+                finished = true;
                 record.action!.onClick();
                 close(record.id);
               },
             }
           : undefined,
       });
+      // Reusing an exiting ID removes its old record synchronously, whose onRemove releases this slot.
+      shown.add(record.id);
     };
     const { disconnect, active } = connectToaster({
       add: (record) => {
@@ -356,8 +365,10 @@ function Connect({ onActive }: { onActive: (active: boolean) => void }): null {
         }
       },
       close: (id) => {
+        const removed = state.current.queue.filter((item) => id === undefined || item.id === id);
         state.current.queue = id === undefined ? [] : state.current.queue.filter((item) => item.id !== id);
         if (id === undefined || shown.has(id)) close(id);
+        removed.forEach((item) => item.onClose?.());
       },
       activate: () => onActive(true),
     });
@@ -567,7 +578,11 @@ const visuallyHidden = {
 /** What the live regions say for one toast: its words as shown, and when they were first said. */
 interface Spoken {
   id: string;
-  /** Changes when the toast is replaced with new words, so the new ones are an addition. */
+  record: ToastRecord | undefined;
+  /**
+   * Changes for each new showing, including replacements whose words stay the same.
+   * @claim "Changes for each new showing, including replacements whose words stay the same." registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx::ScreenToasts lifetime > announces a returning ID again after action or omission even with unchanged words and clock)
+   */
   key: string;
   destructive: boolean;
   lines: string[];
@@ -593,13 +608,15 @@ function ToastAnnouncer(): JSX.Element {
   const { toasts } = Toast.useToastManager();
   const anchor = useRef<HTMLDivElement>(null);
   const settled = useSettled();
+  const generation = useRef(0);
   // Stryker disable next-line ArrayDeclaration: an entry with no time is never shown, and the first reading of the toasts replaces the list.
   const [spoken, setSpoken] = useState<Spoken[]>([]);
   // Read after the toasts are on the page and before it paints, so each toast's words arrive whole.
   useLayoutEffect(() => {
     if (!settled) return;
     const region = anchor.current!.closest('[data-ouro="toaster"]')!;
-    setSpoken((before) => wordsOf(region, toasts, before, Date.now()));
+    const next = ++generation.current;
+    setSpoken((before) => wordsOf(region, toasts, before, Date.now(), next));
   }, [settled, toasts]);
   const current = useUnexpired(spoken);
   return (
@@ -631,19 +648,20 @@ function useSettled(): boolean {
 
 /**
  * The toasts' words as `region` shows them, leaving out a toast with none. A toast whose words are
- * unchanged keeps its entry from `before`, so they are not said again.
+ * unchanged, with the same record, keeps its entry from `before`, so they are not said again.
  *
  * @claim "leaving out a toast with none" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > says nothing for a toast with no words, and only the description of one with no message)
  * @claim "A toast whose words are unchanged" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::toast() > says a toast's words once while other toasts come and go)
  */
-function wordsOf(region: Element, toasts: ToastObject[], before: Spoken[], at: number): Spoken[] {
+function wordsOf(region: Element, toasts: ToastObject[], before: Spoken[], at: number, generation: number): Spoken[] {
   return toasts
     .map((item) => ({ item, lines: shownLines(region, item.id) }))
     .filter(({ lines }) => lines.length > 0)
     .map(({ item, lines }) => {
       const was = before.find((entry) => entry.id === item.id);
-      if (was && JSON.stringify(was.lines) === JSON.stringify(lines)) return was;
-      return { id: item.id, key: `${item.id} ${at}`, destructive: item.type === "destructive", lines, at };
+      const record = (item.data as { record?: ToastRecord } | undefined)?.record;
+      if (was && was.record === record && JSON.stringify(was.lines) === JSON.stringify(lines)) return was;
+      return { id: item.id, key: `${item.id} ${generation}`, record, destructive: item.type === "destructive", lines, at };
     });
 }
 
@@ -705,14 +723,15 @@ const ToastItem = memo(function ToastItem({ item, closeLabel }: { item: ToastObj
     <Toast.Root
       data-slot="toaster-toast"
       toast={item}
+      tabIndex={-1}
       swipeDirection={NO_SWIPE}
       {...swipe}
       ref={ref}
       data-ouro="toast"
       data-ouro-toast-id={item.id}
       data-tone={item.type}
-      // A destructive toast is an alertdialog, an urgent part of its own.
-      role={destructive ? "alertdialog" : "dialog"}
+      role="group"
+      aria-modal={undefined}
       data-ouro-control="toaster"
       data-ouro-part={destructive ? "alert" : "toast"}
       className={rootClass}
@@ -720,13 +739,13 @@ const ToastItem = memo(function ToastItem({ item, closeLabel }: { item: ToastObj
       <Toast.Content data-slot="toaster-content" className={contentClass}>
         <ToneIcon tone={item.type} />
         <div data-slot="toaster-body" className="grid min-w-0 flex-1 gap-0.5">
-          <Toast.Title render={<div />} data-slot="toaster-title" data-ouro-toast-title="" className="m-0 text-sm font-medium text-popover-foreground" />
-          <Toast.Description render={<div />} data-slot="toaster-description" data-ouro-toast-description="" className="m-0 text-sm text-muted-foreground" />
+          <Toast.Title render={<div />} data-slot="toaster-title" data-ouro-toast-title="" className="m-0 text-sm font-medium text-popover-foreground wrap-anywhere" />
+          <Toast.Description render={<div />} data-slot="toaster-description" data-ouro-toast-description="" className="m-0 text-sm text-muted-foreground wrap-anywhere" />
         </div>
         <Toast.Action data-slot="toaster-action" data-ouro-control="toaster" data-ouro-part="action" className={actionClass} />
         {/* Base UI hides this from assistive technology while the stack is collapsed. A touch
             screen reader could then never reach it, since it cannot focus or hover the stack first. */}
-        <Toast.Close data-slot="toaster-close" aria-label={closeLabel} aria-hidden={undefined} data-ouro-control="toaster" data-ouro-part="close" className={closeClass}>
+        <Toast.Close data-slot="toaster-close" aria-label={(item.data as { closeLabel?: string } | undefined)?.closeLabel ?? closeLabel} aria-hidden={undefined} data-ouro-control="toaster" data-ouro-part="close" className={closeClass}>
           <TouchTarget />
           <svg aria-hidden="true" data-slot="toaster-close-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-ouro-4">
             <path d="M4 4l8 8M12 4l-8 8" />

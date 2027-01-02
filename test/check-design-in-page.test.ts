@@ -1448,6 +1448,20 @@ describe("findDesignIssues: grey-on-colour", () => {
 });
 
 describe("findDesignIssues: heading-hierarchy", () => {
+  it("keeps modal headings independent of the page and still checks hierarchy within each layer", () => {
+    render(`
+      <h1 style="font-size:16px">Page</h1>
+      <div role="dialog" aria-modal="true"><h2 style="font-size:24px">Dialog</h2><h3 style="font-size:28px">Too large inside</h3></div>
+      <div role="alertdialog" aria-modal="true"><h2 style="font-size:36px">Another question</h2></div>
+      <h2 style="font-size:20px">Too large on the page</h2>
+      <dialog id="native"><h2 style="font-size:40px">Native question</h2></dialog>`);
+    (document.getElementById("native") as HTMLDialogElement).showModal();
+    expect(of("heading-hierarchy").map((issue) => issue.element)).toEqual([
+      'h3 "Too large inside"',
+      'h2 "Too large on the page"',
+    ]);
+  });
+
   it("finds a heading drawn larger than the heading of a higher rank it sits under", () => {
     render(`
       <h1 style="font-size:32px">Page</h1>
