@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { auditPage } from "./audit";
 import { assetHashes, type BuildEntry, distGzip, distHashes, initialFiles, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
-import { effectiveCeiling, gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
+import { effectiveCeiling, judgeRun, LATE_BUILD_MS, type Sizes } from "../../scripts/size-gate.mjs";
 import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
 
 function buildManifest(): Record<string, BuildEntry> {
@@ -537,16 +537,16 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
     cssSizes[`${name} CSS, gzip bytes`] = { bytes: css, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
   }
   // On a pull request, each page's JavaScript is judged by what the pull request added over its base (scripts/size-gate.mjs).
-  writeReport("closure", sizes);
-  const verdict = judgeSizes(sizes, { mode: gateMode(), base: readBase("closure") });
+  // It may have to build the commit this merges into, to tell whose bytes put a page over: the time for that is its own.
+  test.setTimeout(info.timeout + 2 * LATE_BUILD_MS);
+  const verdict = await judgeRun("closure", sizes);
   for (const line of verdict.lines) console.log(`script-size-gate ${line}`);
   for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(verdict.failures, "each page's initial JavaScript, gzip bytes").toEqual([]);
   // Each page's CSS is judged the same way: a pull request fails for CSS it grew past budget, and also, whatever its
   // base, when its CSS is over its ceiling — whether that is main's own breach, already there before this pull
   // request branched, or another pull request's race landing it first.
-  writeReport("page-css", cssSizes);
-  const cssVerdict = judgeSizes(cssSizes, { mode: gateMode(), base: readBase("page-css") });
+  const cssVerdict = await judgeRun("page-css", cssSizes);
   for (const line of cssVerdict.lines) console.log(`css-size-gate ${line}`);
   for (const tip of cssVerdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(cssVerdict.failures, "each page's CSS, gzip bytes").toEqual([]);
@@ -717,8 +717,8 @@ test("each docs page links its own stylesheet and inlines only its demo's classe
   // Judged the same way as the pages' JavaScript closures: a pull request fails for CSS it grew past budget, and also,
   // whatever its base, when its CSS is over its ceiling (scripts/size-gate.mjs); main's own breach is still
   // size-ceilings.yml's to report too, with an issue, after CI on main.
-  writeReport("shell-css", cssSizes);
-  const verdict = judgeSizes(cssSizes, { mode: gateMode(), base: readBase("shell-css") });
+  test.setTimeout(test.info().timeout + LATE_BUILD_MS);
+  const verdict = await judgeRun("shell-css", cssSizes);
   for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
   for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(verdict.failures, "each docs page's CSS, gzip bytes").toEqual([]);

@@ -1217,10 +1217,9 @@ jobs:
       # The newest release tag, which the release-notes test measures new changes against, as a release does.
       - name: Fetch the newest release tag
         run: bash scripts/fetch-newest-release.sh
-      # Never fails: it takes the nearest report on main within 20 commits of the base, and with none the sizes are judged by their ceilings, and the step says why.
+      # From main's reports, or measured here when they can't say what a raise added. It fails only when measuring does, and says so, and never on main.
       - name: The base commit's pattern sizes
-        if: env.SIZE_GATE == 'pull'
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/size-gate.mjs base patterns
@@ -3287,10 +3286,9 @@ jobs:
       - if: steps.install.outcome == 'failure'
         timeout-minutes: 5
         run: pnpm i --frozen-lockfile
-      # Never fails: it takes the nearest report on main within 20 commits of the base, and with none the sizes are judged by their ceilings, and the step says why.
+      # From main's reports, or measured here when they can't say what a raise added. It fails only when measuring does, and says so, and never on main.
       - name: The base commit's page JavaScript and CSS sizes
-        if: env.SIZE_GATE == 'pull'
-        timeout-minutes: 2
+        timeout-minutes: 10
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/size-gate.mjs base closure page-css shell-css
@@ -4986,12 +4984,12 @@ jobs:
           cache: pnpm
       - *node-stalled
       - *node-retry
-      # Never fails: size-budget.mjs then judges its own CSS only against a growth budget over this report, as size-gate.mjs does everywhere else; with none, the ceiling alone decides.
+      # Never fails, and builds nothing: with no exact sizes of the base, size-budget.mjs says the sizes and fails nothing, and e2e, which measures the base, decides.
       - name: The base commit's page CSS sizes
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/size-gate.mjs base page-css shell-css
+        run: node scripts/size-gate.mjs base --no-build page-css shell-css
       - name: Fetch main, merge it, check, and read main again
         env:
           SIZE_GATE: pull

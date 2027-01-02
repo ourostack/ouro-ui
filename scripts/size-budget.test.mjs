@@ -62,11 +62,13 @@ test("fresh-main catches a demo-only CSS breach and counts each docs page's link
   for (const [name, path] of Object.entries(paths)) {
     assert.equal(sizes.find((row) => row.name === name)?.bytes, bytes(sheet) + bytes(extra) + bytes(`.${path}{color:red}`), name);
   }
-  const judge = (raises) => judgeBudget(sizes, { mode: "pull", baseFor: () => null, raises, budget: 512 });
+  const base = Object.fromEntries(sizes.map(({ name, ceiling }) => [`${name} CSS, gzip bytes`, { bytes: ceiling, ceiling, budget: 512, settled: ceiling, raises: {} }]));
+  const judge = (raises) => judgeBudget(sizes, { mode: "pull", baseFor: () => base, raises, budget: 512 });
   const over = judge({});
   assert.equal(over.ok, false);
-  assert.deepEqual(over.lines.filter((line) => line.includes("over its ceiling")).map((line) => line.split(" ")[0]), ["docs-demo"]);
-  assert.equal(judge({ "docs-demo CSS, gzip bytes": 1 }).ok, true);
+  assert.deepEqual(over.lines.filter((line) => line.includes("past its ceiling")).map((line) => line.split(" ")[0]), ["docs-demo"]);
+  assert.equal(judge({ "docs-demo CSS, gzip bytes": { fixed: 0, extra: 0, upTo: { "a.md": 1 } } }).ok, true);
+  assert.equal(judgeBudget(sizes, { mode: "pull", baseFor: () => null, raises: {}, budget: 512 }).ok, true, "with no exact base it only says the sizes: e2e decides");
   const shell = '<link rel="stylesheet" href="/docs-shell-1.css">';
   write("docs/badge/index.html", `<head>${shell}${shell}</head>`);
   const duplicate = measure(dist, {});
@@ -88,47 +90,13 @@ test("a page's linked stylesheets are read from its built HTML", () => {
   ]);
 });
 
-test("judgeBudget ignores exact-raise slack from newer main commits while still failing ceiling and budget breaches", () => {
-  const results = [
-    { name: "home", bytes: 62_423, ceiling: 61_588, ok: false },
-    { name: "nautilus", bytes: 62_423, ceiling: 61_588, ok: false },
-    { name: "docs", bytes: 63_944, ceiling: 64_662, ok: true },
-    { name: "docs-demo", bytes: 64_662, ceiling: 64_662, ok: true },
-    { name: "badge", bytes: 38_872, ceiling: 44_054, ok: true },
-    { name: "message-list", bytes: 42_346, ceiling: 44_054, ok: true },
-    { name: "composed-surface", bytes: 44_054, ceiling: 44_054, ok: true },
-    { name: "accessibility-evidence", bytes: 38_536, ceiling: 44_054, ok: true },
-    { name: "docs-shell", bytes: 33_117, ceiling: 32_891, ok: false },
-  ];
-  const basePageCss = {
-    "home CSS, gzip bytes": { bytes: 62_423, ceiling: 61_588, budget: 512, raise: 835 },
-    "nautilus CSS, gzip bytes": { bytes: 62_423, ceiling: 61_588, budget: 512, raise: 835 },
-    "docs CSS, gzip bytes": { bytes: 63_902, ceiling: 64_662, budget: 512, raise: 0 },
+test("the merge with main judges only while main is the commit the base's sizes are of: a newer one's raise or overrun is no fault of this pull request", () => {
+  const results = pages.map((page) => ({ name: page.name, bytes: 100, ceiling: 200, ok: true }));
+  const judge = (bytes, main) => {
+    const baseFor = (check) => Object.defineProperty(Object.fromEntries(pages.filter((page) => page.check === check).map((page) => [`${page.name} CSS, gzip bytes`, { bytes: 100, ceiling: 200, budget: 512, settled: 200, raises: {} }])), "origin", { value: { commit: "m1", behind: 0, into: "m1" }, enumerable: false });
+    return judgeBudget(results.map((result) => (result.name === "home" ? { ...result, bytes } : result)), { mode: "pull", baseFor, raises: {}, budget: 512, main }).ok;
   };
-  const baseShellCss = {
-    "badge CSS, gzip bytes": { bytes: 38_872, ceiling: 44_054, budget: 512, raise: 0 },
-    "docs-shell CSS, gzip bytes": { bytes: 33_117, ceiling: 32_891, budget: 512, raise: 261 },
-  };
-  const baseFor = (check) => (check === "page-css" ? basePageCss : baseShellCss);
-  // Newer main merged into fresh-main adds +23 to home/nautilus CSS raises, leaving 23 bytes of slack against the old base report.
-  const raisesWithNewerMain = {
-    "home CSS, gzip bytes": 835 + 23,
-    "nautilus CSS, gzip bytes": 835 + 23,
-    "docs-shell CSS, gzip bytes": 261,
-  };
-  const prevEvent = process.env.GITHUB_EVENT_NAME;
-  process.env.GITHUB_EVENT_NAME = "pull_request";
-  try {
-    const clean = judgeBudget(results, { mode: "pull", baseFor, raises: raisesWithNewerMain, budget: 512 });
-    assert.equal(clean.ok, true, "must not blame this PR for slack on a newer main commit's ceiling raise");
-
-    const breached = judgeBudget(
-      results.map((r) => (r.name === "home" ? { ...r, bytes: 62_447 } : r)),
-      { mode: "pull", baseFor, raises: raisesWithNewerMain, budget: 512 },
-    );
-    assert.equal(breached.ok, false, "must still fail when the merged tree exceeds the effective ceiling");
-  } finally {
-    if (prevEvent === undefined) delete process.env.GITHUB_EVENT_NAME;
-    else process.env.GITHUB_EVENT_NAME = prevEvent;
-  }
+  assert.equal(judge(200, "m1"), true);
+  assert.equal(judge(201, "m1"), false, "a page over its ceiling fails on the merged tree");
+  assert.equal(judge(201, "m2"), true, "main moved: e2e and the merge queue measure it");
 });
