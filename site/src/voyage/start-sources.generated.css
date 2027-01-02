@@ -58,6 +58,7 @@
 @source not "../../../registry/ouro/components/ouro/pagination";
 @source not "../../../registry/ouro/components/ouro/pane-header";
 @source not "../../../registry/ouro/components/ouro/permission-prompt";
+@source not "../../../registry/ouro/components/ouro/picture";
 @source not "../../../registry/ouro/components/ouro/plan-approval";
 @source not "../../../registry/ouro/components/ouro/porthole";
 @source not "../../../registry/ouro/components/ouro/preview-bar";
@@ -103,6 +104,7 @@
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/a2ui-core.ts";
 @source not "../../../registry/ouro/lib/ouro/action-reports.ts";
+@source not "../../../registry/ouro/lib/ouro/app-files.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
@@ -128,6 +130,7 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-node.d.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
+@source not "../../../registry/ouro/lib/ouro/picture-bytes.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/press-origin.ts";
 @source not "../../../registry/ouro/lib/ouro/screen-place.ts";

@@ -15,6 +15,10 @@ export interface ReactionItem {
   label: string;
   /** The emoji to draw. */
   emoji: string;
+  /** The path of a picture in the app's files, drawn in place of the emoji once it can be shown. */
+  picture?: string | undefined;
+  /** A `#rrggbb` color behind the picture, the same in light and dark. */
+  paper?: string | undefined;
   /** Whether this is the person's own reaction. */
   mine?: boolean | undefined;
   /** Whether this reaction is unavailable. */

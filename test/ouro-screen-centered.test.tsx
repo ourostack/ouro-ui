@@ -1,7 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
-import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode, type ScreenPart } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import source from "./fixtures/a2ui/screen/screens.cases.json?raw";
@@ -10,37 +10,34 @@ interface CenteredCase { why: string; screen: string; width: number; text: strin
 
 // Read as text: Vite's JSON plugin refuses how deep one of its trees goes.
 const cases = JSON.parse(source) as { parts: Record<string, ScreenPart>; screens: Record<string, ComposedNode>; centered: CenteredCase[] };
-const catalog = screenCatalog({ ...cases.parts, "App.Hand": { description: "A waving hand.", props: {} } });
+const catalog = screenCatalog(cases.parts);
 const components = {
   "App.Tile": ({ node: { id, props } }: OuroScreenPartProps) => <div data-part={id} style={{ width: 120, height: 120, background: String(props.paint) }} />,
-  "App.Hand": ({ node: { id } }: OuroScreenPartProps) => <span data-part={id} role="img" aria-label="A waving hand">👋</span>,
 };
-const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 const { screens } = cases;
-/** core's screen, with a part of the app's own where it has a Screen.Picture. */
-const drawable = (tree: ComposedNode): ComposedNode => tree.component === "Screen.Picture" ? node(tree.id, "App.Hand") : { ...tree, children: tree.children.map(drawable) };
 const nodesIn = (tree: ComposedNode): ComposedNode[] => [tree, ...tree.children.flatMap(nodesIn)];
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
-async function mount(tree: ComposedNode, onProblems: OuroScreenProps["onProblems"] = (problems) => { throw new Error(JSON.stringify(problems)); }) {
+async function mount(tree: ComposedNode) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  const show = (next: ComposedNode) => act(async () => root.render(<OuroScreen catalog={catalog} tree={next} components={components} onEvent={() => next} onProblems={onProblems} />));
+  const show = (next: ComposedNode) => act(async () => root.render(<OuroScreen catalog={catalog} tree={next} components={components} onEvent={() => next} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />));
   await show(tree);
   return { host, show };
 }
 
-/** What draws a node: its words, its button, its card, or the app's own part. */
+/** What draws a node: its words, its button, its card, its picture, or the app's own part. */
 function elementOf(host: Element, tree: ComposedNode, id: string): Element {
   const { component, props, children } = nodesIn(tree).find((each) => each.id === id)!;
   if (component === "Heading" || component === "Text") return [...host.querySelectorAll(`[data-slot="ouro-screen-${component.toLowerCase()}"]`)].find((element) => element.textContent === props.text)!;
   if (component === "Screen.Button") return host.querySelector(`[data-ouro-screen-node="${id}"]`)!;
   if (component === "Card") return host.querySelector('[data-slot="card"]')!;
+  if (component === "Screen.Picture") return host.querySelector('[data-slot="picture"]')!;
   if (component === "Stack") return elementOf(host, tree, children[0]!.id).parentElement!;
   return host.querySelector(`[data-part="${id}"]`)!;
 }
@@ -72,7 +69,7 @@ describe("core's centred cases", () => {
     await page.viewport(c.width, 800);
     document.documentElement.dir = c.direction;
     if (c.text === "largest") largestText();
-    const tree = drawable(screens[c.screen]!);
+    const tree = screens[c.screen]!;
     const { host } = await mount(tree);
     const width = document.documentElement.clientWidth;
     const margin = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -104,11 +101,5 @@ describe("core's centred cases", () => {
     }
     const inOrder = nodesIn(tree).filter(({ id }) => shown.includes(id)).map(({ id }) => find(id));
     expect([...inOrder].sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).toEqual(inOrder);
-  });
-
-  it("has no picture of its own to put in the middle yet, so the cases above use the app's", async () => {
-    const problems: string[] = [];
-    await mount(screens["welcome, centred"]!, (found) => problems.push(...found.map(({ message }) => message)));
-    expect(problems).toEqual(["Screen.Picture has no OuroScreen renderer."]);
   });
 });

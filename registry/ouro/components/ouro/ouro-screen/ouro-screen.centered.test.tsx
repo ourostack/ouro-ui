@@ -35,9 +35,10 @@ afterEach(async () => {
 });
 
 describe("OuroScreen's centred group", () => {
-  it("puts an app's part, its words and a row of buttons in the middle, and leaves a card's words at the start", async () => {
+  it("puts a picture, an app's part, its words and a row of buttons in the middle, and leaves a card's words at the start", async () => {
     await page.viewport(390, 800);
     const { host } = await mount(node("intro", "Screen.Centered", {}, [
+      node("drawing", "Screen.Picture", { label: "A drawing from Sam", file: "pictures/face.png", emoji: "👀" }),
       node("hand", "App.Hand"),
       node("title", "Heading", { text: "How would you like to be reminded to cook dinner?" }),
       text("words"),
@@ -47,7 +48,7 @@ describe("OuroScreen's centred group", () => {
     const box = (element: Element) => element.getBoundingClientRect();
     const words = (said: string) => [...host.querySelectorAll('[data-slot="ouro-screen-text"]')].find((element) => element.textContent === said)!;
     const [now, later] = [...host.querySelectorAll("button")].map(box);
-    for (const shown of [box(host.querySelector('[data-part="hand"]')!), box(host.querySelector("h2")!), box(words("words")), { left: now!.left, right: later!.right }]) expect(Math.abs(middleOf(shown) - 195)).toBeLessThanOrEqual(1);
+    for (const shown of [box(host.querySelector('[data-slot="picture"]')!), box(host.querySelector('[data-part="hand"]')!), box(host.querySelector("h2")!), box(words("words")), { left: now!.left, right: later!.right }]) expect(Math.abs(middleOf(shown) - 195)).toBeLessThanOrEqual(1);
     expect(now!.top).toBe(later!.top);
     expect([host.querySelector("h2")!, words("words")].map((element) => getComputedStyle(element).textAlign)).toEqual(["center", "center"]);
     expect(box(host.querySelector('[data-slot="card"]')!).width).toBe(390);

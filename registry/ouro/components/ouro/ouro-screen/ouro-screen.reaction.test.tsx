@@ -5,6 +5,7 @@ import { page, userEvent } from "vitest/browser";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { plainPng } from "@/registry/ouro/lib/ouro/testing/pictures";
 
 const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 const reaction = (id: string, label: string, extra: ComposedNode["props"] = {}) => node(id, "Screen.Reaction", { label, emoji: "👍", ...extra });
@@ -42,6 +43,22 @@ describe("OuroScreen reactions", () => {
     await act(async () => button.click());
     await expect.poll(() => events.length).toBe(3);
     expect(events).toEqual(["pointer", "keyboard", "assistive-technology"].map((origin) => ({ id: "like", event: "press", origin })));
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it("draws pictures from the files it is given, by the name the tree gives them", async () => {
+    const bytes = await plainPng("red");
+    const files = { read: async () => bytes, watch: () => () => {} };
+    const tree = node("root", "Stack", {}, [
+      node("face", "Screen.Picture", { label: "Face", file: "face", emoji: "👀", paper: "#f4e6d0" }),
+      node("named", "Screen.Picture", { label: "Face", "@label": "Face, from Sam", file: "face", emoji: "👀" }),
+      reaction("like", "Like", { picture: "face" }),
+    ]);
+    const report = vi.fn();
+    const { host } = await mount(<OuroScreen catalog={screenCatalog()} tree={tree} files={files} onProblems={report} onEvent={() => tree} />);
+    await expect.poll(() => host.querySelectorAll("img").length).toBe(3);
+    expect([...host.querySelectorAll('[role="img"]')].map((drawn) => drawn.getAttribute("aria-label"))).toEqual(["Face", "Face, from Sam"]);
+    expect(getComputedStyle(host.querySelector('[data-slot="picture-drawing"]')!).backgroundColor).toBe("rgb(244, 230, 208)");
     expect(report).not.toHaveBeenCalled();
   });
 

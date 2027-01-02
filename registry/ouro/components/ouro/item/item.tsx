@@ -228,9 +228,9 @@ const variants = { plain: "", outline: "rounded-ouro-xl border border-border px-
 const sizes = { md: "py-3", sm: "py-2" } as const;
 const mediaSizes = {
   icon: "size-ouro-10 rounded-ouro-lg bg-muted text-muted-foreground flex items-center justify-center *:[svg]:size-ouro-5",
-  sm: "size-ouro-10 rounded-ouro-md overflow-hidden *:size-full *:object-cover",
-  md: "size-ouro-16 rounded-ouro-lg overflow-hidden *:size-full *:object-cover",
-  lg: "size-ouro-28 rounded-ouro-lg overflow-hidden *:size-full *:object-cover",
+  sm: "size-ouro-10 rounded-ouro-md overflow-hidden has-[>[data-slot=picture]]:overflow-visible *:size-full *:object-cover",
+  md: "size-ouro-16 rounded-ouro-lg overflow-hidden has-[>[data-slot=picture]]:overflow-visible *:size-full *:object-cover",
+  lg: "size-ouro-28 rounded-ouro-lg overflow-hidden has-[>[data-slot=picture]]:overflow-visible *:size-full *:object-cover",
 } as const;
 // With a description, the media lines up with the title and the description's first line (24px,
 // 2px apart, 20px: 46px) instead of the whole text, so it stays level with the title when the

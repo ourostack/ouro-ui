@@ -631,6 +631,7 @@ Components:
 `pagination`,
 `pane-header`,
 `permission-prompt`,
+`picture`,
 `plan-approval`,
 `popover`,
 `porthole`,
@@ -743,6 +744,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-a2ui-core`,
 `lib-action-reports`,
 `lib-announce`,
+`lib-app-files`,
 `lib-appearance-hints`,
 `lib-avatar-pictures`,
 `lib-bounded-cache`,
@@ -802,6 +804,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-page-scroll-hold-impl`,
 `lib-parse-markdown`,
 `lib-people-cache`,
+`lib-picture-bytes`,
 `lib-platform`,
 `lib-portal-container`,
 `lib-porthole-view`,
@@ -1032,6 +1035,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **MediaTile** — A tile for one live picture in a call: a person's camera, their photo when the camera is off, or a shared screen. [Docs](docs/MediaTile.md)
 - **OuroMcpApp** — An MCP Apps view for React: a host, such as Claude or ChatGPT, frames it, and it draws the card in your MCP server's latest tool result with Ouro HX. [Docs](docs/OuroMcpApp.md)
 - **OuroScreen** — Preview: draws an app's own screen from core's validated screen tree. [Docs](docs/OuroScreen.md)
+- **Picture** — A small picture from the app's own files, with an emoji in its place until the file is there. [Docs](docs/Picture.md)
 - **Separator** — A thin line in the theme's border color between groups of content, horizontal or vertical. [Docs](docs/Separator.md)
 - **Skeleton** — A placeholder that breathes after a second in the shape and size of content that is still loading, so the content takes its place without moving anything. [Docs](docs/Skeleton.md)
 - **UnreadDot** — The dot that marks something unread: a small round dot in the theme's primary color, with a spoken label. [Docs](docs/UnreadDot.md)

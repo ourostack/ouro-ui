@@ -79,6 +79,10 @@
       "from": "dist/hx/components/page.spec.json",
       "sha256": "29aacf97a5eff8f7cbb14365452a704174c79b8ce1bec2e43c742570d966148c"
     },
+    "test/fixtures/hx-components/picture.spec.json": {
+      "from": "dist/hx/components/picture.spec.json",
+      "sha256": "9fc91ece611b169f0beb3f5bc0185d2f6c6bf51cf62e15b129f4ef17407de1c4"
+    },
     "test/fixtures/hx-components/progress.spec.json": {
       "from": "dist/hx/components/progress.spec.json",
       "sha256": "dde723282a6cb502551077d329789179b53e5e6c7a0f37c867c654dfb6cf5550"

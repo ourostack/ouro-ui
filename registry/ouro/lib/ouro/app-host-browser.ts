@@ -1,4 +1,5 @@
 import { FRONT_JOBS, JOB_ERRORS_BY_KIND, STORE_JOBS, type Job, type JobError, type JobInputs, type Json, type SendOutcome } from "@/registry/ouro/lib/ouro/app-host-core";
+import type { AppFiles } from "@/registry/ouro/lib/ouro/app-files";
 import type { stepAppHostModel } from "@/registry/ouro/lib/ouro/app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
@@ -87,8 +88,23 @@ export class BrowserStore {
   // Keys are encrypted before they are stored, so without a queue a later write could land first.
   private keys: Promise<void> = Promise.resolve();
 
+  private readonly watchers = new Set<Parameters<AppFiles["watch"]>[0]>();
+  /** The saved files, as the app's pictures read them. */
+  readonly files: AppFiles = {
+    read: (path) => this.get(`file:${path}`) as Promise<Uint8Array>,
+    watch: (changed) => {
+      this.watchers.add(changed);
+      return () => { this.watchers.delete(changed); };
+    },
+  };
+
   constructor(name: string) {
     this.name = name;
+  }
+
+  private changed(path: string, change: "written" | "deleted"): null {
+    this.watchers.forEach((tell) => tell(path, change));
+    return null;
   }
 
   private database(): Promise<IDBDatabase> {
@@ -190,8 +206,8 @@ export class BrowserStore {
   perform(job: Job, signal: AbortSignal): Promise<unknown> {
     switch (job.kind) {
       case "file-read": return this.get(`file:${job.input.path}`, signal);
-      case "file-write": return this.put(`file:${job.input.path}`, ownBytes(job.input.bytes), signal);
-      case "file-delete": return this.erase(`file:${job.input.path}`, signal);
+      case "file-write": return this.put(`file:${job.input.path}`, ownBytes(job.input.bytes), signal).then(() => this.changed(job.input.path, "written"));
+      case "file-delete": return this.erase(`file:${job.input.path}`, signal).then(() => this.changed(job.input.path, "deleted"));
       case "file-list": return this.list(job.input.folder, signal);
       case "setting-read": return this.get(`setting:${job.input.key}`, signal);
       case "setting-write": return this.put(`setting:${job.input.key}`, job.input.value, signal);
@@ -209,7 +225,7 @@ export class BrowserStore {
     return turn;
   }
 
-  private get(key: string, signal: AbortSignal): Promise<unknown> {
+  private get(key: string, signal?: AbortSignal): Promise<unknown> {
     return this.transact("readonly", async (data) => {
       const value = await result<unknown>(data.get(key));
       if (value === undefined) throw new JobFailure("missing");

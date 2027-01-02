@@ -132,6 +132,16 @@ async function allHeard(name: string): Promise<void> {
 }
 
 describe("a browser app host with its brain in a Worker", () => {
+  it("gives its screen the files its brain saves", async () => {
+    const { host } = tab(appName(), (message) => message.type === "start"
+      ? { v: 3, jobs: [{ id: "save", kind: "file-write", input: { path: "face", bytes: new Uint8Array([1, 2]) } }] } : { v: 3 });
+    const changed: string[][] = [];
+    host.files.watch((...change) => { changed.push(change); });
+    await host.open();
+    await expect.poll(() => changed).toEqual([["face", "written"]]);
+    expect([...await host.files.read("face")]).toEqual([1, 2]);
+  });
+
   it("saves a list and opens it again as it was", async () => {
     const name = appName();
     const first = tab(name, worker, true);
