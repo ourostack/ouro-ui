@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T11:32:44.618Z",
+  "generatedAt": "2027-01-02T12:05:28.805Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -97,7 +97,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -130,7 +130,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 5020,
+        "url": "https://github.com/ourostack/desk/pull/5020"
+      }
     },
     {
       "repo": "ourostack/drift",
@@ -395,7 +398,7 @@
         {
           "file": "core-provenance.json",
           "follows": "core",
-          "current": "v1.18.16",
+          "current": "v1.18.26",
           "latest": "v1.18.44",
           "behind": true
         }
@@ -508,7 +511,7 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -520,9 +523,9 @@
         {
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
-          "current": "0.35.0",
+          "current": "0.37.0",
           "latest": "v0.37.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "pages/iphone/project.yml",
@@ -541,10 +544,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 837,
-        "url": "https://github.com/ourostack/poopalz/pull/837"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
