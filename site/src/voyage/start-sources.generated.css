@@ -103,6 +103,7 @@
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/a2ui-core.ts";
 @source not "../../../registry/ouro/lib/ouro/action-reports.ts";
+@source not "../../../registry/ouro/lib/ouro/app-database.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
@@ -113,6 +114,7 @@
 @source not "../../../registry/ouro/lib/ouro/celebration-cap.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme-script.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme.ts";
+@source not "../../../registry/ouro/lib/ouro/crash-reports.ts";
 @source not "../../../registry/ouro/lib/ouro/early-input.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";

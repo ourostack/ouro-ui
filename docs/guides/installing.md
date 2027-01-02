@@ -109,6 +109,42 @@ See [earlyInputScript](../earlyInputScript.md) for the options. A Content Securi
 [^early-site]: site/src/early-input.ts; site/src/early-input.test.ts verify:fileLine(site/src/early-input.ts, /scope: EARLY_SCOPE/) verify:fileLine(site/src/early-input.ts, /mode: "last"/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps a press on a slider's track as where the finger left it, and presses there again once it has hydrated) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > puts typed text back once its field has hydrated and lost it, as an input the page hears)
 [^early-timing]: registry/ouro/lib/ouro/early-input.ts; site/src/early-input.test.ts; registry/ouro/lib/ouro/early-input.test.ts verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_PATIENCE = 10_000/) verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_ANSWER = 1000/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > lets a tap go, looking as it did, once its control has not hydrated in time) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps the pressed look until the page answers the press, or for at most its limit) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > expires an outstanding form send without sending it)
 
+### Crash reports
+
+Add `lib-crash-reports` to hear on your own server where the app's code stopped on somebody's device:
+
+```sh
+npx shadcn@latest add @ouro/ouro-base @ouro/lib-crash-reports
+```
+
+Start it before the rest of the app, so a start that fails is reported too. On a server, as in Next.js, it does nothing:
+
+```ts
+import { startCrashReports } from "@/lib/ouro/crash-reports";
+
+export const crashes = startCrashReports({
+  app: "door",
+  address: "https://api.example.com/v1/crashes",
+  appVersion: "1.4",
+});
+```
+
+It hears each error and promise that nothing caught.[^crash-kept] Give it one your own code caught with `crashes.report(error)`. A lost network, a request somebody cancelled and a browser extension's own error aren't reported.[^crash-not] A tab the browser itself ends isn't reported.
+
+- **When it's sent:** a report waits on the device and is sent the next time the app opens.[^crash-kept] It stays for later when your server can't be reached or answers `408`, `429` or `5xx`, and goes after any other answer.[^crash-later] The newest 50 wait.[^crash-most]
+- **The off switch:** `await crashes.setOff(true)` saves the person's choice on this device and deletes what waits, and nothing is kept or sent until `setOff(false)`.[^crash-off] Show the choice with `crashes.isOff()`.
+- **What your server gets:** a `POST` of JSON with `kind`, `diagnosticId` (the same when one is sent twice), `platform` (`web`), `environment`, `appVersion`, `buildNumber`, `osVersion` (such as `Chrome 140, Android`), `timestampEnd`, `exceptionType` and up to 64 `frames`, newest first.[^crash-kept] A frame has what is known of `function`, `file`, `line`, `column` and `offset`, which is the place in a WebAssembly file.[^crash-frames] It's the same report an Android app on `OuroApp` sends.
+- **What it never holds:** the error's message, which can quote what somebody typed, or the page's address.[^crash-frames] Say in your privacy page that the app sends reports.
+
+A server on another origin has to allow the app's own origin and the `Content-Type` header. If your pages have a Content Security Policy, add the address to `connect-src`. Keep each release's source maps to read the lines.
+
+[^crash-kept]: registry/ouro/lib/ouro/crash-reports.test.ts verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::a web app's crash reports > keeps an error nothing caught, and sends it the next time the app opens) verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::a web app's crash reports > keeps a promise nothing caught, and hears nothing once it's stopped)
+[^crash-not]: registry/ouro/lib/ouro/crash-reports.test.ts verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::what isn't a crash > passes over a request with no network: %s) verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::what isn't a crash > passes over %s, from the browser or the network) verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::what isn't a crash > passes over a browser extension's own error at %s)
+[^crash-later]: registry/ouro/lib/ouro/crash-reports.test.ts verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::a web app's crash reports > sending > keeps the rest for later after %s) verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::a web app's crash reports > sending > sends the oldest first, and never again once the server has answered)
+[^crash-most]: registry/ouro/lib/ouro/crash-reports.test.ts verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::a web app's crash reports > sending > keeps the newest 50)
+[^crash-off]: registry/ouro/lib/ouro/crash-reports.test.ts verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::a web app's crash reports > keeps and sends nothing while the person has turned reports off, and deletes what waited)
+[^crash-frames]: registry/ouro/lib/ouro/crash-reports.test.ts verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::where the code stopped > reads %s) verify:testExists(registry/ouro/lib/ouro/crash-reports.test.ts::where the code stopped > finds this browser's own steps, and not its message)
+
 ## Once per app
 
 In an app with Tailwind CSS v4 and an `@/*` path alias, run shadcn's `init` once, with the Base UI base, then add the base tokens:
