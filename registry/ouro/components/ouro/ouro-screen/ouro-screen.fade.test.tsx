@@ -114,6 +114,7 @@ describe("OuroScreen's fade between pages", () => {
     expect(less).toBeGreaterThan(0);
     expect(less).toBeLessThan(half);
     await show(screen("Three"));
+    expect([pageOf("One"), pageOf("Two")].flatMap((element) => element.getAnimations())).toEqual([]);
     hold(0.5);
     expect(pages().map((element) => titleOf(element).textContent)).toEqual(["One", "Two", "Three"]);
     expect(opacity("One")).toBe(1);
@@ -189,6 +190,34 @@ describe("OuroScreen's fade between pages", () => {
     expect(pageOf("Two").scrollTop).toBe(300);
     await end();
     expect(window.scrollY).toBe(700);
+  });
+
+  it("leaves the page before where it stood when the new one stands elsewhere, as when a scrollbar goes", async () => {
+    await show(screen("One"));
+    host!.style.margin = "0 40px";
+    const { left: x, width } = pageOf("One").getBoundingClientRect();
+    await show(screen("Two"));
+    hold();
+    host!.style.margin = "0 55px";
+    expect(pageOf("Two").getBoundingClientRect().left).toBe(x + 15);
+    expect(pageOf("One").getBoundingClientRect()).toMatchObject({ left: x, width });
+  });
+
+  it("gives the window the colour of the current page's bar, also when the first one comes back", async () => {
+    const color = () => document.head.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content;
+    const [one, two] = [screen("One", { fill: "#6b3f1d" }), screen("Two", { fill: "#ffe14d" })];
+    await show(one);
+    expect(color()).toBe("#6b3f1d");
+    await show(two);
+    hold();
+    expect(color()).toBe("#ffe14d");
+    await show(screen("Two", { fill: "#123456" }));
+    expect(color()).toBe("#123456");
+    await show(one);
+    hold();
+    expect(color()).toBe("#6b3f1d");
+    await end();
+    expect(color()).toBe("#6b3f1d");
   });
 
   it("gives a page that ends the fade by coming back without one its place again", async () => {
