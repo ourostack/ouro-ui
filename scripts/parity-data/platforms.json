@@ -322,8 +322,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.32.0",
-    "commit": "b51ec7b75377231945a139585f7b32a472a347ff",
+    "tag": "v0.35.0",
+    "commit": "6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f",
     "components": [
       {
         "name": "OuroBadge",
@@ -336,6 +336,10 @@
       {
         "name": "OuroCard",
         "web": "card"
+      },
+      {
+        "name": "OuroCentered",
+        "web": "centered"
       },
       {
         "name": "OuroCheckbox",
@@ -468,6 +472,10 @@
       {
         "name": "OuroTextField",
         "web": "text-field"
+      },
+      {
+        "name": "OuroTwoPages",
+        "web": "two-pages"
       },
       {
         "name": "OuroUpdateSurface",
