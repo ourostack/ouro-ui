@@ -17,7 +17,7 @@ const haveFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const frame = (id, source = 's1') => ({ id, source, input: 'in', file: `${id}.jpg`, atMs: 0 });
 const noWords = async () => ({ pages: [], left: [] });
 const sitePage = (n, words) => ({ id: `w${n}`, address: `http://made.up/${n}`, title: `Page ${n}`, words, file: `w${n}.txt` });
-const readerReply = JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [], questions: [], for_now: [] }]);
+const readerReply = JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [], questions: [], for_now: [], disagree: [] }]);
 
 test('a fresh reader sees each whole flow in order without the design context and its answers reach the report', async () => {
   const dir = scratchDir('critic-reader');
@@ -32,7 +32,7 @@ test('a fresh reader sees each whole flow in order without the design context an
     calls.push({ prompt, images });
     if (!prompt.includes('You are somebody who uses')) return '[]';
     const id = prompt.match(/s\d-f001/)[0];
-    return JSON.stringify([{ happened: 'A person made a request.', confusing: [{ quote: 'Somebody asked', why: 'Who?', stopped: true, frames: [id] }], unnecessary: [], questions: ['What happens next?'], for_now: [] }]);
+    return JSON.stringify([{ happened: 'A person made a request.', confusing: [{ quote: 'Somebody asked', why: 'Who?', stopped: true, misled: false, frames: [id] }], unnecessary: [], questions: ['What happens next?'], for_now: [], disagree: [] }]);
   };
   const out = path.join(dir, 'out');
   const reference = path.join(dir, 'approved.png');
@@ -47,7 +47,7 @@ test('a fresh reader sees each whole flow in order without the design context an
     assert.doesNotMatch(call.prompt, /SECRET DESIGN REASON|SECRET TEAM RULE|Find the one thing/);
     assert.deepEqual(call.images.map((f) => path.basename(f)), ['1.png', '2.png', '10.png']);
     assert.match(call.prompt, new RegExp(`s${i + 1}-f001[\\s\\S]*s${i + 1}-f002[\\s\\S]*s${i + 1}-f003`));
-    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i, /Quote every line that only says how things stand for now/, /mark it stopped if/i, /"stopped":<true or false>/]) assert.match(call.prompt, question);
+    for (const question of [/what happened/i, /odd|confusing/i, /delet/i, /wonder/i, /Quote every line that only says how things stand for now/, /mark it stopped if/i, /"stopped":<true or false>/, /Mark it misled if/, /"misled":<true or false>/, /go back over all of it at once/]) assert.match(call.prompt, question);
     assert.doesNotMatch(call.prompt, /screen you weren't given/);
   }
   assert.equal(report.incomplete, false);
@@ -69,9 +69,9 @@ test('--only reader asks the fresh reader alone, and never passes for a design r
   const one = flow('one', 1), two = flow('two', 2);
   fs.mkdirSync(empty);
   fs.writeFileSync(expect, JSON.stringify([{ id: 'owner', text: 'the owner line' }]));
-  const line = { quote: 'Only the owner', why: 'Who?', stopped: true, frames: ['s1-f001'] };
+  const line = { quote: 'Only the owner', why: 'Who?', stopped: true, misled: false, frames: ['s1-f001'] };
   const reads = (confusing, unread = () => false) => async ({ prompt, images }) =>
-    prompt.includes('You are somebody who uses') ? (unread(images) ? 'nothing' : JSON.stringify([{ happened: 'It opened.', confusing, unnecessary: [], for_now: [], questions: [] }])) : prompt.includes('expected defect') ? '[{"id":"owner","findings":[1]}]' : '[]';
+    prompt.includes('You are somebody who uses') ? (unread(images) ? 'nothing' : JSON.stringify([{ happened: 'It opened.', confusing, unnecessary: [], for_now: [], disagree: [], questions: [] }])) : prompt.includes('expected defect') ? '[{"id":"owner","findings":[1]}]' : '[]';
   const run = async (model, ...args) => {
     const said = [], calls = [], { log } = console;
     console.log = (text) => said.push(text);
@@ -149,7 +149,7 @@ test('lines that are only true for now reach the report, its recall and the exit
   assert.match(fs.readFileSync(path.join(app, '1.svg'), 'utf8'), /Sync is coming in the next update/);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(app, 'expect.json'), 'utf8')).map((e) => e.id), ['sync-coming']);
   const models = async ({ prompt }) => {
-    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person read about an app.', confusing: [], unnecessary: [], questions: [], for_now: lines.map((quote) => ({ quote, why: '1.2 comes out', frames: ['s1-f001'] })) }]);
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person read about an app.', confusing: [], unnecessary: [], questions: [], for_now: lines.map((quote) => ({ quote, why: '1.2 comes out', frames: ['s1-f001'] })), disagree: [] }]);
     if (prompt.includes('Expected defects:')) return JSON.stringify(['on-its-way', 'todays-version', 'coming-in'].map((id, i) => ({ id, findings: [i + 1] })));
     return '[]';
   };
@@ -172,8 +172,10 @@ test('an unanswered or malformed fresh reader pass makes the review incomplete',
     'not json',
     JSON.stringify([{ happened: 'Done', confusing: [], unnecessary: [] }]),
     JSON.stringify([{ happened: 'Done', confusing: [], unnecessary: [], questions: [] }]),
-    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Bad', why: 'Odd', stopped: true, frames: ['s9-f001'] }], unnecessary: [], questions: [], for_now: [] }]),
-    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Unmarked', why: 'Odd', frames: ['s1-f001'] }], unnecessary: [], questions: [], for_now: [] }]),
+    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Bad', why: 'Odd', stopped: true, misled: false, frames: ['s9-f001'] }], unnecessary: [], questions: [], for_now: [], disagree: [] }]),
+    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Unmarked', why: 'Odd', misled: false, frames: ['s1-f001'] }], unnecessary: [], questions: [], for_now: [], disagree: [] }]),
+    JSON.stringify([{ happened: 'Done', confusing: [{ quote: 'Title not marked', why: 'Odd', stopped: false, frames: ['s1-f001'] }], unnecessary: [], questions: [], for_now: [], disagree: [] }]),
+    JSON.stringify([{ happened: 'Done', confusing: [], unnecessary: [], questions: [], for_now: [] }]),
   ]) {
     const { report } = await critique({
       inputs: [frames], out: path.join(dir, `out-${answer.length}`), attempts: 1,
@@ -189,14 +191,44 @@ test('what stopped the fresh reader comes before the lines it worked out', async
   const frames = path.join(dir, 'flow');
   fs.mkdirSync(frames);
   fs.writeFileSync(path.join(frames, '1.png'), '');
-  const line = (quote, stopped) => ({ quote, why: 'Odd', stopped, frames: ['s1-f001'] });
+  const line = (quote, stopped, misled = false) => ({ quote, why: 'Odd', stopped, misled, frames: ['s1-f001'] });
   const read = async (name, confusing) => {
     const out = path.join(dir, name);
-    await critique({ inputs: [frames], out, models: async ({ prompt }) => prompt.includes('You are somebody who uses') ? JSON.stringify([{ happened: 'Done', confusing, unnecessary: [], questions: [], for_now: [] }]) : '[]' });
+    await critique({ inputs: [frames], out, models: async ({ prompt }) => prompt.includes('You are somebody who uses') ? JSON.stringify([{ happened: 'Done', confusing, unnecessary: [], questions: [], for_now: [], disagree: [] }]) : '[]' });
     return fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8');
   };
-  assert.match(await read('mixed', [line('Worked out', false), line('Never understood', true)]), /### Stopped the reader\n\n- “Never understood”[^\n]*\n\n### Took a second look\n\n- “Worked out”/);
-  assert.match(await read('clear', [line('Worked out', false)]), /### Stopped the reader\n\nNothing did\.\n\n### Took a second look\n\n- “Worked out”/);
+  assert.match(await read('mixed', [line('Worked out', false), line('Never understood', true)]), /### Stopped the reader\n\n- “Never understood”[^\n]*\n\n### Title[\s\S]*### Took a second look\n\n- “Worked out”/);
+  assert.match(await read('clear', [line('Worked out', false)]), /### Stopped the reader\n\nNothing did\.\n\n### Title[\s\S]*### Took a second look\n\n- “Worked out”/);
+});
+
+test('a title that gave the wrong idea and lines that do not agree are faults in the report, ahead of second looks, and count', async () => {
+  const dir = scratchDir('critic-reader-whole');
+  const frames = path.join(dir, 'flow');
+  fs.mkdirSync(frames);
+  fs.writeFileSync(path.join(frames, '1.png'), '');
+  const line = (quote, more) => ({ quote, why: 'Odd', frames: ['s1-f001'], ...more });
+  const run = async (name, answer, expect = []) => {
+    const out = path.join(dir, name);
+    const messages = [];
+    const log = console.log;
+    try {
+      console.log = (message) => messages.push(message);
+      const code = await main([frames, '--out', out, '--only', 'reader', ...expect], async ({ prompt }) => (prompt.includes('Expected defects:')
+        ? JSON.stringify([{ id: 'no-beans', findings: prompt.includes('Soup with beans') ? [1] : [] }])
+        : JSON.stringify([{ happened: 'Done', confusing: [], unnecessary: [], questions: [], for_now: [], disagree: [], ...answer }])));
+      return { code, said: messages[0], summary: fs.readFileSync(path.join(out, 'reader-summary.md'), 'utf8') };
+    } finally {
+      console.log = log;
+    }
+  };
+  const titles = await run('titles', { confusing: [line('Small print', { stopped: false, misled: false }), line('A key is under the mat', { stopped: false, misled: true }), line('Send', { stopped: true, misled: true })] });
+  assert.match(titles.summary, /### Stopped the reader\n\n- “Send”[^\n]*\n\n### Title or button that gave the wrong idea\n\nReword[^\n]*\n\n- “A key is under the mat”[^\n]*\n\n### Doesn't agree with the rest\n\nNothing found\.\n\n### Took a second look\n\n- “Small print”/);
+  assert.match(titles.said, /3 reader observations \(1 stopped the reader, 1 gave the wrong idea at first, 0 didn't agree with the rest\)/);
+  const whole = await run('whole', { disagree: [line('Soup with beans')] }, ['--expect', path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../feel/critic/fixtures/whole-cases/recipe-short/expect.json')]);
+  assert.equal(whole.code, 1);
+  assert.match(whole.summary, /### Title or button that gave the wrong idea\n\nNone did\.\n\n### Doesn't agree with the rest\n\n- “Soup with beans” \(s1-f001\): Odd/);
+  assert.match(whole.said, /1 didn't agree with the rest.*reader recall 1 of 1/);
+  assert.equal((await run('clean', {})).code, 0);
 });
 
 test('a flow too long for the fresh reader is halved, and each half says which frames it read', async () => {
@@ -210,6 +242,7 @@ test('a flow too long for the fresh reader is halved, and each half says which f
     if (images.length > 2) throw new Error('too many images');
     read.push(prompt.match(/These are frames .*/)?.[0]);
     assert.match(prompt, /don't mark a line stopped when a screen you weren't given could explain it/);
+    assert.match(prompt, /don't say something is missing when it could be on a screen you weren't given/);
     return readerReply;
   };
   const out = path.join(dir, 'out');
@@ -219,6 +252,7 @@ test('a flow too long for the fresh reader is halved, and each half says which f
   assert.match(read[0], /frames 1 to 2 of 3 .* goes on/);
   assert.match(read[1], /frames 3 to 3 of 3 .* started before/);
   assert.match(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8'), /Fresh reader: long, s1-f001 to s1-f002/);
+  assert.equal(fs.readFileSync(path.join(out, 'critic-summary.md'), 'utf8').match(/nobody compared the whole of it/g).length, 2);
 });
 
 test('reader observations have their own recall against expectations', async () => {
@@ -227,7 +261,7 @@ test('reader observations have their own recall against expectations', async () 
   fs.mkdirSync(frames);
   fs.writeFileSync(path.join(frames, '1.png'), '');
   const models = async ({ prompt }) => {
-    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', stopped: true, frames: ['s1-f001'] }], unnecessary: [], questions: [], for_now: [] }]);
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', stopped: true, misled: false, frames: ['s1-f001'] }], unnecessary: [], questions: [], for_now: [], disagree: [] }]);
     if (prompt.includes('Expected defects:')) return JSON.stringify([{ id: 'odd', findings: [1] }]);
     return '[]';
   };
@@ -256,14 +290,14 @@ test('fictional slow and loading copy cases score the critic and reader separate
   const expect = JSON.parse(fs.readFileSync(path.join(fixture, 'expect.json'), 'utf8'));
   const frameIds = ['s1-f001', 's1-f002'];
   const readerAnswers = [
-    { quote: "Moss hasn't checked in for 11 minutes. This request stays here until it reconnects.", why: 'It does not explain what happens to the picture request.', stopped: true, frames: [frameIds[0]] },
-    { quote: 'Only the Moss account holder can open its camera from a phone.', why: 'I own Moss and am already using the phone app.', stopped: false, frames: [frameIds[1]] },
+    { quote: "Moss hasn't checked in for 11 minutes. This request stays here until it reconnects.", why: 'It does not explain what happens to the picture request.', stopped: true, misled: false, frames: [frameIds[0]] },
+    { quote: 'Only the Moss account holder can open its camera from a phone.', why: 'I own Moss and am already using the phone app.', stopped: false, misled: false, frames: [frameIds[1]] },
   ];
   const prompts = [];
   const models = async ({ prompt }) => {
     prompts.push(prompt);
     if (prompt.includes('You are somebody who uses')) {
-      return JSON.stringify([{ happened: 'A person asked Moss to take a picture, then opened its camera.', confusing: readerAnswers, unnecessary: [], questions: [], for_now: [] }]);
+      return JSON.stringify([{ happened: 'A person asked Moss to take a picture, then opened its camera.', confusing: readerAnswers, unnecessary: [], questions: [], for_now: [], disagree: [] }]);
     }
     if (prompt.includes('Expected defects:')) {
       return JSON.stringify(expect.map((item, i) => ({ id: item.id, findings: [i + 1] })));
@@ -304,7 +338,7 @@ test('malformed reader recall answers make the review incomplete', async () => {
   fs.mkdirSync(frames);
   fs.writeFileSync(path.join(frames, '1.png'), '');
   const models = async ({ prompt }) => {
-    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', stopped: true, frames: ['s1-f001'] }], unnecessary: [], questions: [], for_now: [] }]);
+    if (prompt.includes('You are somebody who uses')) return JSON.stringify([{ happened: 'A person used the app.', confusing: [{ quote: 'Somebody asked', why: 'Who asked?', stopped: true, misled: false, frames: ['s1-f001'] }], unnecessary: [], questions: [], for_now: [], disagree: [] }]);
     if (prompt.includes('Expected defects:')) return '[{}]';
     return '[]';
   };
@@ -383,7 +417,7 @@ test('the reader retries a bad answer and the CLI reports its observations', asy
     assert.match(prompt, /Lantern, organize errands/);
     assert.match(prompt, /the person who owns the lantern/);
     if (++tries === 1) return 'not json';
-    return JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [{ quote: 'Made by us', why: 'Adds nothing', frames: ['s1-f001'] }], questions: [], for_now: [] }]);
+    return JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [{ quote: 'Made by us', why: 'Adds nothing', frames: ['s1-f001'] }], questions: [], for_now: [], disagree: [] }]);
   };
   const out = path.join(dir, 'out');
   assert.equal(await main([frames, '--out', out, '--app', 'Lantern', '--purpose', 'organize errands', '--reader', 'the person who owns the lantern', '--tries', '2'], models), 1);
@@ -399,7 +433,7 @@ test('the CLI reports a reader question even when no words were flagged', async 
   fs.mkdirSync(frames);
   fs.writeFileSync(path.join(frames, '1.png'), '');
   const models = async ({ prompt }) => prompt.includes('You are somebody who uses')
-    ? JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [], questions: ['What happens next?'], for_now: [] }])
+    ? JSON.stringify([{ happened: 'A person used the app.', confusing: [], unnecessary: [], questions: ['What happens next?'], for_now: [], disagree: [] }])
     : '[]';
   assert.equal(await main([frames, '--out', path.join(dir, 'out')], models), 1);
 });

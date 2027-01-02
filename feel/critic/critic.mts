@@ -255,6 +255,8 @@ interface ReaderQuote {
   why: string;
   /** On a confusing line: the reader would have done the wrong thing because of it, or still didn't know what it meant after every screen it was given. */
   stopped?: boolean;
+  /** On a confusing line: a title, heading or button that, read first, gave the reader the wrong idea or none, even if the words under it put them right. */
+  misled?: boolean;
   frames: string[];
 }
 
@@ -267,6 +269,8 @@ interface ReaderAnswer {
   unnecessary: ReaderQuote[];
   /** Lines true only for now, each with what will make it wrong. */
   forNow: ReaderQuote[];
+  /** Lines that don't agree with the rest of the one thing they belong to, such as a recipe's title and its ingredients. */
+  disagree: ReaderQuote[];
   questions: string[];
 }
 
@@ -278,12 +282,13 @@ ${list}
 ${where ? `${where}\n` : ""}
 Answer plainly, without praise:
 1. What happened, in two sentences?
-2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if you'd have done the wrong thing because of it, even if a later screen put you right, or if you still don't know what it means after seeing every screen here. A line you worked out before it could mislead you is not stopped.${where ? " You have only part of the run, so don't mark a line stopped when a screen you weren't given could explain it." : ""}
+2. Quote every word or line that is odd, confusing, or that you had to read twice, and say why. Mark it stopped if you'd have done the wrong thing because of it, even if a later screen put you right, or if you still don't know what it means after seeing every screen here. A line you worked out before it could mislead you is not stopped.${where ? " You have only part of the run, so don't mark a line stopped when a screen you weren't given could explain it." : ""} Mark it misled if it's the title of a screen or card, a heading or a button, and when you'd read only that line you took it to be about something else, or couldn't tell what it was about, even though the words under it put you right: people read the title and the buttons first, and often nothing else. A name, a joke or a playful line isn't misled when your first idea of it was right, or when it only made you smile or pause.
 3. Quote every line, switch or label that could be deleted with nothing lost, and say why.
 4. What would you wonder that the screens do not answer?
 5. Quote every line that only says how things stand for now, which its own makers already expect to change: what's coming, what isn't ready yet, which version this is, where something has got to. For each, say what will make it wrong. Leave out anything that would need somebody else to change something, or the makers to change their minds. Leave out what changes as people use it, such as a list that's empty until something is added, a count, or a message that something is loading. If there are none, just say none.
+6. When these screens show one whole thing, such as a recipe, an order or a trip, go back over all of it at once: its title, its parts, its steps, its totals and its notes. Quote every line that the rest of it doesn't bear out, and say what's missing or different: something the title or a note promises that no part or step has, something a step uses that isn't among the parts, a part no step uses, or two amounts, times or names that can't both be right. Go by what is written, not by what you think a good one would have: a total that adds up is right even if you'd expect more, something only suggested or optional needn't be among the parts, and different words for the same thing agree.${where ? " You have only part of the run, so don't say something is missing when it could be on a screen you weren't given." : ""}
 
-Do not invent problems: leave a list empty when nothing belongs there. Cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","stopped":<true or false>,"frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"],"for_now":[{"quote":"<exact words>","why":"<what will make it wrong>","frames":["<frame id>"]}]}]. An empty list is how you say none.`;
+Do not invent problems: leave a list empty when nothing belongs there. Give every quote the frames it's on, and cite only the listed frames. Answer with only a JSON array containing one object: [{"happened":"<two sentences>","confusing":[{"quote":"<exact words>","why":"<why>","stopped":<true or false>,"misled":<true or false>,"frames":["<frame id>"]}],"unnecessary":[{"quote":"<exact words>","why":"<why>","frames":["<frame id>"]}],"questions":["<question>"],"for_now":[{"quote":"<exact words>","why":"<what will make it wrong>","frames":["<frame id>"]}],"disagree":[{"quote":"<exact words>","why":"<what doesn't bear it out>","frames":["<frame id>"]}]}]. An empty list is how you say none.`;
 }
 
 function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnswer, "source" | "frames"> | null {
@@ -294,9 +299,9 @@ function readerAnswer(items: unknown[] | null, frames: Frame[]): Omit<ReaderAnsw
     q && typeof q === "object" && typeof q.quote === "string" && q.quote.trim() && typeof q.why === "string" && q.why.trim()
     && Array.isArray(q.frames) && q.frames.length > 0 && q.frames.every((id: unknown) => typeof id === "string" && ids.has(id)),
   );
-  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !item.confusing.every((q) => typeof q.stopped === "boolean") || !quotes(item.unnecessary) || !quotes(item.for_now)
+  if (typeof item.happened !== "string" || !item.happened.trim() || !quotes(item.confusing) || !item.confusing.every((q) => typeof q.stopped === "boolean" && typeof q.misled === "boolean") || !quotes(item.unnecessary) || !quotes(item.for_now) || !quotes(item.disagree)
     || !Array.isArray(item.questions) || !item.questions.every((q) => typeof q === "string" && q.trim())) return null;
-  return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, forNow: item.for_now, questions: item.questions };
+  return { happened: item.happened, confusing: item.confusing, unnecessary: item.unnecessary, forNow: item.for_now, disagree: item.disagree, questions: item.questions };
 }
 
 /** Asks about a whole website at once: who turns up, and where each of them is let down. */
@@ -717,7 +722,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   const readerErrors: typeof errors = [];
   // Read whole, because words make sense or not in order; a flow the model can't answer for is halved, like a batch.
   const read = async (part: Frame[], source: string, file: string): Promise<void> => {
-    let error = "the model did not answer all five questions in the requested format";
+    let error = "the model did not answer all six questions in the requested format";
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         const text = await ask({ prompt: readerPrompt(part, app, purpose, readerContext, whereInRun(part, frames)), images: part.map((f) => resolve(f.file)), cmd, model, timeoutMs: timeoutS * 1000 });
@@ -770,7 +775,7 @@ export async function critique({ inputs, out = "critic", everyMs, scene, batchSi
   };
   const scored = only ? null : await match(findings, "", "match-critic");
   const readerScored = site || readerErrors.length ? null : await match(
-    reader.flatMap((r) => toFindings([...r.confusing, ...r.unnecessary, ...r.forNow].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings),
+    reader.flatMap((r) => toFindings([...r.confusing, ...r.unnecessary, ...r.forNow, ...r.disagree].map((q) => ({ class: "other", title: q.quote, observation: q.why, frames: q.frames })), frames).findings),
     "reader ",
     "match-reader",
   );
@@ -826,11 +831,15 @@ function summary(report: { only?: "reader"; findings: number; frames: { id: stri
   const page = (f: Finding) => (report.visitors ? ` on ${[...new Set(f.frames.map((id) => [...report.frames, ...(report.words ?? [])].find((x) => x.id === id)?.address))].join(" and ")}` : "");
   for (const f of findings) lines.push(`- **${f.class}**${report.visitors && (f.confidence ?? 1) < 0.5 ? " (less sure)" : ""}, ${f.step}${page(f)}${f.frameAtMs === undefined ? "" : ` (${(f.frameAtMs / 1000).toFixed(1)} s)`}: ${f.title}. ${f.measured}${f.fix ? ` Fix: ${f.fix}` : ""}`);
   for (const answer of report.reader) {
-    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${answer.frames.length < report.frames.filter((f) => f.source === answer.source).length ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
+    const part = answer.frames.length < report.frames.filter((f) => f.source === answer.source).length;
+    lines.push("", `## Fresh reader: ${report.sources[answer.source] ?? answer.source}${part ? `, ${answer.frames[0]} to ${answer.frames.at(-1)}` : ""}`, "", answer.happened, "", "### Stopped the reader", "");
     const said = (q: ReaderQuote) => `- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`;
     const stopped = answer.confusing.filter((q) => q.stopped);
-    const workedOut = answer.confusing.filter((q) => !q.stopped);
-    lines.push(...(stopped.length ? stopped.map(said) : ["Nothing did."]), "", "### Took a second look", "", ...workedOut.map(said));
+    const misled = answer.confusing.filter((q) => q.misled && !q.stopped);
+    const workedOut = answer.confusing.filter((q) => !q.stopped && !q.misled);
+    lines.push(...(stopped.length ? stopped.map(said) : ["Nothing did."]), "", "### Title or button that gave the wrong idea", "", ...(misled.length ? ["Reword each one so it says what it's about without the words under it.", "", ...misled.map(said)] : ["None did."]));
+    lines.push("", "### Doesn't agree with the rest", "", ...(part ? ["The reader had only part of this flow at a time, so nobody compared the whole of it.", ""] : []), ...(answer.disagree.length ? answer.disagree.map(said) : part ? [] : ["Nothing found."]));
+    lines.push("", "### Took a second look", "", ...workedOut.map(said));
     lines.push("", "### Could be deleted", "");
     for (const q of answer.unnecessary) lines.push(`- “${q.quote}” (${q.frames.join(", ")}): ${q.why}`);
     lines.push("", "### Questions", "");
@@ -915,9 +924,11 @@ export async function main(argv: string[], models: Model = runModel): Promise<nu
       expect: flags["expect"] ? (JSON.parse(readFileSync(flags["expect"], "utf8")) as Expectation[]) : undefined,
       models,
     });
-    const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.forNow.length + r.questions.length, 0);
+    const readerFindings = report.reader.reduce((n, r) => n + r.confusing.length + r.unnecessary.length + r.forNow.length + r.disagree.length + r.questions.length, 0);
     const stopped = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.stopped).length, 0);
-    console.log(`${report.incomplete ? "Incomplete, not a clean review: " : ""}${report.only ? "" : `${report.findings} critic findings and `}${readerFindings} reader observations (${stopped} stopped the reader) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/${report.only ?? "critic"}-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
+    const misled = report.reader.reduce((n, r) => n + r.confusing.filter((q) => q.misled && !q.stopped).length, 0);
+    const disagree = report.reader.reduce((n, r) => n + r.disagree.length, 0);
+    console.log(`${report.incomplete ? "Incomplete, not a clean review: " : ""}${report.only ? "" : `${report.findings} critic findings and `}${readerFindings} reader observations (${stopped} stopped the reader, ${misled} gave the wrong idea at first, ${disagree} didn't agree with the rest) from ${report.frames.length} frames; wrote ${flags["out"] ?? "critic"}/${report.only ?? "critic"}-summary.md${report.recall ? `; critic recall ${report.recall.found} of ${report.recall.expected}` : ""}${report.readerRecall ? `; reader recall ${report.readerRecall.found} of ${report.readerRecall.expected}` : ""}`);
     if (report.incomplete) {
       console.error(`Incomplete: ${report.errors.length} review errors. Run again, or check --model and --cmd.`);
       return 3;
