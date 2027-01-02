@@ -301,6 +301,8 @@ describe("the footer of OuroScreen's page", () => {
       const at = window.scrollY;
       const height = vi.spyOn(window, "innerHeight", "get");
       height.mockReturnValue(760);
+      // Where a toolbar was, there is now the home bar.
+      part("footer").style.paddingBottom = "42px";
       window.dispatchEvent(new Event("resize"));
       expect(window.scrollY).toBe(at);
       height.mockReturnValue(400);

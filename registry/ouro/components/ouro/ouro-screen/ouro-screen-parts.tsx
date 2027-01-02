@@ -184,8 +184,8 @@ function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLEleme
       }
       follow();
       // What the page holds can change without moving the footer, and then the page stays where it is.
-      // Nor does it move when a browser's own toolbars come and go, as they do while a person scrolls.
-      const now = JSON.stringify({ ...room, height: 0, content: 0, stays });
+      // Nor does it move when a browser's own toolbars come and go, as they do while a person scrolls: that changes the home bar's space too.
+      const now = JSON.stringify([keyboard, room.top, (element.firstElementChild as HTMLElement).offsetHeight, stays]);
       const resized = Math.abs(room.height - tall) > KEYBOARD;
       if (now === placed && !resized) return;
       if (seen && seen === document.activeElement) seen.scrollIntoView({ block: "nearest", behavior: "instant" });
