@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T14:33:05.941Z",
+  "generatedAt": "2027-01-02T14:55:47.403Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.36.0",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0"
+      "tag": "v0.37.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.37.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -311,14 +311,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.36.0",
+          "latest": "v0.37.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.36.0",
+          "latest": "v0.37.0",
           "behind": true
         }
       ],
@@ -462,8 +462,8 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.36.0",
-          "latest": "v0.36.0",
-          "behind": false
+          "latest": "v0.37.0",
+          "behind": true
         },
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
