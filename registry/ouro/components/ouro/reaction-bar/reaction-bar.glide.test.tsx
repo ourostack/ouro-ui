@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 // ReactionBar's reactions glide when a change moves them, so a count that arrives never makes a neighbour jump or overlap it.
 
@@ -160,6 +161,64 @@ describe("ReactionBar glide", () => {
     const frames = await press(false);
     expect(overlap(frames)).toBeLessThan(0);
     expect(step(frames)).toBeLessThan(5);
+  });
+
+  it("takes the new places at once after a key in the bar, so focus is on a button that is where it looks", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "5s" });
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.focus());
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => (document.activeElement as HTMLElement).dataset.ouroPart).toBe("reaction");
+    expect(buttons().flatMap(glides)).toHaveLength(0);
+  });
+
+  it("takes the new places at once when a key removes the reaction that has focus", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    function Dropping() {
+      const [keys, setKeys] = useState(["party", "heart", "laugh"]);
+      return <ReactionBar catalogue={catalogue} reactions={keys.map((key) => ({ key, count: 1, mine: true }))} onReact={(key) => setKeys((current) => current.filter((other) => other !== key))} />;
+    }
+    host = document.createElement("div");
+    host.style.setProperty("--ouro-duration-base", "5s");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<Dropping />));
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    const buttons = () => [...host!.querySelectorAll<HTMLElement>('[data-ouro="reaction-bar"] > button')];
+    await act(async () => buttons()[0]!.focus());
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => buttons().length).toBe(2);
+    await expect.poll(() => document.activeElement).toBe(buttons()[0]);
+    expect(buttons().flatMap(glides)).toHaveLength(0);
+  });
+
+  it("still glides for a count that arrives while the person types outside the bar", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "5s" });
+    const field = host!.appendChild(document.createElement("input"));
+    await act(async () => field.focus());
+    await userEvent.keyboard("a");
+    await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+    expect(buttons().flatMap(glides).length).toBeGreaterThan(0);
+  });
+
+  it("ends a glide still running when a key brings focus into the bar, and lets it run when a press does", async () => {
+    const buttons = await mount(false, { "--ouro-duration-base": "5s" });
+    const field = document.createElement("input");
+    host!.before(field);
+    try {
+      await act(async () => field.focus());
+      await act(async () => host!.querySelector<HTMLElement>('[data-ouro-part="quick"]')!.click());
+      const gliding = buttons().flatMap(glides).length;
+      expect(gliding).toBeGreaterThan(0);
+      document.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+      await act(async () => buttons()[1]!.focus());
+      expect(buttons().flatMap(glides)).toHaveLength(gliding);
+      await act(async () => field.focus());
+      await pressTab();
+      await expect.poll(() => document.activeElement).toBe(buttons()[0]);
+      expect(buttons().flatMap(glides)).toHaveLength(0);
+    } finally {
+      field.remove();
+    }
   });
 
   it("takes the new places at once under reduced motion", async () => {

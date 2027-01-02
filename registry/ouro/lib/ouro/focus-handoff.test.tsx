@@ -50,6 +50,95 @@ describe("handOffFocus", () => {
     expect(document.activeElement).toBe(button(host, "b"));
   });
 
+  it("starts after the nearest neighbour still there when the ones before the element leave with it", async () => {
+    const host = page('<div><button>a</button><button>b</button><button>c</button><button>d</button><button>e</button></div>');
+    const [b, c, d] = ["b", "c", "d"].map((name) => button(host, name));
+    d!.focus();
+    handOffFocus(d!);
+    for (const element of [d!, c!, b!]) element.remove();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(button(host, "e"));
+  });
+
+  it("starts from the first control when everything before the element leaves with it", async () => {
+    const host = page('<div><button>a</button><button>b</button><button>c</button><button>d</button></div>');
+    const [a, b] = ["a", "b"].map((name) => button(host, name));
+    b!.focus();
+    handOffFocus(b!);
+    b!.remove();
+    a!.remove();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(button(host, "c"));
+  });
+
+  it("starts after the nearest list item still there when the items before the element's own leave with it", async () => {
+    const host = page('<ul><li><button>a</button></li><li id="b"><button>b</button></li><li id="c"><p id="gone"><button>c</button></p></li><li><button>d</button></li></ul>');
+    button(host, "c").focus();
+    handOffFocus(host.querySelector("#gone")!);
+    host.querySelector("#c")!.remove();
+    host.querySelector("#b")!.remove();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(button(host, "d"));
+  });
+
+  const press = (pointerType: string) => document.dispatchEvent(new PointerEvent("pointerdown", { pointerType, bubbles: true }));
+
+  it.each([["touch"], ["pen"]])("passes over a text field after a tap by %s, and takes it after a mouse press or a key", async (pointerType) => {
+    const html = '<div><p id="gone"><button>gone</button></p><input aria-label="Reply"><textarea aria-label="Note"></textarea><div contenteditable tabindex="0">Draft</div><button>Send</button></div>';
+    const tapped = page(html);
+    press(pointerType);
+    await remove(tapped.querySelector("#gone")!, button(tapped, "gone"));
+    expect(document.activeElement).toBe(button(tapped, "Send"));
+    const clicked = page(html);
+    press("mouse");
+    await remove(clicked.querySelector("#gone")!, button(clicked, "gone"));
+    expect(document.activeElement).toBe(clicked.querySelector("input"));
+    const keyed = page(html);
+    press(pointerType);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await remove(keyed.querySelector("#gone")!, button(keyed, "gone"));
+    expect(document.activeElement).toBe(keyed.querySelector("input"));
+  });
+
+  it.each([
+    ["a button input", '<input type="button" value="next">'],
+    ["a checkbox", '<input type="checkbox">'],
+    ["a color", '<input type="color">'],
+    ["a file", '<input type="file">'],
+    ["an image", '<input type="image" alt="next">'],
+    ["a radio", '<input type="radio">'],
+    ["a range", '<input type="range">'],
+    ["a reset", '<input type="reset">'],
+    ["a submit", '<input type="submit">'],
+    ["a read-only field", "<input readonly>"],
+    ["a read-only text area", "<textarea readonly></textarea>"],
+  ])("lands on a control that brings up no keyboard after a tap: %s", async (_, control) => {
+    const host = page(`<div><p id="gone"><button>gone</button></p>${control}<button>later</button></div>`);
+    press("touch");
+    await remove(host.querySelector("#gone")!, button(host, "gone"));
+    expect(document.activeElement).toBe(host.querySelector("input, textarea"));
+  });
+
+  it("moves from one text field to the next after a tap, since the keyboard is already up", async () => {
+    const host = page('<div><input id="gone"><input id="next"><button>later</button></div>');
+    press("touch");
+    await remove(host.querySelector("#gone")!, host.querySelector<HTMLElement>("#gone"));
+    expect(document.activeElement).toBe(host.querySelector("#next"));
+  });
+
+  it("leaves a text field that is the `fallback` alone after a tap, and takes it after a key", async () => {
+    for (const [tapped, lands] of [[true, "BODY"], [false, "INPUT"]] as const) {
+      const host = page('<input><section id="region"><p id="gone"><button>gone</button></p></section>');
+      press("touch");
+      if (!tapped) document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      button(host, "gone").focus();
+      handOffFocus(host.querySelector("#gone")!, { within: host.querySelector("#region"), fallback: host.querySelector("input") });
+      host.querySelector("#gone")!.remove();
+      await Promise.resolve();
+      expect(document.activeElement!.tagName).toBe(lands);
+    }
+  });
+
   it("skips controls that are hidden, inert or disabled", async () => {
     const host = page('<div><p id="gone"><button>gone</button></p><button hidden>hidden</button><div inert><button>inert</button></div><button disabled>disabled</button><button>next</button></div>');
     await remove(host.querySelector("#gone")!, button(host, "gone"));
