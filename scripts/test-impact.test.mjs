@@ -429,13 +429,13 @@ test("no test file a rule narrows renders a story or is imported by another file
   }
 });
 
-test("installShards plans one shard for no components and never more than ten", () => {
+test("installShards plans one shard for no components and never more than a full run's thirteen", () => {
   assert.deepEqual(installShards([]), { count: 1, list: "[1]" });
   const button = installShards(["button"]);
-  assert.ok(button.count >= 1 && button.count <= 10);
+  assert.ok(button.count >= 1 && button.count <= 13);
   assert.equal(button.list, JSON.stringify(Array.from({ length: button.count }, (_, index) => index + 1)));
   const all = installShards(readdirSync(join(root, components), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name));
-  assert.equal(all.count, 10);
+  assert.equal(all.count, 13);
 });
 
 test("a narrow lib/ouro/ helper selects only the components that import it directly or through another lib helper, and its unit test renders no story", () => {
