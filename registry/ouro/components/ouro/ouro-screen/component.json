@@ -4,7 +4,8 @@
   "controls": {
     "ouro-screen": [
       { "part": "button", "role": "button", "portal": false },
-      { "part": "refresh", "role": "button", "portal": false }
+      { "part": "refresh", "role": "button", "portal": false },
+      { "part": "tab", "role": "button", "portal": false }
     ]
   }
 }

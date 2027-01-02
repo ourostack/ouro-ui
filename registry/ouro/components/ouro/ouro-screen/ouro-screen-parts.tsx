@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
+import { tabClass } from "@/registry/ouro/components/ouro/tab-bar/tab-bar-styles";
 import { fillColors, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { pressOrigin, type PressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
@@ -11,6 +12,41 @@ import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
+
+const tabPaths: Record<string, string[]> = {
+  home: ["m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z", "M9 21v-8h6v8"],
+  search: ["M21 21l-4.34-4.34", "M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0"],
+  chat: ["M16 3H4a2 2 0 0 0-2 2v12l4-4h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z", "M8 17v2a2 2 0 0 0 2 2h8l4 3V11a2 2 0 0 0-2-2"],
+  people: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
+  person: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0", "M6 20v-1a6 6 0 0 1 12 0v1"],
+  settings: ["M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8", "M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z"],
+  list: ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
+  calendar: ["M8 2v4", "M16 2v4", "M3 10h18", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"],
+  heart: ["M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"],
+  bell: ["M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9", "M10 21h4"],
+  target: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0"],
+  add: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M12 8v8", "M8 12h8"],
+  book: ["M12 7v14", "M3 3h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v17h-5a4 4 0 0 0-4 1 4 4 0 0 0-4-1H3Z"],
+  photo: ["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0", "m21 15-5-5L5 21"],
+  map: ["m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z", "M9 3v15", "M15 6v15"],
+  cart: ["M2 2h2l3 14h12l3-10H5", "M9 21a1 1 0 1 1-2 0 1 1 0 0 1 2 0", "M20 21a1 1 0 1 1-2 0 1 1 0 0 1 2 0"],
+};
+
+/** The decorative symbol named by core's screen contract. @internal */
+export function ScreenTabIcon({ name }: { name: string }): JSX.Element {
+  return <svg data-slot="ouro-screen-tab-icon" data-icon={name} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-6 shrink-0">
+    {tabPaths[name]!.map((path, index) => <path key={index} d={path} />)}
+  </svg>;
+}
+
+/** One of the screen's main destinations, using its word as its name. @internal */
+export function ScreenTab({ node, current, onSelect }: { node: ComposedNode; current: boolean; onSelect: (event: MouseEvent) => void }): JSX.Element {
+  return <button type="button" data-ouro-control="ouro-screen" data-ouro-part="tab" data-tab={node.id} aria-current={current ? "page" : undefined} onClick={onSelect} className={cn(tabClass, "min-h-14 cursor-pointer border-0 bg-transparent py-1 font-[inherit]")}>
+    <TouchTarget />
+    <ScreenTabIcon name={(node.props.icon ?? "list") as string} />
+    <span className="max-w-full text-center text-xs leading-tight font-semibold wrap-anywhere">{node.props.label as string}</span>
+  </button>;
+}
 
 /** How far a finger pulls, in px, before letting go refreshes. */
 const PULL = 96;
@@ -83,12 +119,13 @@ const holdOverscroll = rootStyle("overscroll-behavior-y");
 const holdScrollPadding = rootStyle("scroll-padding-top");
 
 /** The window's title, its colour, and the room the bar takes at the top of what scrolls. */
-function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refreshable }: { title: string; fill: string | undefined; refreshable: boolean }): void {
-  useEffect(() => holdTitle(title), [title]);
-  useEffect(() => pageThemeColor(bar.current!, fill), [bar, fill]);
+function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refreshable, active }: { title: string; fill: string | undefined; refreshable: boolean; active: boolean }): void {
+  useEffect(() => active ? holdTitle(title) : undefined, [title, active]);
+  useEffect(() => active ? pageThemeColor(bar.current!, fill) : undefined, [bar, fill, active]);
   // A pull is the page's own, so the browser's pull to reload is off.
-  useEffect(() => refreshable ? holdOverscroll("contain") : undefined, [refreshable]);
+  useEffect(() => active && refreshable ? holdOverscroll("contain") : undefined, [refreshable, active]);
   useEffect(() => {
+    if (!active) return;
     const element = bar.current!;
     let release: (() => void) | undefined;
     const sized = new ResizeObserver(() => {
@@ -104,7 +141,7 @@ function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refresha
     };
   },
   // Stryker disable next-line ArrayDeclaration: the ref stays the same for good.
-  [bar]);
+  [bar, active]);
 }
 
 /** Whether a downward touch is for something in the page: a scroller that is scrolled down, or what a finger drags. */
@@ -184,6 +221,7 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
 
 /** What {@link ScreenPage} takes. @internal */
 export interface ScreenPageProps {
+  active?: boolean | undefined;
   props: ComposedNode["props"];
   label: string | undefined;
   /** Sends the page's `refresh`, and settles once the app has answered or it was refused. */
@@ -196,7 +234,7 @@ export interface ScreenPageProps {
  * The screen's page: its bar, what it holds, and how it refreshes. The document scrolls it.
  * @internal
  */
-export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: ScreenPageProps): JSX.Element {
+export function ScreenPage({ props: p, label, onRefresh, buttonRef, children, active = true }: ScreenPageProps): JSX.Element {
   const title = p.title as string;
   const fill = p.fill as string | undefined;
   const refreshable = p.refreshable === true;
@@ -220,8 +258,8 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
     setAsked(false);
   };
   const colors = fill === undefined ? undefined : fillColors(fill, moreContrast);
-  useDocument(bar, { title, fill: colors?.fill, refreshable });
-  usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
+  useDocument(bar, { title, fill: colors?.fill, refreshable, active });
+  usePull(page, symbol, { on: active && refreshable, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
   return (
     <div ref={page} data-slot="ouro-screen-page" className="box-border min-h-dvh bg-background text-foreground">

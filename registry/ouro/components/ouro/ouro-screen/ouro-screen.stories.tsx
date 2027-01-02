@@ -85,13 +85,50 @@ const settings = node("settings", "Screen.Page", { title: "Settings" }, [
 
 /** The page at twice the browser's text size, as somebody who needs it sets it. */
 function LargestText({ tree }: { tree: ComposedNode }) {
+  const [shown, setShown] = useState(tree);
   useLayoutEffect(() => {
     const { style } = document.documentElement;
     const before = style.fontSize;
     style.fontSize = "200%";
     return () => { style.fontSize = before; };
   }, []);
-  return <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+  return <OuroScreen catalog={catalog} tree={shown} onEvent={(event) => {
+    const next = event.event === "select" && typeof event.value?.tab === "string" ? { ...shown, props: { ...shown.props, current: event.value.tab } } : shown;
+    setShown(next);
+    return next;
+  }} onProblems={() => {}} />;
+}
+
+function mainTabs(current: string): ComposedNode {
+  return node("main", "Screen.TabView", { label: "Main", current }, [
+    node("drop", "Screen.Tab", { label: "Drop", icon: "target" }, [
+      node("drop-page", "Screen.Page", { title: "A moment for yourself" }, [
+        node("drop-words", "Text", { text: "Take a breath. There is no hurry." }),
+        node("start", "Screen.Button", { label: "Start" }),
+      ]),
+    ]),
+    node("feed", "Screen.Tab", { label: "Feed", icon: "chat" }, [
+      node("feed-page", "Screen.Page", { title: "The Toilet" }, [
+        node("share", "Screen.Button", { label: "Share" }),
+        ...people.map((person, index) => node(`person-${index}`, "Screen.Item", { title: person, description: "Made time for a little pause today." })),
+      ]),
+    ]),
+    node("me", "Screen.Tab", { label: "Me", icon: "person" }, [
+      node("me-page", "Screen.Page", { title: "My page" }, [
+        node("me-words", "Text", { text: "The little things you make time for." }),
+        node("edit", "Screen.Button", { label: "Edit profile", variant: "soft" }),
+      ]),
+    ]),
+  ]);
+}
+
+function MainTabsScreen() {
+  const [tree, setTree] = useState(() => mainTabs("feed"));
+  return <OuroScreen catalog={catalog} tree={tree} onEvent={(event) => {
+    const next = event.event === "select" ? mainTabs(event.value!.tab as string) : tree;
+    setTree(next);
+    return next;
+  }} onProblems={() => {}} />;
 }
 
 const meta = {
@@ -138,4 +175,16 @@ export const PageLargestText: Story = {
 export const PageOwnColorLargestText: Story = {
   render: () => <LargestText tree={visits(3, { title: "Notifications and sounds", fill: "#6b3f1d", layout: "edge" })} />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color-largest-text" } },
+};
+
+/** Main pages with immediate navigation and a separate scroll place for each. */
+export const MainTabs: Story = {
+  render: () => <MainTabsScreen />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-main-tabs", forcedColors: true } },
+};
+
+/** The same destinations with the browser's text size doubled. */
+export const MainTabsLargestText: Story = {
+  render: () => <LargestText tree={mainTabs("feed")} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-main-tabs-largest-text" } },
 };

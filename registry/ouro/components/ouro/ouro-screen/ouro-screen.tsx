@@ -8,8 +8,9 @@ import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
-import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
+import { ScreenPage, ScreenTab } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
+import { Spinner } from "@/registry/ouro/components/ouro/spinner/spinner";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
@@ -21,6 +22,7 @@ import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useScreenKeyboard } from "@/registry/ouro/lib/ouro/use-screen-keyboard";
 
 /** Props passed to an app's screen component. */
 export interface OuroScreenPartProps {
@@ -89,7 +91,7 @@ const tones: Record<string, "primary" | "success" | "warning" | "destructive"> =
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.Page"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.Page", "Screen.TabView", "Screen.Tab"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -627,6 +629,7 @@ function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send;
   const screen = useId();
   const live = useLive();
   const pen: Pen = { drawing, send, screen, parts };
+  if (drawing.tree.component === "Screen.TabView") return <TabsDrawing key={drawing.tree.id} pen={pen} live={live} />;
   const drawn = appNodes(drawing.tree);
   return <>
     {draw(drawing.tree, pen)}
@@ -637,7 +640,132 @@ function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send;
   </>;
 }
 
-interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts }
+interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts; active?: boolean; tab?: string; owners?: ReadonlyMap<string, string> }
+
+interface TabPage { node: ComposedNode; drawing: Drawing }
+
+const allNodes = (node: ComposedNode): ComposedNode[] => [node, ...node.children.flatMap(allNodes)];
+
+function pageWithoutMovedNodes(node: ComposedNode, tab: string, owners: ReadonlyMap<string, string>): ComposedNode {
+  return { ...node, children: node.children.filter((child) => !owners.has(child.id) || owners.get(child.id) === tab).map((child) => pageWithoutMovedNodes(child, tab, owners)) };
+}
+
+function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
+  const { drawing, screen, parts, send } = pen;
+  const tree = drawing.tree;
+  const [stored, setStored] = useState<{ tree: ComposedNode | null; pages: Map<string, TabPage> }>(() => ({ tree: null, pages: new Map() }));
+  const pages = useMemo(() => {
+    if (stored.tree === tree) return stored.pages;
+    return new Map(tree.children.flatMap((tab): [string, TabPage][] => {
+      const page = tab.children[0];
+      const cached = stored.pages.get(tab.id);
+      return page ? [[tab.id, { node: page, drawing }]] : cached ? [[tab.id, cached]] : [];
+    }));
+  }, [tree, drawing, stored]);
+  if (stored.tree !== tree) setStored({ tree, pages });
+  const owners = useMemo(() => new Map(tree.children.flatMap((tab) => tab.children.flatMap(allNodes).map((node): [string, string] => [node.id, tab.id]))), [tree]);
+  const [chosen, setChosen] = useState<{ tab: string; revision: number } | null>(null);
+  const hasChosen = chosen && tree.children.some((tab) => tab.id === chosen.tab);
+  if (chosen && !hasChosen) setChosen(null);
+  const revision = useRef(0);
+  const pending = useRef<number | null>(null);
+  const current = hasChosen ? chosen!.tab : tree.props.current as string;
+  const root = useRef<HTMLDivElement>(null);
+  const keyboard = useScreenKeyboard();
+  useLayoutEffect(() => {
+    const element = root.current!;
+    const bar = element.querySelector<HTMLElement>('[data-slot="ouro-screen-tab-bar"]')!;
+    const measure = () => element.style.setProperty("--ouro-tab-bar-height", `${bar.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+  const choose = (tab: string, event: MouseEvent) => {
+    if (tab === current) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      return;
+    }
+    const own = ++revision.current;
+    pending.current = own;
+    setChosen({ tab, revision: own });
+    void send({ id: tree.id, event: "select", value: { tab }, origin: pressOrigin(event) }, drawing).then(() => {
+      if (pending.current !== own) return;
+      pending.current = null;
+      setChosen(null);
+    });
+  };
+  // Kept parts also keep their last tree's event handlers while their tab's page is omitted.
+  const appParts = useMemo(() => {
+    const found = new Map<string, { node: ComposedNode; pen: Pen }>();
+    for (const tab of tree.children) {
+      const page = pages.get(tab.id);
+      if (!page || (owners.has(page.node.id) && owners.get(page.node.id) !== tab.id)) continue;
+      const heldPen: Pen = { drawing: page.drawing, send, screen, parts, active: tab.id === current, tab: tab.id, owners };
+      for (const node of appNodes(page.node)) {
+        if (!owners.has(node.id) || owners.get(node.id) === tab.id) found.set(node.id, { node, pen: heldPen });
+      }
+    }
+    return found;
+  }, [tree, pages, send, screen, parts, current, owners]);
+  return <div ref={root} data-slot="ouro-screen-tabs" data-keyboard={keyboard || undefined} role="group" aria-label={tree.props.label as string} className="min-w-0 [--ouro-tab-room:calc(var(--ouro-tab-bar-height,4rem)+1rem+max(1rem,env(safe-area-inset-bottom,0px)))] data-keyboard:[--ouro-tab-room:0px] md:[--ouro-tab-room:0px] md:ps-28 [&_[data-slot=ouro-screen-page]]:min-h-[calc(100dvh-var(--ouro-tab-room))]">
+    {tree.children.map((tab) => {
+      const cached = pages.get(tab.id);
+      const page = cached && (!owners.has(cached.node.id) || owners.get(cached.node.id) === tab.id) ? cached : undefined;
+      return <TabPageHost key={tab.id} tab={tab.id} active={tab.id === current} page={page && pageWithoutMovedNodes(page.node, tab.id, owners)}>
+        {page ? draw(page.node, { ...pen, drawing: page.drawing, active: tab.id === current, tab: tab.id, owners }) : tab.id === current && <EmptyTab label={(tree.props.loadingLabel ?? "Loading") as string} />}
+      </TabPageHost>;
+    })}
+    <nav aria-label={tree.props.label as string} hidden={keyboard} data-slot="ouro-screen-tab-nav" className="box-border h-(--ouro-tab-room)">
+      <div data-slot="ouro-screen-tab-bar" className="fixed inset-x-2 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] z-(--ouro-layer) mx-auto box-border flex min-h-16 items-stretch rounded-ouro-4xl border border-solid border-border bg-popover/90 p-1 text-muted-foreground shadow-(--shadow-lg) backdrop-blur-xl supports-[not(backdrop-filter:blur(1px))]:bg-popover [@media(prefers-reduced-transparency:reduce)]:bg-popover [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [@media(prefers-contrast:more)]:bg-popover md:inset-x-auto md:start-2 md:top-2 md:bottom-auto md:w-24 md:flex-col">
+        {tree.children.map((tab) => <ScreenTab key={tab.id} node={tab} current={tab.id === current} onSelect={(event) => choose(tab.id, event)} />)}
+      </div>
+    </nav>
+    {live && appParts.size > 0 && <div hidden>
+      <PlaceParts screen={screen} parts={parts} />
+      {[...appParts.values()].map(({ node, pen: heldPen }) => <KeptPart key={node.id} id={node.id} parts={parts}>{drawPart(node, heldPen)}</KeptPart>)}
+    </div>}
+  </div>;
+}
+
+function EmptyTab({ label }: { label: string }): JSX.Element {
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLoading(true), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+  return <div data-slot="ouro-screen-tab-empty" className="grid min-h-dvh place-items-center bg-background text-foreground">
+    {loading && <Spinner label={label} />}
+  </div>;
+}
+
+class TabPageHost extends Component<{ tab: string; active: boolean; page: ComposedNode | undefined; children: ReactNode }> {
+  private readonly root = createRef<HTMLDivElement>();
+  private offset = { left: 0, top: 0 };
+  private rows: ReturnType<typeof readPlace> = null;
+
+  override getSnapshotBeforeUpdate(previous: Readonly<typeof this.props>): { focused: boolean; rows: ReturnType<typeof readPlace> } | null {
+    if (!previous.active) return null;
+    this.offset = { left: window.scrollX, top: window.scrollY };
+    this.rows = readPlace(this.root.current!, previous.page, previous.page);
+    return { focused: this.root.current!.contains(document.activeElement), rows: readPlace(this.root.current!, previous.page, this.props.page) };
+  }
+
+  override componentDidUpdate(previous: Readonly<typeof this.props>, _: unknown, snapshot: ReturnType<TabPageHost["getSnapshotBeforeUpdate"]>): void {
+    if (this.props.active) {
+      if (!previous.active) {
+        window.scrollTo({ ...this.offset, behavior: "instant" });
+        if (this.rows && this.props.page) keepPlace(this.root.current!, this.props.page, this.rows);
+      } else if (snapshot?.rows && this.props.page) keepPlace(this.root.current!, this.props.page, snapshot.rows);
+    } else if (snapshot?.focused) {
+      this.root.current!.parentElement!.querySelector<HTMLElement>('[data-tab][aria-current="page"]')!.focus({ preventScroll: true });
+    }
+  }
+
+  override render(): JSX.Element {
+    return <div ref={this.root} data-slot="ouro-screen-tab-page" data-tab-page={this.props.tab} hidden={!this.props.active}>{this.props.children}</div>;
+  }
+}
 
 // Stryker disable next-line ArrowFunction: React takes no cleanup as well as one that does nothing.
 const neverChanges = () => () => {};
@@ -835,7 +963,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
 
 function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+  return <ScreenPage props={p} label={label} active={pen.active} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
@@ -844,6 +972,7 @@ function drawPart(node: ComposedNode, pen: Pen): ReactNode {
 }
 
 function draw(node: ComposedNode, pen: Pen): ReactNode {
+  if (pen.tab && pen.owners?.has(node.id) && pen.owners.get(node.id) !== pen.tab) return null;
   const p = node.props;
   const label = p["@label"] as string | undefined;
   const children = () => node.children.map((child) => draw(child, pen));

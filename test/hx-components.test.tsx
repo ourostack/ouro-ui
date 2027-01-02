@@ -18,6 +18,7 @@ import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts"
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { ScreenTab } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
 import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
@@ -57,6 +58,8 @@ import skeletonSpec from "./fixtures/hx-components/skeleton.spec.json";
 import spinnerSpec from "./fixtures/hx-components/spinner.spec.json";
 import syncStatusSpec from "./fixtures/hx-components/sync-status.spec.json";
 import tabBarSpec from "./fixtures/hx-components/tab-bar.spec.json";
+import tabViewSpec from "./fixtures/hx-components/tab-view.spec.json";
+import tabSpec from "./fixtures/hx-components/tab.spec.json";
 import messageSpec from "./fixtures/hx-components/message.spec.json";
 import messageListSpec from "./fixtures/hx-components/message-list.spec.json";
 import conversationListSpec from "./fixtures/hx-components/conversation-list.spec.json";
@@ -96,6 +99,16 @@ const wordsCatalog = screenCatalog({ "App.Words": { description: "What the page 
 const wordsParts = { "App.Words": ({ node }: OuroScreenPartProps) => <button type="button" data-slot="content">{String(node.props.text)}</button> };
 
 const renderers: Record<string, (c: Case) => ReactNode> = {
+  "tab-view": (c) => {
+    const children: ComposedNode[] = c.slots!.tabs!.split(";").map((name) => {
+      const label = name.trim();
+      const id = label.toLowerCase();
+      return { id, component: "Screen.Tab", props: { label, icon: id === "feed" ? "chat" : id === "me" ? "person" : "target" }, children: id === c.props.current ? [{ id: "page", component: "Screen.Page", props: { title: "The Toilet" }, children: [{ id: "share", component: "Screen.Button", props: { label: "Share" }, children: [] }] }] : [] };
+    });
+    const tree: ComposedNode = { id: "main", component: "Screen.TabView", props: c.props as ComposedNode["props"], children };
+    return <OuroScreen catalog={screenCatalog()} tree={tree} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+  },
+  tab: (c) => <ScreenTab node={{ id: "tab", component: "Screen.Tab", props: c.props as ComposedNode["props"], children: [] }} current={c.id === "current"} onSelect={() => {}} />,
   page: (c) => {
     const tree: ComposedNode = { id: "page", component: "Screen.Page", props: c.props as ComposedNode["props"], children: [{ id: "content", component: "App.Words", props: { text: c.slots!.content! }, children: [] }] };
     return <OuroScreen catalog={wordsCatalog} tree={tree} components={wordsParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
@@ -404,11 +417,13 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "spinner": spinnerSpec as Spec,
   "sync-status": syncStatusSpec as Spec,
   "tab-bar": tabBarSpec as Spec,
+  "tab-view": tabViewSpec as Spec,
+  "tab": tabSpec as Spec,
   "update-surface": updateSurfaceSpec as Spec,
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "tab-view", "tab", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {
