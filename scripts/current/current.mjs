@@ -120,10 +120,32 @@ function coveredWebReleases(pins, target, history) {
 /** The Desk release a pin moves to now, with the Git tree of its plugin. */
 async function deskRelease(gh, now) {
   const until = windowStart(now).toISOString();
-  const [commit] = await gh.get(`repos/${DESK.repo}/commits?sha=${DESK.branch}&until=${until}&per_page=1`);
+  let commit;
+  let releaseVersion;
+  for (let page = 1; !commit; page += 1) {
+    const commits = await gh.get(`repos/${DESK.repo}/commits?sha=${DESK.branch}&until=${until}&per_page=100&page=${page}`);
+    for (const candidate of commits) {
+      const match = /^Release Desk (\d+\.\d+\.\d+)$/.exec(candidate.commit.message.split("\n")[0]);
+      if (candidate.commit.author?.email === "41898282+github-actions[bot]@users.noreply.github.com" && match) {
+        const run = /\bReleased by https:\/\/github\.com\/ourostack\/desk\/actions\/runs\/(\d+)\./.exec(candidate.commit.message)?.[1];
+        if (!run) throw new Error(`Desk release ${candidate.sha} has no release run`);
+        const jobs = await listJobsAsync((path) => gh.get(path), `repos/${DESK.repo}/actions/runs/${run}`);
+        const push = jobs.find((job) => job.name === "Push the Desk release to main")?.steps?.find((step) => step.name === "Verify and push the release");
+        const published = Date.parse(push?.completed_at);
+        if (push?.conclusion !== "success" || !Number.isFinite(published)) throw new Error(`Desk release ${candidate.sha} has no confirmed push time`);
+        // GitHub reports whole seconds; a step ending in the boundary second may have pushed after it.
+        if (published >= Date.parse(until)) continue;
+        commit = candidate;
+        releaseVersion = match[1];
+        break;
+      }
+    }
+    if (!commit && commits.length < 100) throw new Error(`No Desk release found on ${DESK.branch} before ${until}`);
+  }
   const folder = await gh.get(`repos/${DESK.repo}/contents/${dirname(DESK.path)}?ref=${commit.sha}`);
   const plugin = await gh.get(`repos/${DESK.repo}/contents/${DESK.path}/plugin.json?ref=${commit.sha}`);
   const { version } = JSON.parse(Buffer.from(plugin.content, "base64").toString("utf8"));
+  if (version !== releaseVersion) throw new Error(`Desk release ${commit.sha} says ${releaseVersion}, but plugin.json says ${version}`);
   return { repo: DESK.repo, name: NAMES.desk, tag: `v${version}`, sha: commit.sha, tree: folder.find((entry) => entry.path === DESK.path).sha, url: `https://github.com/${DESK.repo}/blob/${commit.sha}/${DESK.path}/CHANGELOG.md` };
 }
 
