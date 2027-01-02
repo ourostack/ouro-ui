@@ -1129,6 +1129,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
   };
   // A surface its own turn couldn't see is read once more at the end.
   const again = new Set<HTMLElement>();
+  const geometryRetried = new Set<number>();
   const readAgain = (el: HTMLElement) => {
     if (!el.isConnected || again.has(el)) return;
     again.add(el);
@@ -1159,7 +1160,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       await nextFrame(1);
     }
     for (let position = 0; position < mine.length; position++) {
-      if (position === lateFrom) {
+      if (position === lateFrom && restBy === 0) {
         restBy = Date.now() + 3000;
         if (restoreScroll()) {
           prepared.clear();
@@ -2108,10 +2109,10 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
           !shape || shape.width !== initial.width || shape.height !== initial.height ||
           shape.corners.some((corner, index) => corner.x !== initial.corners[index]!.x || corner.y !== initial.corners[index]!.y);
         if (changed) {
-          if (position >= lateFrom) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+          if (geometryRetried.has(position)) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+          geometryRetried.add(position);
           prepared.clear();
-          done[position] = 1;
-          readAgain(el);
+          position--;
           continue;
         }
       }

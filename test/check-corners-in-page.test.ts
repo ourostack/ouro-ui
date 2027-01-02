@@ -2003,6 +2003,42 @@ it.each(["clean", "leaking", "still changing"] as const)("rereads a surface that
   }
 }, paintTimeout);
 
+it.each(["clean", "leaking"] as const)("rereads a %s surface whose return restores its placeholder size", async (kind) => {
+  forceSquircleFallback();
+  const root = render(`<style>.leaking { clip-path:none !important }</style><div class="rounded-ouro-xl" style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;background:#579"></div><div id="surface" class="rounded-ouro-2xl" style="position:fixed;left:20px;top:20px;width:220px;height:48px;background:#579;box-shadow:0 2px 4px #0003"></div>`);
+  root.style.position = "absolute";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let returned = false;
+  let away = false;
+  const follow = () => {
+    const next = scrollY > 10;
+    if (next === away) return;
+    away = next;
+    surface.style.height = "48px";
+    surface.style.transform = away ? `translateY(${innerHeight}px)` : "";
+    returned ||= !away;
+  };
+  addEventListener("scroll", follow);
+  state.__ouroPaintCapture = (clip) => {
+    if (surface.style.height === "48px" && !away) {
+      surface.style.height = "228px";
+      if (kind === "leaking") {
+        surface.classList.add("leaking");
+        surface.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+      }
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(kind === "leaking" ? ["div#surface.rounded-ouro-2xl.leaking"] : []);
+    expect(returned).toBe(true);
+  } finally {
+    removeEventListener("scroll", follow);
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it("separates a clipped curve's neighboring edge pixels from an exposed fill", async () => {
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:15.4px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
   const surface = root.querySelector<HTMLElement>("#surface")!;
