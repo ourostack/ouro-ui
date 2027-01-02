@@ -287,6 +287,54 @@ describe("OuroScreen's fade between pages", () => {
     expect(pages()[0]!.getAttribute("style") ?? "").toBe("");
   });
 
+  it("leaves a page's footer where it was as the page goes, and keeps room in the window only for the new page's", async () => {
+    const padding = () => document.documentElement.style.getPropertyValue("scroll-padding-bottom");
+    const footed = (id: string) => screen(id, { footer: [`${id}-button`] }, [node(`${id}-tall`, "App.Tall"), node(`${id}-button`, "Screen.Button", { label: id })]);
+    const footer = (id: string) => pageOf(id).querySelector<HTMLElement>('[data-slot="ouro-screen-page-footer"]')!;
+    await show(footed("One"));
+    window.scrollTo(0, 700);
+    await expect.poll(padding).toBe(`${footer("One").offsetHeight}px`);
+    await expect.poll(() => footer("One").hasAttribute("data-parted")).toBe(true);
+    const stood = footer("One").getBoundingClientRect();
+    await show(tall("Two"));
+    hold();
+    expect(padding()).toBe("");
+    expect(footer("One").getBoundingClientRect()).toEqual(stood);
+    expect(footer("One")).toHaveAttribute("data-parted");
+    await show(footed("One"));
+    hold();
+    await expect.poll(padding).toBe(`${footer("One").offsetHeight}px`);
+    expect(footer("One").getBoundingClientRect()).toEqual(stood);
+    await end();
+    expect(footer("One").getBoundingClientRect()).toEqual(stood);
+  });
+
+  it("goes to a page's own heading, or to the page by its name, without a ring and without moving it", async () => {
+    const heading = node("head", "Heading", { text: "Head", level: 1 });
+    const bare = (id: string, children: ComposedNode[] = []) => screen(id, { hideTitle: true }, [...children, node(`${id}-tall`, "App.Tall")]);
+    await show(bare("One", [heading]));
+    await show(bare("Two"));
+    hold();
+    const main = document.activeElement as HTMLElement;
+    expect([main.tagName, main.getAttribute("aria-label"), getComputedStyle(main).outlineStyle]).toEqual(["MAIN", "Two", "none"]);
+    await show(bare("One", [heading]));
+    hold();
+    const head = document.activeElement as HTMLElement;
+    expect([head.textContent, getComputedStyle(head).outlineStyle]).toEqual(["Head", "none"]);
+    await end();
+    // Half of the heading is above the window.
+    window.scrollTo(0, head.getBoundingClientRect().top + head.offsetHeight / 2);
+    const at = window.scrollY;
+    expect(at).toBeGreaterThan(0);
+    await show(bare("Two"));
+    hold();
+    await userEvent.keyboard("{Shift}");
+    await show(bare("One", [heading]));
+    hold();
+    expect(document.activeElement).toBe(head);
+    expect(window.scrollY).toBe(at);
+  });
+
   it("gives the document the new page's title at once, and the first one's when it comes back", async () => {
     await show(screen("One"));
     expect(document.title).toBe("One");
