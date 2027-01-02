@@ -7,8 +7,8 @@
     "treeCoreTag": "v1.17.27"
   },
   "windows": {
-    "tag": "v0.36.0",
-    "commit": "8d82bc4a0b14178a72ec1fcede7268d2c00991c7",
+    "tag": "v0.37.0",
+    "commit": "43e6ee8d45a6e35149c248731e093f61d7f9b4fb",
     "coreTag": "v1.18.26",
     "treeCoreTag": "v1.18.26"
   },
