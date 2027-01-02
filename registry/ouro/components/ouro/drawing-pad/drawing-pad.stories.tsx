@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
-import { DrawingPad, type DrawingPadDrawing } from "@/registry/ouro/components/ouro/drawing-pad/drawing-pad";
+import { useLayoutEffect, useState } from "react";
+import { DrawingPad, type DrawingPadDrawing, type DrawingPadProps } from "@/registry/ouro/components/ouro/drawing-pad/drawing-pad";
 
 /** A smiling face in three lines, with a dot for each eye. */
 const face: DrawingPadDrawing = {
@@ -12,6 +12,17 @@ const face: DrawingPadDrawing = {
     { color: "#e0483b", points: Array.from({ length: 17 }, (_, i) => ({ x: 0.5 + 0.18 * Math.cos((i * Math.PI) / 16), y: 0.54 + 0.16 * Math.sin((i * Math.PI) / 16) })) },
   ],
 };
+
+/** The pad at twice the browser's text size, as somebody who needs it sets it. */
+function LargestText(props: DrawingPadProps) {
+  useLayoutEffect(() => {
+    const { style } = document.documentElement;
+    const before = style.fontSize;
+    style.fontSize = "200%";
+    return () => { style.fontSize = before; };
+  }, []);
+  return <DrawingPad {...props} />;
+}
 
 const meta = {
   title: "Forms/DrawingPad",
@@ -37,6 +48,23 @@ export const Drawn: Story = {
 export const Busy: Story = {
   args: { paper: "#f4e6d0", defaultDrawing: face, busy: true },
   parameters: { screenshot: { name: "drawing-pad-busy" } },
+};
+
+/** Blank paper at the largest text size: the buttons' words stay whole. */
+export const BlankLargestText: Story = { render: (args) => <LargestText {...args} />, parameters: { screenshot: { name: "drawing-pad-blank-largest-text" } } };
+
+/** A drawing at the largest text size. */
+export const DrawnLargestText: Story = {
+  args: Drawn.args!,
+  render: (args) => <LargestText {...args} />,
+  parameters: { screenshot: { name: "drawing-pad-drawn-largest-text" } },
+};
+
+/** A drawing on its way, at the largest text size. */
+export const BusyLargestText: Story = {
+  args: Busy.args!,
+  render: (args) => <LargestText {...args} />,
+  parameters: { screenshot: { name: "drawing-pad-busy-largest-text" } },
 };
 
 /** Press Send and see the picture an app gets. */
