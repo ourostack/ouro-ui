@@ -16,6 +16,8 @@ export function groceries(): Brain {
   /** The one it asks about before it deletes it. */
   let asking: Grocery | undefined;
   let problem: "open" | "save" | undefined;
+  // A job's id is used once.
+  let opens = 0;
   let saves = 0;
 
   const screen = (): ComposedNode => node("screen", "Stack", {}, [
@@ -32,7 +34,7 @@ export function groceries(): Brain {
     ...(asking ? [node("ask", "App.Confirm", { title: `Delete ${asking.name}?`, confirmLabel: "Delete", exact: true })] : []),
   ]);
 
-  const open = (): NormalReply => ({ v: 3, jobs: [{ id: "open", kind: "file-read", input: { path: FILE } }] });
+  const open = (): NormalReply => ({ v: 3, jobs: [{ id: `open-${++opens}`, kind: "file-read", input: { path: FILE } }] });
   const save = (): Job[] => [{ id: `save-${++saves}`, kind: "file-write", input: { path: FILE, bytes: new TextEncoder().encode(JSON.stringify(list)) } }];
   const show = (more: Partial<NormalReply> = {}): NormalReply => ({ v: 3, tree: screen(), canBack: asking !== undefined, ...more });
   const stopAsking = (): NormalReply => {
@@ -69,7 +71,7 @@ export function groceries(): Brain {
       case "event": return pressed(message);
       case "answer": {
         const { id, result } = message;
-        if (id === "open") {
+        if (id === `open-${opens}`) {
           problem = result.ok || result.error === "missing" ? undefined : "open";
           if (result.ok) list = JSON.parse(new TextDecoder().decode(result.value as Uint8Array)) as Grocery[];
           else if (!problem) list = ["Lemons", "Orzo", "Parsley"].map((name, index) => ({ id: index + 1, name }));

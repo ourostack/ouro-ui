@@ -363,8 +363,14 @@ export class BrowserAppHost {
   private heardAsk(ask: Ask): void {
     this.lastAskAt = Math.max(this.lastAskAt, ask.at);
     if (this.asked && isBefore(ask, this.asked)) return;
+    const overtaken = this.asked !== null;
     this.asked = null;
-    if (!this.ended) return this.apply({ type: "takeover-asked", now: Date.now() });
+    if (!this.ended) {
+      this.apply({ type: "takeover-asked", now: Date.now() });
+      // Its page waits for an app that now goes to the other tab, so it's shown again and can be asked again.
+      if (overtaken && this.model.inUsePage) this.tell({ type: "fallback", reason: "store-in-use" });
+      return;
+    }
     this.takeoverDue ??= performance.now() + takeoverWait();
     this.letGoInTime();
   }

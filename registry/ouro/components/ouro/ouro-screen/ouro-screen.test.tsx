@@ -1,11 +1,11 @@
-import { StrictMode, Suspense, createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { StrictMode, Suspense, createContext, createRef, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { OuroScreen, type OuroScreenActions, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -2791,6 +2791,16 @@ describe("OuroScreen checks events against what is in use now", () => {
     await act(async () => { find(host, "[data-spin]").click(); find(host, "[data-ouro-screen-node]").click(); });
     await expect.poll(() => events.mock.calls.map(([event]) => event.id)).toEqual(["delete"]);
     expect(refused.mock.calls).toEqual([[{ id: "wheel", event: "spin" }]]);
+  });
+
+  it("sends what is typed when the app asks, before the pause is over", async () => {
+    const tree = node("root", "Stack", {}, [node("email", "Screen.TextField", { label: "Email" })]);
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => tree);
+    const actions = createRef<OuroScreenActions>();
+    const { host } = await mount(<OuroScreen {...props(tree, events)} actionsRef={actions} />);
+    await userEvent.fill(find(host, "input"), "ana");
+    await act(async () => actions.current!.sendTyped());
+    expect(events.mock.calls.map(([event]) => event)).toEqual([{ id: "email", event: "change", value: { text: "ana", edit: 1 } }]);
   });
 
   it("has every node's id in the page, so an app can find the one it means", async () => {

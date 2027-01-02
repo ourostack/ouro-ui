@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useImperativeHandle, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -88,8 +88,27 @@ export interface OuroScreenProps {
    * Receives an event that isn't given to `onEvent`, because the screen changed while it waited its turn. A part that sent typed words can put them back.
    */
   onRefused?: ((event: ScreenEventMessage) => void) | undefined;
+  /** Gets the screen's actions: `sendTyped()` sends what its fields say now. See {@link OuroScreenActions}. */
+  actionsRef?: Ref<OuroScreenActions> | undefined;
   /** Layout classes only. */
   className?: string | undefined;
+}
+
+/**
+ * What an OuroScreen does on request, through its `actionsRef`.
+ *
+ * @example
+ * const actions = useRef<OuroScreenActions>(null);
+ * const goBack = async () => { await actions.current?.sendTyped(); app.back(); };
+ */
+export interface OuroScreenActions {
+  /**
+   * Sends what a person has typed and the app's tree doesn't say yet. Wait for it before telling the app of a back, a link or going to the
+   * background, so the app doesn't act on older words. Resolves once `onEvent` has answered every event sent until then.
+   *
+   * @claim "Sends what a person has typed and the app's tree doesn't say yet." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen checks events against what is in use now > sends what is typed when the app asks, before the pause is over)
+   */
+  sendTyped: () => Promise<void>;
 }
 
 const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md", large: "lg" };
@@ -517,7 +536,7 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * @example
  * <OuroScreen catalog={catalog} tree={tree} onEvent={handleEvent} onProblems={reportProblems} />
  */
-export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, onRefused, className }: OuroScreenProps): JSX.Element {
+export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, onRefused, actionsRef, className }: OuroScreenProps): JSX.Element {
   // Stryker disable next-line StringLiteral: the empty one is for production only; the check never runs there.
   useAppearanceClassNameCheck("OuroScreen", className, process.env.NODE_ENV !== "production" ? "<OuroScreen className=\"max-w-md\" />" : /* istanbul ignore next @preserve -- production only */ "");
   // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
@@ -641,6 +660,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   },
   // Stryker disable next-line ArrayDeclaration: both stay the same for good.
   [sendTyped, parts]);
+  useImperativeHandle(actionsRef, () => ({ sendTyped: () => { sendAllTyped(); return queue.current; } }), [sendAllTyped]);
   const sendUnsent = useCallback((left: (field: Typing) => boolean) => {
     for (const [key, field] of parts.typing) {
       if (!left(field)) continue;

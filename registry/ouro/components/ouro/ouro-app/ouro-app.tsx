@@ -5,7 +5,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Empty } from "@/registry/ouro/components/ouro/empty/empty";
 import { AppBack } from "@/registry/ouro/lib/ouro/app-host-back";
 import { deviceChanges, deviceNow } from "@/registry/ouro/lib/ouro/app-host-device";
-import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { OuroScreen, type OuroScreenActions, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, screenEventProblems, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { brainInPage, type Brain } from "@/registry/ouro/lib/ouro/app-host-brain";
@@ -183,6 +183,8 @@ function newest<T extends Record<string, JobHandler>>(read: () => T | undefined)
 interface View {
   tree: ComposedNode | null;
   page: OuroAppFallback["reason"] | null;
+  /** Whether the link this tab was opened with went to another tab. */
+  hasLink: boolean;
   carryingOn: boolean;
 }
 
@@ -223,7 +225,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   const { name, components, link, opening, fallback, labels, className } = props;
   const [parts] = useState(() => props.parts);
   const [catalog] = useState(() => screenCatalog(parts));
-  const [view, setView] = useState<View>({ tree: null, page: null, carryingOn: false });
+  const [view, setView] = useState<View>({ tree: null, page: null, hasLink: false, carryingOn: false });
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const [refused] = useState<Listeners>(() => new Set());
   const reducedMotion = useReducedMotion();
@@ -234,6 +236,15 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   /** The link the app has been given, so it isn't given twice. */
   const given = useRef<string | null>(null);
   const compareDevice = useRef(() => {});
+  /** The screen's, also after it has gone: its last words can still be on their way then. */
+  const screen = useRef<OuroScreenActions>(null);
+  const [keepActions] = useState(() => (actions: OuroScreenActions | null) => { if (actions) screen.current = actions; });
+  /** Tells the host something once it has every word typed before it. */
+  const afterTyped = (tell: (app: BrowserAppHost) => void) => {
+    const now = () => { if (host.current) tell(host.current); };
+    if (screen.current) void screen.current.sendTyped().then(now);
+    else now();
+  };
 
   const report = (problem: string) => {
     const { onReport } = latest.current.props;
@@ -244,17 +255,18 @@ function RunningApp(props: OuroAppProps): JSX.Element {
 
   useEffect(() => {
     let over = false;
-    const back = new AppBack(name, () => host.current?.back());
+    let openedWithLink = false;
+    const back = new AppBack(name, () => { afterTyped((app) => { app.back(); }); });
     const present = (effect: { type: string; [key: string]: unknown }) => {
       if (effect.type === "report") return report(effect.reason as string);
       // The app is saving, out of sight.
       if (over) return;
       switch (effect.type) {
         case "draw":
-          setView({ tree: effect.tree as ComposedNode, page: null, carryingOn: false });
+          setView({ tree: effect.tree as ComposedNode, page: null, hasLink: false, carryingOn: false });
           return queueMicrotask(() => back.settle());
         case "fallback":
-          setView((now) => ({ ...now, page: effect.reason as OuroAppFallback["reason"], carryingOn: false }));
+          setView((now) => ({ ...now, page: effect.reason as OuroAppFallback["reason"], hasLink: openedWithLink && now.tree === null, carryingOn: false }));
           return queueMicrotask(() => back.settle());
         case "focus": return setFocus({ id: effect.id as string });
         case "say": return void announce(effect.words as string);
@@ -268,7 +280,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
     const life = (toFront: boolean) => {
       if (toFront === inFront) return;
       inFront = toFront;
-      host.current?.life(toFront ? "foreground" : "background");
+      afterTyped((app) => { app.life(toFront ? "foreground" : "background"); });
     };
     let device = deviceNow(latest.current.reducedMotion);
     compareDevice.current = () => {
@@ -283,8 +295,13 @@ function RunningApp(props: OuroAppProps): JSX.Element {
     };
     // The browser can stop the page's scripts after this, and run them again if a person comes back to it.
     const hidden = () => {
-      life(false);
-      host.current?.timeUp();
+      const wasInFront = inFront;
+      inFront = false;
+      // Together, so the words go once.
+      afterTyped((app) => {
+        if (wasInFront) app.life("background");
+        app.timeUp();
+      });
     };
 
     const open = async () => {
@@ -292,6 +309,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
       if (over) return;
       const now = latest.current.props;
       given.current = now.link || null;
+      openedWithLink = given.current !== null;
       try {
         host.current = new BrowserAppHost({
           name, appVersion: now.appVersion, protocol, parts,
@@ -299,7 +317,11 @@ function RunningApp(props: OuroAppProps): JSX.Element {
             const { worker, brain } = latest.current.props;
             return worker ? worker() : brainInPage(brain!);
           },
-          device: () => device = deviceNow(latest.current.reducedMotion),
+          // The host asks at times when no brain is given the answer, so a change is still looked for.
+          device: () => {
+            queueMicrotask(look);
+            return deviceNow(latest.current.reducedMotion);
+          },
           actions: newest(() => latest.current.props.actions),
           appJobs: newest(() => latest.current.props.appJobs),
           timeLimits: now.timeLimits,
@@ -326,11 +348,13 @@ function RunningApp(props: OuroAppProps): JSX.Element {
       for (const type of ["online", "offline", "languagechange", "focus"]) removeEventListener(type, look);
       back.end();
       const ending = host.current;
-      host.current = null;
       if (!ending) return;
       const gone = ending.letGo.then(() => { if (lettingGo.get(name) === gone) lettingGo.delete(name); });
       lettingGo.set(name, gone);
-      void ending.close();
+      afterTyped(() => {
+        host.current = null;
+        void ending.close();
+      });
     };
     // The rest is read when it's needed, through `latest`, so a new prop doesn't start the app again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -340,10 +364,10 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   useEffect(() => {
     if (!link || !host.current || link === given.current) return;
     given.current = link;
-    host.current.device({ change: "link", value: link });
+    afterTyped((app) => { app.device({ change: "link", value: link }); });
   }, [link]);
 
-  const { tree, page, carryingOn } = view;
+  const { tree, page, hasLink, carryingOn } = view;
   const shownBefore = useRef(page);
   /** Where focus was in the app. A blur as React takes something out of the page doesn't reach it, so it holds then. */
   const held = useRef<HTMLElement | null>(null);
@@ -366,8 +390,20 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   // After the one above, so what the app asks for is where focus ends.
   useLayoutEffect(() => {
     if (!focus) return;
-    const at = root.current!.querySelector<HTMLElement>(`[data-ouro-screen-id="${CSS.escape(focus.id)}"]`);
-    if (at) focusOn(at.matches(holders) ? [...at.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? at.querySelector<HTMLElement>('[data-slot="ouro-screen-part"] > *') : at.querySelector<HTMLElement>(':scope > [data-slot="item-body"] [data-slot="item-select"], :scope > [data-slot="ouro-screen-page-top"] h1, :scope > main') ?? at);
+    const id = CSS.escape(focus.id);
+    const at = root.current!.querySelector<HTMLElement>(`[data-ouro-screen-id="${id}"]`);
+    if (!at) {
+      // An open ring is drawn outside the app. One that has just opened focuses its first reaction a moment later, which comes first.
+      let frame = 0;
+      const look = (left: number) => {
+        const reaction = document.querySelector<HTMLElement>(`[data-slot="reaction-ring-popup"]:focus-within [data-reaction-id="${id}"]`);
+        if (reaction) focusOn([...reaction.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? reaction);
+        else if (left) frame = requestAnimationFrame(() => look(left - 1));
+      };
+      look(60);
+      return () => cancelAnimationFrame(frame);
+    }
+    focusOn(at.matches(holders) ? [...at.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? at.querySelector<HTMLElement>('[data-slot="ouro-screen-part"] > *') : at.querySelector<HTMLElement>(':scope > [data-slot="item-body"] [data-slot="item-select"], :scope > [data-slot="ouro-screen-page-top"] h1, :scope > main') ?? at);
   }, [focus]);
 
   const carryOn = () => {
@@ -393,6 +429,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
             catalog={catalog}
             tree={tree}
             components={components}
+            actionsRef={keepActions}
             onEvent={(event) => {
               const drawn = latest.current.tree!;
               host.current?.event(event, drawn);
@@ -404,7 +441,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
           />
         </RefusedEvents>
       </div>}
-      {page && <AppPage title={title} reason={page} hasLink={tree === null && !!link} carryingOn={carryingOn} onCarryOn={carryOn} labels={labels} fallback={fallback} />}
+      {page && <AppPage title={title} reason={page} hasLink={hasLink} carryingOn={carryingOn} onCarryOn={carryOn} labels={labels} fallback={fallback} />}
     </div>
   );
 }

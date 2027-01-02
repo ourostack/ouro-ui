@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { BrowserStore } from "@/registry/ouro/lib/ouro/app-host-browser";
 import type { Message } from "@/registry/ouro/lib/ouro/app-host-core";
 import { groceries } from "./groceries.brain";
 import OuroAppDemo from "./ouro-app.demo";
@@ -20,6 +21,7 @@ const close = () => {
 const items = () => [...document.querySelectorAll('[data-ouro="ouro-app"] [data-ouro="item"]')].map((item) => item.textContent.replace("Delete", ""));
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   close();
   document.body.replaceChildren();
   await new Promise((resolve) => {
@@ -64,14 +66,28 @@ it("closes the question with the browser's back, and stays on the page", async (
   expect(history.state).toMatchObject({ page: "groceries" });
 });
 
+it("opens the list on a second try", async () => {
+  const perform = BrowserStore.prototype.perform;
+  let failed = false;
+  vi.spyOn(BrowserStore.prototype, "perform").mockImplementation(function (this: BrowserStore, ...given) {
+    if (failed) return perform.apply(this, given);
+    failed = true;
+    return Promise.reject(new DOMException("no", "UnknownError"));
+  });
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  root.render(<OuroAppDemo />);
+  await userEvent.click(page.getByRole("button", { name: "Try again" }));
+  await expect.poll(items).toEqual(["Lemons", "Orzo", "Parsley"]);
+});
+
 it("says when the list didn't open or a change isn't saved, and tries again", async () => {
   const brain = groceries();
   const tell = async (message: object) => JSON.stringify(await brain({ v: 3, now: 0, ...message } as Message));
   const answer = (id: string, error?: string) => tell({ type: "answer", id, result: error ? { ok: false, error } : { ok: true, value: new TextEncoder().encode('[{"id":1,"name":"Milk"}]') } });
   await tell({ type: "start" });
-  expect(await answer("open", "locked")).toContain("Your list didn't open");
+  expect(await answer("open-1", "locked")).toContain("Your list didn't open");
   expect(await tell({ type: "event", id: "again", event: "press" })).toContain("file-read");
-  expect(await answer("open")).toContain("Milk");
+  expect(await answer("open-2")).toContain("Milk");
   expect(await tell({ type: "event", id: "add", event: "add", value: { words: " Rice " } })).toContain("Rice added");
   expect(await answer("save-1", "refused")).toContain("Your last change isn't saved");
   expect(await tell({ type: "event", id: "again", event: "press" })).toContain("save-2");

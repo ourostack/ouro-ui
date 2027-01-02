@@ -1,7 +1,7 @@
 import { StrictMode, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cdp, server } from "vitest/browser";
+import { cdp, server, userEvent } from "vitest/browser";
 import { OuroApp, useRefusedEvent, type OuroAppOwnProps } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
 import type { OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import type { ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
@@ -116,6 +116,69 @@ describe("OuroApp", () => {
     await act(async () => root.render(app(name, reading.brain)));
     await until(() => at(host, "text") || pageOf(host));
     expect(at(host, "text").textContent).toBe("Kept");
+  });
+
+  const field = node("email", "Screen.TextField", { label: "Email", type: "email" });
+  const words = (got: Message[]) => got.slice(1).map((message) => message.type === "event" ? (message.value as { text: string }).text : message.type === "life" ? message.state : message.type === "device" ? message.change : message.type);
+  const typing = async (more: Partial<OuroAppOwnProps> = {}, canBack = false) => {
+    const { brain, got } = brainOf((message) => message.type === "start" ? { tree: stack(field), canBack } : undefined);
+    const name = appName();
+    const mounted = await mount(app(name, brain, more));
+    await until(() => at(mounted.host, "email"));
+    // Less than the pause after which a field sends its words by itself.
+    const type = () => userEvent.fill(at(mounted.host, "email"), "ana");
+    return { ...mounted, got, type, render: (now: Partial<OuroAppOwnProps> | null) => act(async () => mounted.root.render(now && app(name, brain, now))) };
+  };
+
+  it("gives the app the last words typed before it closes", async () => {
+    const { got, type, render } = await typing();
+    await type();
+    await render(null);
+    await until(() => got.length === 3);
+    expect(words(got)).toEqual(["ana", "closing"]);
+  });
+
+  it("gives the app the last words typed before a link", async () => {
+    const { got, type, render } = await typing();
+    await type();
+    await render({ link: "/list/9" });
+    await until(() => got.length === 3);
+    expect(words(got)).toEqual(["ana", "link"]);
+  });
+
+  it("gives the app the last words typed before a back", async () => {
+    history.pushState({ page: "app" }, "");
+    const { got, type } = await typing({}, true);
+    await until(() => JSON.stringify(history.state).includes("guard"));
+    await type();
+    history.back();
+    await until(() => got.length === 3);
+    expect(words(got)).toEqual(["ana", "back"]);
+  });
+
+  it.each(["visibilitychange", "pagehide"])("gives the app the last words typed before it goes to the background, once, on %s", async (type) => {
+    const { got, type: typeWords } = await typing();
+    await typeWords();
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    (type === "pagehide" ? window : document).dispatchEvent(new Event(type));
+    await until(() => got.length >= 3);
+    await new Promise((resolve) => { setTimeout(resolve, 200); });
+    hidden.mockRestore();
+    expect(words(got)).toEqual(["ana", "background"]);
+  });
+
+  it("hears of larger text though the host asked about the device in between", async () => {
+    const { brain, got } = brainOf((message) => message.type === "start" ? { tree: stack(text("Hi")), wakeAt: Date.now() + 300 } : undefined);
+    const { host } = await mount(app(appName(), brain));
+    await until(() => at(host, "text"));
+    const before = document.documentElement.style.fontSize;
+    document.documentElement.style.fontSize = "32px";
+    try {
+      await until(() => got.some((message) => message.type === "wake"));
+      await until(() => got.some((message) => message.type === "device" && message.change === "textSize"));
+    } finally {
+      document.documentElement.style.fontSize = before;
+    }
   });
 
   it("starts another app for another name, with nothing of the first", async () => {
@@ -236,6 +299,35 @@ describe("OuroApp when it can't show a screen", () => {
     expect(got[1]).toMatchObject({ type: "errand", value: { link: "/list/9" } });
   });
 
+  it("says nothing of a link that came after the page was shown", async () => {
+    const name = appName();
+    const first = await mount(app(name, counter().brain));
+    await until(() => at(first.host, "add"));
+    const { brain } = counter();
+    const second = await mount(app(name, brain));
+    await until(() => pageOf(second.host));
+    await act(async () => second.root.render(app(name, brain, { link: "/list/9" })));
+    expect(second.host.textContent).toContain("You can carry on here instead. The other tab saves its work and stops.");
+  });
+
+  it("can be asked to carry on again after another tab was asked later", async () => {
+    const name = appName();
+    const channel = new BroadcastChannel(`ouro-app:${name}`);
+    let release!: () => void;
+    await new Promise<void>((locked) => { void navigator.locks.request(`ouro-app:${name}`, () => { locked(); return new Promise<void>((resolve) => { release = resolve; }); }); });
+    const { host } = await mount(app(name, counter().brain));
+    await until(() => pageOf(host));
+    const asked = new Promise<{ at: number }>((resolve) => { channel.onmessage = ({ data }) => { if (data && typeof data === "object" && "at" in data) resolve(data as { at: number }); }; });
+    await press(control(host, "carry-on"));
+    expect(control(host, "carry-on").getAttribute("aria-busy")).toBe("true");
+    const ask = await asked;
+    channel.postMessage({ ...ask, at: ask.at + 1, by: "zz" });
+    await until(() => control(host, "carry-on").getAttribute("aria-busy") !== "true");
+    release();
+    channel.close();
+    await until(() => at(host, "add"));
+  });
+
   it("offers a reload when the page is older than the shared code", async () => {
     const { host } = await mount(app(appName(), () => ({ v: 3, unsupportedVersion: 3 }), { onReport: () => {} }));
     await until(() => pageOf(host));
@@ -318,6 +410,19 @@ describe("OuroApp keeps focus where a person is", () => {
     await until(() => at(host, "one"));
     await press(at(host, "one"));
     await until(() => document.activeElement === find(host, selector));
+  });
+
+  it.each([["an open ring", true], ["a ring that comes with it", false]])("moves it to a reaction in %s", async (_, open) => {
+    const ring = (shown: boolean) => stack(button("one", "One"), ...(shown ? [node("ring", "Screen.ReactionRing", { label: "React", open: true }, ["Fire", "Heart"].map((label) => node(label.toLowerCase(), "Screen.Reaction", { label, emoji: "🔥" })))] : []));
+    const { brain } = brainOf((message) => message.type === "start" ? { tree: ring(open) } : message.type === "event" ? { tree: ring(true), focus: "heart" } : undefined);
+    const { host } = await mount(app(appName(), brain));
+    await until(() => at(host, "one"));
+    if (open) await until(() => document.querySelector("[data-reaction-id=heart]"));
+    await act(async () => { at(host, "one").click(); });
+    await until(() => document.activeElement?.closest("[data-reaction-id=heart]"));
+    // It stays there once the ring has opened.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(document.activeElement!.closest("[data-reaction-id]")!.getAttribute("data-reaction-id")).toBe("heart");
   });
 
   it("moves it to the page that takes the screen's place, and back to where it was", async () => {
