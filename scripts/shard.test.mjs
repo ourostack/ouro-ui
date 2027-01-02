@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, e2eShards, filesWithin, installFiles, installShare, installSpecs, mergeTimings, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites, timeCommands } from "./shard.mjs";
+import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, e2eShards, filesWithin, howToTime, installFiles, installShare, installSpecs, mergeTimings, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites, timeCommands, untimedSharedTests, untimedSpecs } from "./shard.mjs";
 import { quarantinedFiles } from "./quarantined-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -12,12 +12,6 @@ import { treeFiles } from "./tree.mjs";
 import { shardArgument, TimedSequencer } from "./vitest-shards.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-/** How to add the times of new test files, whose own check stops the CI run that would have timed them (#7512). */
-const howToTime = (files) => {
-  const list = files.join(" ");
-  return `time them on the pushed branch, with main merged in: gh workflow run time-tests.yml --ref <branch> -f files="${list}"; when that run ends, gh run download <run id> -n timings -D .tmp/new-timings-<run id> && node scripts/shard.mjs refresh .tmp/new-timings-<run id> --only ${list}`;
-};
 
 const scratch = () => scratchDir("ouro-shard-");
 
@@ -110,9 +104,8 @@ test("CI's browser shards: every shared suite in test/ and site/ has a measured 
   // A suite with no time takes its turn by name, as if it took no time: test/feel-chrome-craft.test.tsx put ~140 s per engine
   // on one shard that way (#5520). A component's own test file is small, and a new one can have no time until its first run.
   // test/conformance/ and the visual test run in their own jobs (vitest.config.ts), apart from the browser shards.
-  const measured = new Set(Object.keys(timings).map((key) => key.slice(projectOf(key).length + 1)));
   const shared = ["test", "site/src", "site/test"].flatMap((dir) => treeFiles(join(root, dir)).map((file) => `${dir}/${file}`));
-  const unmeasured = shared.filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/conformance\/|\.visual\.test\./.test(file) && !measured.has(file) && !slicedSuites.includes(file));
+  const unmeasured = untimedSharedTests();
   assert.deepEqual(unmeasured, [], `a shared suite has no time in scripts/shard-timings.json: slice it if it iterates the stories or pages (slicedSuites, test/slice.ts), or ${howToTime(unmeasured)}`);
   // A test over every story that is not sliced runs them all in one shard, or, in a sliced suite, in every shard.
   const whole = shared.filter((file) => /\.tsx?$/.test(file) && /\b(?:it|test|describe)\.each\((?:selectedStories|stories)\)/.test(readFileSync(join(root, file), "utf8")));
@@ -345,7 +338,7 @@ test("the e2e spec files are the shipped and the site's specs, without the scree
   assert.ok(files.includes("site/e2e/stage.spec.ts") && files.some((file) => file.startsWith("registry/ouro/e2e/ouro/")));
   assert.equal(files.filter((file) => /\.(sr|latency)\.spec\.ts$/.test(file)).length, 0);
   // A spec with no time weighs the median, which can unbalance the shards: refresh the times.
-  const untimed = files.filter((file) => !(file in readTimings("e2e")));
+  const untimed = untimedSpecs();
   assert.deepEqual(untimed, [], `a spec has no time in scripts/shard-timings.json: ${howToTime(untimed)}`);
 });
 

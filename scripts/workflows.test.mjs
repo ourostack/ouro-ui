@@ -18,6 +18,7 @@ import { entryProblems, expandInstallAliases, expiredWarning, failedPull, failed
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
+import { howToTime } from "./shard.mjs";
 import { WINDOW, dispatchTitle } from "./sr-revert.mjs";
 import { treeFiles } from "./tree.mjs";
 
@@ -1688,7 +1689,7 @@ test("Time tests, which the shard check names for a test with no time, runs by h
   assert.match(times, /^ {10}FILES: \$\{\{ inputs\.files \}\}\n {8}run: node scripts\/shard\.mjs time "\$FILES"$/m);
   assert.equal(times.split("inputs.files").length, 2);
   assert.match(times, /if: steps\.time\.outcome == 'success'\n {8}uses: [^\n]+\n {8}with:\n {10}name: timings\n {10}path: \.tmp\/timings\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error/);
-  assert.match(readFileSync(join(root, "scripts/shard.test.mjs"), "utf8"), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
+  assert.match(howToTime(["test/new.test.tsx"]), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
 });
 
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {

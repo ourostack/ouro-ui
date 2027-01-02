@@ -24,6 +24,8 @@
 //   node scripts/shard.mjs time <file>...            runs the named browser tests and end-to-end specs
 //                                                    and writes how long each took to .tmp/timings/
 //                                                    (.github/workflows/time-tests.yml)
+//   node scripts/shard.mjs untimed [<branch>]        how to time the tests CI would fail for having no
+//                                                    time, or nothing (scripts/pre-push.mjs)
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -318,6 +320,25 @@ export function mergeTimings(previous, found, files) {
   return next;
 }
 
+/** How to add the times of test files that have none, for the pull request's `branch`, whose own CI run stops before it could time them (#7512). */
+export const howToTime = (files, branch = "<branch>") => {
+  const list = files.join(" ");
+  return `time them on the pushed branch, with main merged in: gh workflow run time-tests.yml --ref ${branch} -f files="${list}"; when that run ends, gh run download <run id> -n timings -D .tmp/new-timings-<run id> && node scripts/shard.mjs refresh .tmp/new-timings-<run id> --only ${list}`;
+};
+
+/** The shared browser tests (not a component's own, which are small) that run whole in one shard and have no recorded time. */
+export function untimedSharedTests(rootDir = root) {
+  const measured = new Set(Object.keys(readTimings("vitest", join(rootDir, "scripts/shard-timings.json"))).map((key) => fileOf("vitest", key)));
+  return ["test", "site/src", "site/test"].flatMap((dir) => (existsSync(join(rootDir, dir)) ? treeFiles(join(rootDir, dir)).map((path) => `${dir}/${path}`) : []))
+    .filter((path) => /\.test\.tsx?$/.test(path) && !/^test\/conformance\/|\.visual\.test\./.test(path) && !measured.has(path) && !slicedSuites.includes(path));
+}
+
+/** The end-to-end specs that have no recorded time. */
+export function untimedSpecs(rootDir = root) {
+  const timings = readTimings("e2e", join(rootDir, "scripts/shard-timings.json"));
+  return e2eFiles(rootDir).filter((path) => !(path in timings));
+}
+
 /**
  * The commands that time `files` as CI's shards do: browser tests with coverage in one Vitest shard, whose
  * reporter writes their times, and end-to-end specs with Playwright's timings reporter. Throws on a path
@@ -466,6 +487,11 @@ function main([command, ...args]) {
     for (const [position, shard] of balance(keys, Number(count), timings).entries()) console.log(`${position + 1}/${count}: ${((shard.weight + sliced) / 1000).toFixed(0)} s of test files, ${shard.keys.length} files${sliced ? " and a slice of each sliced suite" : ""}`);
     return 0;
   }
+  if (command === "untimed") {
+    const files = [...untimedSharedTests(), ...untimedSpecs()];
+    if (files.length > 0) console.log(`CI will fail this branch, because scripts/shard-timings.json has no time for ${files.join(", ")}. The push goes ahead. Slice a test that iterates the stories or pages (slicedSuites, test/slice.ts), or ${howToTime(files, args[0])}`);
+    return 0;
+  }
   if (command === "time") {
     // One argument may hold several paths, as the workflow's input does.
     const files = args.join(" ").split(/[\s,]+/).filter(Boolean);
@@ -502,7 +528,7 @@ function main([command, ...args]) {
     if (items > 0) console.log(`Wrote ${relative(root, storyCostsFile)}: ${items} story and page costs.`);
     return 0;
   }
-  console.error("Usage: node scripts/shard.mjs scripts <index>/<count> | scripts-browser [<index>/<count>] | e2e <index>/<count> [<path>...] | install <index>/<count> <app> | install-e2e <index>/<count> <app> | plan <kind> <count> | refresh <dir> [--only <file>...] | time <file>...");
+  console.error("Usage: node scripts/shard.mjs scripts <index>/<count> | scripts-browser [<index>/<count>] | e2e <index>/<count> [<path>...] | install <index>/<count> <app> | install-e2e <index>/<count> <app> | plan <kind> <count> | refresh <dir> [--only <file>...] | time <file>... | untimed [<branch>]");
   return 2;
 }
 
