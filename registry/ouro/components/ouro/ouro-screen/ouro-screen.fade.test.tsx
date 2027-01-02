@@ -212,6 +212,23 @@ describe("OuroScreen's fade between pages", () => {
     expect(onEvent.mock.calls.map(([{ event }]) => event)).toEqual(["change", "press"]);
   });
 
+  it("keeps the text of a field whose page comes back before it has gone", async () => {
+    const form = screen("Form", {}, [node("name", "Screen.TextField", { label: "Name", text: "" })]);
+    const field = () => pageOf("Form").querySelector("input")!;
+    await show(form);
+    await act(() => userEvent.fill(field(), "Kip"));
+    await show(screen("One"));
+    hold();
+    await show(form);
+    hold();
+    expect(field().value).toBe("Kip");
+    await show(screen("One"));
+    await end();
+    await show(form);
+    hold();
+    expect(field().value).toBe("");
+  });
+
   it("leaves a page where it was scrolled to, starts the new one at its top, and brings the first back to its place", async () => {
     await show(tall("One"));
     window.scrollTo(0, 700);
