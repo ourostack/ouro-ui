@@ -13,8 +13,8 @@
   "windows": {
     "name": "Ouro UI for Windows",
     "repository": "https://github.com/ourostack/ouro-ui-windows",
-    "release": "0.30.0",
-    "releaseUrl": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.30.0",
+    "release": "0.35.0",
+    "releaseUrl": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0",
     "readme": "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md",
     "packageLine": "dotnet add package Ouro.UI.Windows",
     "targetFramework": "net10.0-windows10.0.26100",
@@ -23,7 +23,7 @@
       "says": "from v0.12.1 on, so there is nothing to sign in to and no token"
     },
     "generateLine": "dotnet build -t:OuroActions",
-    "attestLine": "gh attestation verify Ouro.UI.Windows.0.30.0.nupkg --repo ourostack/ouro-ui-windows",
+    "attestLine": "gh attestation verify Ouro.UI.Windows.0.35.0.nupkg --repo ourostack/ouro-ui-windows",
     "generated": [
       "OuroActions.g.cs",
       "app-actions.json",
