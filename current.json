@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T17:01:14.574Z",
+  "generatedAt": "2027-01-02T17:16:14.690Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
-      "tag": "v1.3.1520",
-      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1520"
+      "tag": "v1.3.1521",
+      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.1521"
     },
     "core": {
       "name": "Ouro UI core",
@@ -24,8 +24,8 @@
     },
     "android": {
       "name": "Ouro UI for Android",
-      "tag": "v0.38.1",
-      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.38.1"
+      "tag": "v0.39.0",
+      "url": "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.39.0"
     }
   },
   "installations": 3,
@@ -39,7 +39,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1514",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -53,7 +53,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1514",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         },
         {
@@ -92,7 +92,7 @@
           "follows": "web",
           "current": "commit 933efae",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -106,7 +106,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1516",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         },
         {
@@ -121,7 +121,7 @@
           "follows": "web",
           "current": "commit c5a1589",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         },
         {
@@ -129,7 +129,7 @@
           "follows": "web",
           "current": "commit c5a1589",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -143,7 +143,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1515",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -174,7 +174,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1518",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -189,7 +189,7 @@
           "follows": "web",
           "current": "commit aea5010",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         },
         {
@@ -219,7 +219,7 @@
           "follows": "web",
           "current": "commit aea5010",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -241,7 +241,7 @@
           "follows": "web",
           "current": "commit fc5c170",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -249,28 +249,28 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "skipped",
+      "state": "scheduled",
       "pins": [
         {
           "file": "app/project.yml",
           "follows": "apple",
-          "current": "1.30.0",
+          "current": "1.30.1",
           "latest": "v1.30.1",
-          "behind": true
+          "behind": false
         },
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.42",
+          "current": "v1.18.44",
           "latest": "v1.18.44",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 49bcd98",
+          "current": "commit 169f658",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -284,14 +284,14 @@
           "file": "app/build.gradle.kts",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.38.1",
+          "latest": "v0.39.0",
           "behind": true
         },
         {
           "file": "gradle/libs.versions.toml",
           "follows": "android",
           "current": "0.25.1",
-          "latest": "v0.38.1",
+          "latest": "v0.39.0",
           "behind": true
         }
       ],
@@ -388,7 +388,7 @@
           "follows": "web",
           "current": "commit 9e60c54",
           "label": "the 31 Dec build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -430,7 +430,7 @@
           "follows": "web",
           "current": "commit 169f658",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         },
         {
@@ -481,7 +481,7 @@
           "follows": "web",
           "current": "commit 169f658",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -498,7 +498,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1514",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -512,7 +512,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1519",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -526,14 +526,14 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1513",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         },
         {
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
           "current": "0.37.0",
-          "latest": "v0.38.1",
+          "latest": "v0.39.0",
           "behind": true
         },
         {
@@ -574,7 +574,7 @@
           "follows": "web",
           "current": "commit 3070a44",
           "label": "the 2 Jan build",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -588,7 +588,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1517",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         }
       ],
@@ -623,7 +623,7 @@
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
           "current": "v1.3.1514",
-          "latest": "v1.3.1520",
+          "latest": "v1.3.1521",
           "behind": true
         },
         {
