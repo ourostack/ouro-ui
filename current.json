@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T14:55:47.403Z",
+  "generatedAt": "2027-01-02T15:10:26.111Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -168,7 +168,7 @@
     },
     {
       "repo": "ourostack/factory",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -178,7 +178,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2183,
+        "url": "https://github.com/ourostack/factory/pull/2183"
+      }
     },
     {
       "repo": "ourostack/flow-review",
@@ -598,27 +601,24 @@
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "Package.swift",
           "follows": "apple",
-          "current": "1.29.0",
+          "current": "1.30.0",
           "latest": "v1.30.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "Spoonjoy.xcodeproj/project.pbxproj",
           "follows": "apple",
-          "current": "1.29.0",
+          "current": "1.30.0",
           "latest": "v1.30.0",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1021,
-        "url": "https://github.com/spoonjoy/spoonjoy-apple/pull/1021"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-v2",
