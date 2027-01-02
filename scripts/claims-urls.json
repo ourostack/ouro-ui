@@ -223,10 +223,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-windows/blob/8d82bc4a0b14178a72ec1fcede7268d2c00991c7/core-provenance.json": {
-    "status": 200,
-    "checked": "2027-01-02"
-  },
   "https://firebase.google.com/docs/test-lab/usage-quotas-pricing": {
     "status": 200,
     "checked": "2026-12-14"
@@ -266,10 +262,6 @@
   "https://github.com/nvaccess/nvda/issues/8971": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/blob/8d82bc4a0b14178a72ec1fcede7268d2c00991c7/.github/workflows/ci.yml#L37-L48": {
-    "status": 200,
-    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/2a2349bb3b689d665d2c58a061e8f20d25fc8232/README.md": {
     "status": 200,
@@ -350,10 +342,6 @@
   "https://github.com/ourostack/ouro-ui-windows/blob/112365f807dd3a446343a16dc8e4edd7c072d17a/LICENSE": {
     "status": 200,
     "checked": "2026-12-28"
-  },
-  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0": {
-    "status": 200,
-    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui-android/blob/e38acea984aa202707f6a0c8ea9c6fd889aabf1f/README.md#L83": {
     "status": 200,
@@ -518,6 +506,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/c9a84aff2ec71b92981d70595df3158f7ba2c4d0/Sources/OuroHX/Motion/OuroMotion.swift#L43-L47": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/43e6ee8d45a6e35149c248731e093f61d7f9b4fb/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/Package.swift#L1-L9": {
     "status": 200,
@@ -1307,6 +1299,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.37.0": {
+    "status": 200,
+    "checked": "2027-01-02"
+  },
   "https://github.com/vitejs/vite/issues/15012": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1522,6 +1518,10 @@
   "https://www.w3.org/TR/css-transitions-1/#starting": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-windows/blob/43e6ee8d45a6e35149c248731e093f61d7f9b4fb/.github/workflows/ci.yml#L37-L48": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://www.w3.org/TR/event-timing/": {
     "status": 200,
