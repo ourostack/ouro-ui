@@ -515,6 +515,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.44": {
+    "status": 200,
+    "checked": "2027-01-02"
+  },
   "https://github.com/ourostack/ouro-ui-apple/blob/d096f5f2ac6ada9fcb5fafcd531f287401880d2e/README.md#agent-composed-ui-a2ui": {
     "status": 200,
     "checked": "2026-12-14"
@@ -550,6 +554,10 @@
   "https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-core/blob/7db6f07b8967016041098f85e1597639954bb8de/parity.json": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/src/Ouro.UI.Windows/Ouro.UI.Windows.csproj": {
     "status": 200,
@@ -942,10 +950,6 @@
   "https://github.com/ourostack/ouro-ui-android/blob/040ec32d8d6839bce751395420704f55b2f47b88/LICENSE": {
     "status": 200,
     "checked": "2026-12-28"
-  },
-  "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.18.43": {
-    "status": 200,
-    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui/actions/runs/49089516094/job/151005519016": {
     "status": 200,
@@ -1410,10 +1414,6 @@
   "https://vite.dev/config/server-options.html#server-hmr": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-core/blob/30bc4512bfc25ec1f96ce2f62fcbc90fea44f5aa/parity.json": {
-    "status": 200,
-    "checked": "2027-01-02"
   },
   "https://vite.dev/guide/env-and-mode": {
     "status": 200,

@@ -2081,6 +2081,7 @@ jobs:
           config: .github/ouro-check.json
           artifact: design-check
           install-browser: "false"
+          args: --large-text
   feel-gate:
     # Ouro Feel's layout-stability sweep (feel/stability.mts) over the stories, in Chromium and WebKit, in jobs side by
     # side, failing only on findings for the measures scripts/feel-gate.mjs gates (`gatedMeasures`, focusRingDrops), or
