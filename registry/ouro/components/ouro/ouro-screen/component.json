@@ -3,7 +3,8 @@
   "components": ["ouro-screen"],
   "controls": {
     "ouro-screen": [
-      { "part": "button", "role": "button", "portal": false }
+      { "part": "button", "role": "button", "portal": false },
+      { "part": "refresh", "role": "button", "portal": false }
     ]
   }
 }

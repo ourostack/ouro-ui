@@ -7,14 +7,14 @@
     "treeCoreTag": "v1.17.27"
   },
   "windows": {
-    "tag": "v0.28.1",
-    "commit": "bdacededbd7cfa0a2253fdd15bd583edee226e12",
-    "coreTag": "v1.18.8",
-    "treeCoreTag": "v1.18.8"
+    "tag": "v0.35.0",
+    "commit": "6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f",
+    "coreTag": "v1.18.16",
+    "treeCoreTag": "v1.18.16"
   },
   "android": {
-    "tag": "v0.28.1",
-    "commit": "f7845d5b75937ebdaf2ece5b2ae6e3ff8f386184",
+    "tag": "v0.34.0",
+    "commit": "4a5bc94e75ad746c2ff9c49390df8a861bbdb375",
     "coreTag": "v1.18.12",
     "treeCoreTag": "v1.18.12"
   }

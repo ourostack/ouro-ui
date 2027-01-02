@@ -1,4 +1,4 @@
-import { JOB_ERRORS_BY_KIND, STORE_JOBS, type Job, type JobError, type Json } from "@/registry/ouro/lib/ouro/app-host-core";
+import { FRONT_JOBS, JOB_ERRORS_BY_KIND, STORE_JOBS, type Job, type JobError, type JobInputs, type Json, type SendOutcome } from "@/registry/ouro/lib/ouro/app-host-core";
 import type { stepAppHostModel } from "@/registry/ouro/lib/ouro/app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
@@ -10,14 +10,16 @@ type InboxRecord = InboxEntry & { order: number };
 type KeyRecord = { iv: Uint8Array<ArrayBuffer>; bytes: ArrayBuffer };
 
 const TIME_LIMITS: Record<string, number> = {
-  request: 30_000, "file-read": 10_000, "file-write": 30_000, "file-delete": 10_000, "setting-read": 10_000,
-  "setting-write": 10_000, "key-read": 10_000, "key-write": 10_000, random: 10_000, action: 30_000,
+  request: 30_000, "file-read": 10_000, "file-write": 30_000, "file-delete": 10_000, "file-list": 10_000, "setting-read": 10_000,
+  "setting-write": 10_000, "setting-delete": 10_000, "key-read": 10_000, "key-write": 10_000, "key-delete": 10_000, random: 10_000, action: 30_000,
 };
 const APP_JOB_LIMIT = 30_000;
 /** The longest delay setTimeout takes: https://developer.mozilla.org/en-US/docs/Web/API/Window/setTimeout#maximum_delay_value */
 export const LONGEST_TIMER = 2_147_483_647;
 const MOST_RANDOM_BYTES = 1_048_576;
 const OPEN_MS = 10_000;
+/** How long a browser has to say how a share ended after the person is back at the page. */
+const SHARE_SETTLE_MS = 1_000;
 
 /**
  * Why a job failed. An app's own handler throws one to choose the reason its brain hears.
@@ -190,15 +192,14 @@ export class BrowserStore {
     switch (job.kind) {
       case "file-read": return this.get(`file:${job.input.path}`, signal);
       case "file-write": return this.put(`file:${job.input.path}`, ownBytes(job.input.bytes), signal);
-      case "file-delete": return this.save(signal, async (data) => {
-        const key = `file:${job.input.path}`;
-        if (await result(data.getKey(key)) === undefined) throw new JobFailure("missing");
-        data.delete(key);
-      });
+      case "file-delete": return this.erase(`file:${job.input.path}`, signal);
+      case "file-list": return this.list(job.input.folder, signal);
       case "setting-read": return this.get(`setting:${job.input.key}`, signal);
       case "setting-write": return this.put(`setting:${job.input.key}`, job.input.value, signal);
+      case "setting-delete": return this.erase(`setting:${job.input.key}`, signal);
       case "key-read": return this.inTurn(() => this.readKey(job.input.key, signal));
       case "key-write": return this.inTurn(() => this.writeKey(job.input.key, ownBytes(job.input.bytes), signal));
+      case "key-delete": return this.inTurn(() => this.erase(`key:${job.input.key}`, signal));
       default: return Promise.reject(new JobFailure("unsupported"));
     }
   }
@@ -227,6 +228,29 @@ export class BrowserStore {
 
   private put(key: string, value: unknown, signal: AbortSignal): Promise<null> {
     return this.save(signal, (data) => { data.put(value, key); });
+  }
+
+  private erase(key: string, signal: AbortSignal): Promise<null> {
+    return this.save(signal, async (data) => {
+      if (await result(data.getKey(key)) === undefined) throw new JobFailure("missing");
+      data.delete(key);
+    });
+  }
+
+  /**
+   * The names of the files right in a folder.
+   *
+   * @claim "right in a folder" registry/ouro/lib/ouro/app-host-browser.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::an app's browser store > lists the files right in %o by name)
+   */
+  private list(folder: string, signal: AbortSignal): Promise<string[]> {
+    const start = `file:${folder === "" || folder.endsWith("/") ? folder : `${folder}/`}`;
+    // Every key that begins with `start` comes before the same words with their last character, `:` or `/`, one higher.
+    const after = start.slice(0, -1) + String.fromCharCode(start.charCodeAt(start.length - 1) + 1);
+    return this.transact("readonly", async (data) => {
+      // A key that is just `start` or `after` leaves no name here.
+      const keys = await result(data.getAllKeys(IDBKeyRange.bound(start, after)));
+      return keys.map((key) => (key as string).slice(start.length)).filter((name) => name !== "" && !name.includes("/"));
+    }, signal);
   }
 
   // The key's name is sealed in with it, so one key's bytes can't be passed off as another's.
@@ -304,6 +328,7 @@ export class LockTicket {
  */
 export type JobHandler = (input: Json, signal: AbortSignal) => Json | Promise<Json>;
 
+const opensPage = (job: Job): boolean => (FRONT_JOBS as readonly string[]).includes(job.kind);
 const changesStore = (job: Job): boolean => (STORE_JOBS as readonly string[]).includes(job.kind);
 const DAMAGE = ["DataError", "EncodingError", "NotReadableError", "OperationError", "UnknownError"];
 
@@ -331,13 +356,82 @@ function failure(job: Job, error: unknown): JobError {
 }
 
 /**
+ * Opens the browser's share sheet. A browser that never says how it ended is answered for once the person is back at the page.
+ *
+ * @claim "answered for once the person is back at the page" registry/ouro/lib/ouro/app-host-browser.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::an app's share and compose > ends a share the browser never answers once the person %s)
+ */
+async function openShare({ text, url, subject }: JobInputs["share"], signal: AbortSignal): Promise<SendOutcome> {
+  // Only a secure page in a browser that shares has this.
+  if (typeof navigator.share !== "function") throw new JobFailure("unsupported");
+  const sharing = navigator.share({
+    ...(text === undefined ? {} : { text }), ...(url === undefined ? {} : { url }), ...(subject === undefined ? {} : { title: subject }),
+  });
+  const over = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const back = new Promise<SendOutcome>((resolve) => {
+    const opened = performance.now();
+    const listen = (target: EventTarget, type: string, heard: () => void) => target.addEventListener(type, () => {
+      // The press that asked for it can still be going on, and the sheet takes a moment to cover the page.
+      if (performance.now() - opened >= SHARE_SETTLE_MS) heard();
+    }, { signal: over.signal, capture: true });
+    const soon = () => { if (!document.hidden) timer ??= setTimeout(() => resolve("unknown"), SHARE_SETTLE_MS); };
+    listen(window, "focus", soon);
+    listen(document, "visibilitychange", soon);
+    // An open sheet takes every press, so one that reaches the page comes after it has gone.
+    for (const type of ["pointerdown", "keydown"]) listen(window, type, () => resolve("unknown"));
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      over.abort();
+    });
+  });
+  try {
+    return await Promise.race([back, sharing.then(
+      // The browser says only that something was picked.
+      () => "unknown" as const,
+      (error: unknown) => {
+        if ((Object(error) as { name?: unknown }).name === "AbortError") return "closed" as const;
+        throw error;
+      },
+    )]);
+  } finally {
+    clearTimeout(timer);
+    over.abort();
+  }
+}
+
+/**
+ * The link that opens a text, or an email when it goes to an email address. It's encoded, so no words in it can add a field.
+ *
+ * @claim "no words in it can add a field" registry/ouro/lib/ouro/app-host-browser.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-browser.test.ts::an app's share and compose > opens a message with no field but its own: %o)
+ */
+function composeLink({ text, to = "", subject }: JobInputs["compose"]): string {
+  if (to.includes("@")) {
+    // Email ends its lines with both: https://www.rfc-editor.org/rfc/rfc6068#section-5
+    const encode = (words: string) => encodeURIComponent(words.replace(/\r\n|\r|\n/g, "\r\n"));
+    return `mailto:${encode(to).replaceAll("%40", "@")}?${subject === undefined ? "" : `subject=${encode(subject)}&`}body=${encode(text)}`;
+  }
+  // iPhones look for the words after an `&` and Android after a `?`, and both read this.
+  return `sms:${encodeURIComponent(to.replaceAll(" ", "")).replaceAll("%2B", "+")}?&body=${encodeURIComponent(text)}`;
+}
+
+function openCompose(input: JobInputs["compose"]): SendOutcome {
+  // A browser ignores a link like this without a press, and doesn't say so. An older one can't be asked.
+  // Stryker disable next-line StringLiteral: a reason core doesn't list for the job is answered as "refused"
+  if ((navigator.userActivation as UserActivation | undefined)?.isActive === false) throw new JobFailure("refused");
+  const link = document.createElement("a");
+  link.href = composeLink(input);
+  link.click();
+  return "unknown";
+}
+
+/**
  * Runs the jobs a brain asks for. `generation` is one brain's lifetime: a new brain may use an old one's job ids.
  *
  * @internal
  */
 export class BrowserJobs {
   /** `over` resolves when the job has ended, or has been stopped and can't change the store. `late` is true once its time is up. */
-  private readonly running = new Map<string, { job: Job; generation: number; stop: AbortController; timer: ReturnType<typeof setTimeout>; late: boolean; over: Promise<void> }>();
+  private readonly running = new Map<string, { job: Job; generation: number; stop: AbortController; timer: ReturnType<typeof setTimeout> | undefined; late: boolean; over: Promise<void> }>();
   private readonly options: {
     store: BrowserStore;
     actions?: Record<string, JobHandler>;
@@ -352,7 +446,8 @@ export class BrowserJobs {
   constructor(options: BrowserJobs["options"]) {
     this.options = options;
     for (const [kind, limit] of Object.entries(options.timeLimits ?? {})) {
-      if (!this.capabilities().includes(kind)) throw new RangeError(`No job of kind ${kind} to limit`);
+      // A person may look at the system's page for as long as they like.
+      if (!this.capabilities().includes(kind) || (FRONT_JOBS as readonly string[]).includes(kind)) throw new RangeError(`No job of kind ${kind} to limit`);
       if (!(limit > 0 && limit <= LONGEST_TIMER)) throw new RangeError(`The time limit for ${kind} must be from 1 to ${LONGEST_TIMER} milliseconds`);
     }
   }
@@ -374,10 +469,14 @@ export class BrowserJobs {
     const stopped = new Promise<void>((resolve) => {
       stop.signal.addEventListener("abort", () => { void this.options.store.stopped(stop.signal).then(resolve); });
     });
-    const ended = Promise.resolve().then(() => {
-      stop.signal.throwIfAborted();
-      return this.run(job, stop.signal);
-    }).then(
+    const begun = opensPage(job)
+      // At once, while the browser still counts the press that asked for it.
+      ? new Promise((resolve) => { resolve(this.run(job, stop.signal)); })
+      : Promise.resolve().then(() => {
+        stop.signal.throwIfAborted();
+        return this.run(job, stop.signal);
+      });
+    const ended = begun.then(
       (value) => end({ ok: true, value }),
       (error: unknown) => {
         // An app's own code failed in a way it didn't name, which its brain can't be told.
@@ -387,7 +486,7 @@ export class BrowserJobs {
       },
     );
     const limit = this.options.timeLimits?.[job.kind] ?? TIME_LIMITS[job.kind] ?? APP_JOB_LIMIT;
-    const timer = setTimeout(() => {
+    const timer = opensPage(job) ? undefined : setTimeout(() => {
       running.late = true;
       this.options.timeUp(job.id, generation);
     }, limit);
@@ -406,10 +505,10 @@ export class BrowserJobs {
     if (this.running.get(key) === running) this.running.delete(key);
   }
 
-  /** Lets saves and `finish` jobs end, and stops the others and what is already late. The owner still cancels one whose time is up after this. */
+  /** Lets saves and `finish` jobs end, and stops the others, a share and what is already late. The owner still cancels one whose time is up after this. */
   async end(): Promise<void> {
     await Promise.all([...this.running.values()].map(({ job, generation, late, over }) =>
-      !late && (job.finish || changesStore(job)) ? over : this.cancel(job.id, generation)));
+      !late && (changesStore(job) || (job.finish && !opensPage(job))) ? over : this.cancel(job.id, generation)));
   }
 
   /** Ends once the running jobs that change the store have ended. */
@@ -442,6 +541,8 @@ export class BrowserJobs {
       for (let from = 0; from < bytes.length; from += 65_536) crypto.getRandomValues(bytes.subarray(from, from + 65_536));
       return bytes;
     }
+    if (job.kind === "share") return openShare(job.input, signal);
+    if (job.kind === "compose") return openCompose(job.input);
     const handlers = job.kind === "action" ? this.options.actions : this.options.appJobs;
     const name = job.kind === "action" ? job.input.name : job.kind;
     if (job.kind !== "action" && !job.kind.startsWith("App.")) return this.options.store.perform(job, signal);

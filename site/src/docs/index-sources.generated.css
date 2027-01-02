@@ -47,6 +47,12 @@
 @source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/action-reports.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-device.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-runtime.ts";
 @source not "../../../registry/ouro/lib/ouro/early-input.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
@@ -87,8 +93,6 @@
 @source not "call-demo.tsx";
 @source not "call-surface.tsx";
 @source not "chat-demo.tsx";
-@source not "demos/groceries.brain.ts";
-@source not "demos/groceries.worker.ts";
 @source not "demos/inspector.demo.tsx";
 @source not "demos/install-prompt.demo.tsx";
 @source not "demos/level-meter.demo.tsx";

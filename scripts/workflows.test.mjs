@@ -18,6 +18,7 @@ import { entryProblems, expandInstallAliases, expiredWarning, failedPull, failed
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
+import { howToTime } from "./shard.mjs";
 import { WINDOW, dispatchTitle } from "./sr-revert.mjs";
 import { treeFiles } from "./tree.mjs";
 
@@ -1686,7 +1687,7 @@ test("Time tests, which the shard check names for a test with no time, runs by h
   assert.match(times, /^ {10}FILES: \$\{\{ inputs\.files \}\}\n {8}run: node scripts\/shard\.mjs time "\$FILES"$/m);
   assert.equal(times.split("inputs.files").length, 2);
   assert.match(times, /if: steps\.time\.outcome == 'success'\n {8}uses: [^\n]+\n {8}with:\n {10}name: timings\n {10}path: \.tmp\/timings\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error/);
-  assert.match(readFileSync(join(root, "scripts/shard.test.mjs"), "utf8"), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
+  assert.match(howToTime(["test/new.test.tsx"]), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
 });
 
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {
@@ -2726,7 +2727,7 @@ test("every job that reads the plan runs whatever happened to it, and runs every
 
 /** The values of a matrix key in a job's block, or undefined. */
 const matrixValues = (block, key) =>
-  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))?(?: && !startsWith\\(github\\.head_ref, 'release/'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
+  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\((?:needs\\.plan\\.outputs\\.\\w+ \\|\\| )?\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))?(?: && !startsWith\\(github\\.head_ref, 'release/'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[([^\\]]*)\\]'\\) \\}\\}$`, "m")))?.[1]
     .split(",")
     .map((value) => value.trim().replace(/^"(.*)"$/, "$1"));
 
@@ -2744,7 +2745,7 @@ function checkNames(block, id) {
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
   const excluded = [...(block.split(/^ {8}exclude:\n/m)[1] ?? "").matchAll(/^ {10}- (\w+): (\S+)\n {12}(\w+): (\S+)$/gm)].map(([, k1, v1, k2, v2]) => ({ [k1]: v1, [k2]: v2 }));
   combinations = combinations.filter((combination) => !excluded.some((exclusion) => Object.entries(exclusion).every(([key, value]) => combination[key] === value)));
-  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}", "18").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
+  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }}", "22").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
 }
 
 /** The condition of every job a push whose tree already passed skips (the plan's `tested`, scripts/ci-proof.mjs). */
@@ -3049,7 +3050,7 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
   assert.match(block, /^ {4}name: design \(\$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\)$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.design_matrix\) \}\}$/m);
   // The check itself, through the repository's action, on the build, with the waivers file and no way to pass a finding.
-  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}pages: \$\{\{ needs\.plan\.outputs\.design_pages \}\}\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n/);
+  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}pages: \$\{\{ needs\.plan\.outputs\.design_pages \}\}\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n {10}artifact: design-check\n {10}install-browser: "false"\n {10}args: --large-text$/);
   assert.doesNotMatch(block, /continue-on-error/);
   assert.doesNotMatch(block, /pnpm site:build/);
   // The plan decides whether its runners start at all (scripts/ci-relevance.mjs screens): without a
@@ -3193,8 +3194,11 @@ test("the themes shards pass as not affected when a pull request changes no comp
   const later = block.slice(block.indexOf("name: Is any story affected?")).split(/\n {6}- /).slice(1);
   for (const step of later) assert.match(step, /^if: steps\.affected\.outputs\.run == 'true'$/m, step);
   const scan = stepScript(block, "Theme scans");
-  assert.match(runStep(scan, { FULL: "true", SHARD: "2" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=unset/);
-  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "2" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=checkbox$/m);
+  assert.match(runStep(scan, { FULL: "true", SHARD: "2", SHARDS: "6" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=unset/);
+  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "2", SHARDS: "6" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=checkbox$/m);
+  // A push the plan narrowed runs fewer shards, which divide the stories by their own count.
+  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "1", SHARDS: "1" }).calls, /CALL pnpm test:themes --shard=1\/1\nOURO_STORIES=checkbox$/m);
+  assert.match(block, /^ {10}SHARDS: \$\{\{ strategy\.job-total \}\}$/m);
 });
 
 test("the conformance shards run only the checks' proofs on the first shard when a pull request changes no component, and check only the selected stories, every nth per shard", () => {
@@ -3334,7 +3338,7 @@ test("ci-budget reads the sweep timings only when the sweeps ran, so a run that 
   const block = ciJobs()["ci-budget"];
   const steps = block.split("\n      - ").filter((step) => /timings-sweeps-|scripts\/waivers\.mjs \.tmp/.test(step));
   assert.equal(steps.length, 2);
-  for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' \}\}/);
+  for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' && needs\.plan\.outputs\.sweep_engine == '' \}\}/);
 });
 
 test("ci-budget skips the upload before checkout and keeps this attempt's timings even when the budget fails", () => {
@@ -3416,7 +3420,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   const block = jobs["e2e-shard"];
   const count = shardCount(block);
   assert.match(block, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  assert.match(block, /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10\]' \|\| '\[1,2,3\]'\)/);
+  assert.match(block, /fromJSON\(needs\.plan\.outputs\.e2e_shards \|\| \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10\]' \|\| '\[1,2,3\]'\)/);
   const script = stepScript(block, "End-to-end specs");
   // A full run: the spec files the shard's measured share holds (the stand-in for node prints two).
   const full = runStep(script, { FULL: "true", SHARD: "1/3" });
@@ -3466,7 +3470,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   assert.ok(sweeps.every((share) => share.length > 0));
   assert.match(jobs["sweep-shard"], /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
   assert.deepEqual(matrixValues(jobs["sweep-shard"], "shard"), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"]);
-  assert.match(jobs["sweep-shard"], /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
+  assert.match(jobs["sweep-shard"], /fromJSON\(needs\.plan\.outputs\.sweep_shards \|\| \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
 });
 
 test("an install shard's Install test step ends a hang in 12 minutes (25 when it builds the app itself), after a watchdog names what was running and its report is uploaded", () => {
@@ -4678,9 +4682,9 @@ test("a pull request that changes nothing the browser tests read skips the brows
 
 test("the plan names the design shards' pages and count: every page in a full run's shards off a pull request into main and on a change to ci.yml, a subset only from scripts/design-pages.mjs", () => {
   const jobs = ciJobs();
-  assert.match(jobs.plan, /^ {6}design_pages: \$\{\{ steps\.design-pages\.outputs\.pages \}\}$/m);
-  assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
-  assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_pages: \$\{\{ steps\.push\.outputs\.design_pages \|\| steps\.design-pages\.outputs\.pages \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.push\.outputs\.design_shards \|\| steps\.design-pages\.outputs\.shards \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.push\.outputs\.design_matrix \|\| steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
   assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 28\n *else\n +node scripts\/design-pages\.mjs --full 6/);
   assert.match(decide, /git diff --name-only "\$BASE" HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 28/);

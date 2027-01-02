@@ -17,18 +17,18 @@ function recipe(): Brain {
   let link: string | null = null;
   return (message) => {
     if (message.type === "start") link = message.link;
-    if (message.type === "start") return { v: 2, jobs: [{ id: "read", kind: "setting-read", input: { key: "saved" } }] };
+    if (message.type === "start") return { v: 3, jobs: [{ id: "read", kind: "setting-read", input: { key: "saved" } }] };
     if (message.type === "event") {
       saved = !saved;
-      return { v: 2, tree: screen(saved), jobs: [{ id: `save-${message.now}`, kind: "setting-write", input: { key: "saved", value: saved } }] };
+      return { v: 3, tree: screen(saved), jobs: [{ id: `save-${message.now}`, kind: "setting-write", input: { key: "saved", value: saved } }] };
     }
     if (message.type === "errand") {
       saved = true;
-      return { v: 2, tree: screen(saved), errandsDone: [message.id], jobs: [{ id: `save-${message.now}`, kind: "setting-write", input: { key: "saved", value: saved } }] };
+      return { v: 3, tree: screen(saved), errandsDone: [message.id], jobs: [{ id: `save-${message.now}`, kind: "setting-write", input: { key: "saved", value: saved } }] };
     }
-    if (message.type !== "answer" || message.id !== "read") return { v: 2 };
+    if (message.type !== "answer" || message.id !== "read") return { v: 3 };
     saved = link === "save" || (message.result.ok && message.result.value === true);
-    return { v: 2, tree: screen(saved) };
+    return { v: 3, tree: screen(saved) };
   };
 }
 

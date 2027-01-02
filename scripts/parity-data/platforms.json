@@ -161,12 +161,13 @@
         "name": "OuroToast",
         "web": "toast"
       }
-    ]
+    ],
+    "pieces": []
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.28.1",
-    "commit": "f7845d5b75937ebdaf2ece5b2ae6e3ff8f386184",
+    "tag": "v0.34.0",
+    "commit": "4a5bc94e75ad746c2ff9c49390df8a861bbdb375",
     "components": [
       {
         "name": "OuroBadge",
@@ -213,6 +214,10 @@
         "web": "field"
       },
       {
+        "name": "OuroIdeasBoard",
+        "web": "ideas-board"
+      },
+      {
         "name": "OuroItem",
         "web": "item"
       },
@@ -227,6 +232,10 @@
       {
         "name": "OuroMessageList",
         "web": "message-list"
+      },
+      {
+        "name": "OuroPage",
+        "web": "page"
       },
       {
         "name": "OuroPageHeader",
@@ -297,6 +306,9 @@
         "web": "update-surface"
       }
     ],
+    "pieces": [
+      "turn"
+    ],
     "claims": [
       "announce.urgency",
       "contrast.text",
@@ -314,8 +326,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.28.1",
-    "commit": "bdacededbd7cfa0a2253fdd15bd583edee226e12",
+    "tag": "v0.35.0",
+    "commit": "6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f",
     "components": [
       {
         "name": "OuroBadge",
@@ -328,6 +340,10 @@
       {
         "name": "OuroCard",
         "web": "card"
+      },
+      {
+        "name": "OuroCentered",
+        "web": "centered"
       },
       {
         "name": "OuroCheckbox",
@@ -388,6 +404,10 @@
       {
         "name": "OuroNavButton",
         "web": "nav-button"
+      },
+      {
+        "name": "OuroPage",
+        "web": "page"
       },
       {
         "name": "OuroPageHeader",
@@ -458,9 +478,16 @@
         "web": "text-field"
       },
       {
+        "name": "OuroTwoPages",
+        "web": "two-pages"
+      },
+      {
         "name": "OuroUpdateSurface",
         "web": "update-surface"
       }
+    ],
+    "pieces": [
+      "turn"
     ],
     "claims": [
       "announce.urgency",

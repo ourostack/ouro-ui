@@ -32,9 +32,9 @@ export function groceries(): Brain {
     ...(asking ? [node("ask", "App.Confirm", { title: `Delete ${asking.name}?`, confirmLabel: "Delete", exact: true })] : []),
   ]);
 
-  const open = (): NormalReply => ({ v: 2, jobs: [{ id: "open", kind: "file-read", input: { path: FILE } }] });
+  const open = (): NormalReply => ({ v: 3, jobs: [{ id: "open", kind: "file-read", input: { path: FILE } }] });
   const save = (): Job[] => [{ id: `save-${++saves}`, kind: "file-write", input: { path: FILE, bytes: new TextEncoder().encode(JSON.stringify(list)) } }];
-  const show = (more: Partial<NormalReply> = {}): NormalReply => ({ v: 2, tree: screen(), canBack: asking !== undefined, ...more });
+  const show = (more: Partial<NormalReply> = {}): NormalReply => ({ v: 3, tree: screen(), canBack: asking !== undefined, ...more });
   const stopAsking = (): NormalReply => {
     const focus = `delete-${asking!.id}`;
     asking = undefined;
@@ -44,11 +44,11 @@ export function groceries(): Brain {
   const pressed = (event: Message & { type: "event" }): NormalReply => {
     if (event.id === "again") {
       if (problem === "open") return open();
-      return { v: 2, jobs: save() };
+      return { v: 3, jobs: save() };
     }
     if (event.id === "add") {
       const name = (event.value as { words: string }).words.trim();
-      if (!name) return { v: 2 };
+      if (!name) return { v: 3 };
       list = [...list, { id: Math.max(0, ...list.map(({ id }) => id)) + 1, name }];
       return show({ jobs: save(), say: `${name} added` });
     }
@@ -76,12 +76,12 @@ export function groceries(): Brain {
           return show();
         }
         // An older save says nothing of the newest list.
-        if (id !== `save-${saves}`) return { v: 2 };
+        if (id !== `save-${saves}`) return { v: 3 };
         problem = result.ok ? undefined : "save";
         return show();
       }
-      case "device": return message.change === "back" && asking ? stopAsking() : { v: 2 };
-      default: return { v: 2 };
+      case "device": return message.change === "back" && asking ? stopAsking() : { v: 3 };
+      default: return { v: 3 };
     }
   };
 }

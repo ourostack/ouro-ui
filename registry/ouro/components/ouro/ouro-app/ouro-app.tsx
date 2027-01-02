@@ -11,7 +11,7 @@ import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { brainInPage, type Brain } from "@/registry/ouro/lib/ouro/app-host-brain";
 import type { JobHandler } from "@/registry/ouro/lib/ouro/app-host-browser";
 import {
-  APP_HOST_VERSION, JOB_ERRORS_BY_KIND, STORE_JOBS, messageProblems, replyProblems, replyTreeProblems, stringifyAppHostJson,
+  APP_HOST_VERSION, FRONT_JOBS, JOB_ERRORS_BY_KIND, STORE_JOBS, messageProblems, replyProblems, replyTreeProblems, stringifyAppHostJson,
 } from "@/registry/ouro/lib/ouro/app-host-core";
 import type { AppHostProtocol } from "@/registry/ouro/lib/ouro/app-host-model";
 import { BrowserAppHost } from "@/registry/ouro/lib/ouro/app-host-runtime";
@@ -117,10 +117,10 @@ export type OuroAppProps = OuroAppOwnProps & (
 );
 
 const protocol = {
-  version: APP_HOST_VERSION, storeJobs: STORE_JOBS, jobKinds: Object.keys(JOB_ERRORS_BY_KIND), makeCatalog: screenCatalog,
+  version: APP_HOST_VERSION, storeJobs: STORE_JOBS, frontJobs: FRONT_JOBS, jobKinds: Object.keys(JOB_ERRORS_BY_KIND), makeCatalog: screenCatalog,
   checkMessage: messageProblems, checkReplyPart: replyProblems, checkReplyTree: replyTreeProblems, checkEvent: screenEventProblems,
   stringifyJson: stringifyAppHostJson,
-} as unknown as AppHostProtocol;
+} satisfies Record<keyof AppHostProtocol, unknown> as unknown as AppHostProtocol;
 
 const words = {
   inUseTitle: "Open in another tab",
@@ -367,7 +367,7 @@ function RunningApp(props: OuroAppProps): JSX.Element {
   useLayoutEffect(() => {
     if (!focus) return;
     const at = root.current!.querySelector<HTMLElement>(`[data-ouro-screen-id="${CSS.escape(focus.id)}"]`);
-    if (at) focusOn(at.hasAttribute("data-ouro-screen-slot") ? [...at.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? at.querySelector<HTMLElement>('[data-slot="ouro-screen-part"] > *') : at.querySelector<HTMLElement>(':scope > [data-slot="item-body"] [data-slot="item-select"]') ?? at);
+    if (at) focusOn(at.matches(holders) ? [...at.querySelectorAll<HTMLElement>(tabbable)].find(reachable) ?? at.querySelector<HTMLElement>('[data-slot="ouro-screen-part"] > *') : at.querySelector<HTMLElement>(':scope > [data-slot="item-body"] [data-slot="item-select"], :scope > [data-slot="ouro-screen-page-top"] h1, :scope > main') ?? at);
   }, [focus]);
 
   const carryOn = () => {
@@ -427,6 +427,9 @@ function AppPage({ title, reason, hasLink, carryingOn, onCarryOn, labels, fallba
     </div>
   );
 }
+
+/** What goes around a control, so focus goes to the control in it. */
+const holders = '[data-ouro-screen-slot], [data-slot="ouro-screen-otp-field"], [data-slot="ouro-screen-reaction"]';
 
 /** Focuses what can take focus as it is, and anything else, such as a heading, for this one time. */
 function focusOn(element: HTMLElement | null): void {

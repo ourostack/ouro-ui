@@ -24,3 +24,42 @@ test("an app's part keeps its text, its caret and the focus when it moves to ano
   await page.keyboard.type("six");
   await expect(note).toHaveValue("Buy six lemons");
 });
+
+for (const how of ["a press", "Return"]) {
+  test(`an app has all of the words typed just before ${how}`, async ({ page }) => {
+    await openStory(page, "display-ouroscreen--text-field-in-tree");
+    const screen = page.locator('[data-ouro="ouro-screen"]');
+    await screen.getByRole("textbox", { name: "Email or phone number" }).click();
+    await page.keyboard.type("sam@example.com");
+    if (how === "Return") await page.keyboard.press("Enter");
+    else await screen.getByRole("button", { name: "Send code" }).click();
+    await expect(screen.getByText("We sent a code to sam@example.com.")).toBeVisible();
+  });
+}
+
+test("an app hears a full code with no button to press, and clears a wrong one", async ({ page }) => {
+  await openStory(page, "display-ouroscreen--code-field-in-tree");
+  const screen = page.locator('[data-ouro="ouro-screen"]');
+  await screen.getByRole("textbox", { name: "Six-digit code" }).click();
+  await page.keyboard.type("111111");
+  await expect(screen.getByText("That code didn't match.")).toBeVisible();
+  await page.keyboard.type("123456");
+  await expect(screen.getByRole("heading", { name: "You're in" })).toBeVisible();
+});
+
+test("a page refreshes from its bar by keyboard, and somebody halfway down keeps their row", async ({ page }) => {
+  await openStory(page, "display-ouroscreen--page-own-color");
+  await expect(page).toHaveTitle("Market");
+  const row = page.getByText("Basket 10", { exact: true });
+  await page.evaluate(() => window.scrollTo(0, 500));
+  const before = (await row.boundingBox())!.y;
+  const refresh = page.getByRole("button", { name: "Look for new ones" });
+  await refresh.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status")).toHaveText("Refreshing");
+  await expect(page.getByText("Basket 26", { exact: true })).toBeAttached();
+  await expect(page.getByText("Basket 27", { exact: true })).not.toBeAttached();
+  expect(Math.abs((await row.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+  await expect(refresh).toBeFocused();
+  await expect(refresh).not.toHaveAttribute("aria-disabled");
+});

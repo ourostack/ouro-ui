@@ -53,7 +53,7 @@ function brainOf(answer: (message: Message) => Partial<NormalReply> | undefined)
   const got: Message[] = [];
   const brain: Brain = (message) => {
     got.push(structuredClone(message));
-    return { v: 2, ...answer(message) };
+    return { v: 3, ...answer(message) };
   };
   const kinds = () => got.map((message) => message.type === "device" ? `device ${message.change}` : message.type === "life" ? `life ${message.state}` : message.type);
   return { brain, got, kinds };
@@ -237,7 +237,7 @@ describe("OuroApp when it can't show a screen", () => {
   });
 
   it("offers a reload when the page is older than the shared code", async () => {
-    const { host } = await mount(app(appName(), () => ({ v: 2, unsupportedVersion: 2 }), { onReport: () => {} }));
+    const { host } = await mount(app(appName(), () => ({ v: 3, unsupportedVersion: 3 }), { onReport: () => {} }));
     await until(() => pageOf(host));
     expect(pageOf(host)!.getAttribute("data-ouro-app-page")).toBe("version");
     expect(host.textContent).toContain("This page is out of date");
@@ -298,9 +298,23 @@ describe("OuroApp keeps focus where a person is", () => {
     ["a heading, which takes no focus by itself", "title", "h2"],
     ["the first control in a part", "note", "[data-send]"],
     ["the button of a row", "maya", "[data-slot=item-select]"],
+    ["a text field", "email", "input[type=email]"],
+    ["the first box of a code", "code", "[data-ouro-otp-slot]"],
+    ["a reaction", "fire", "[data-slot=reaction]"],
   ])("moves it to %s when the app asks", async (_, focus, selector) => {
-    const { brain } = brainOf((message) => message.type === "start" ? { tree: stack(node("title", "Heading", { text: "List" }), button("one", "One"), button("two", "Two"), note, node("maya", "Screen.Item", { title: "Maya", pressable: true })) } : message.type === "event" ? { focus } : undefined);
+    const { brain } = brainOf((message) => message.type === "start" ? { tree: stack(node("title", "Heading", { text: "List" }), button("one", "One"), button("two", "Two"), note, node("maya", "Screen.Item", { title: "Maya", pressable: true }), node("email", "Screen.TextField", { label: "Email", type: "email" }), node("code", "Screen.OtpField", { label: "Code" }), node("fire", "Screen.Reaction", { label: "Fire", emoji: "🔥" })) } : message.type === "event" ? { focus } : undefined);
     const { host } = await mount(app(appName(), brain, own));
+    await until(() => at(host, "one"));
+    await press(at(host, "one"));
+    await until(() => document.activeElement === find(host, selector));
+  });
+
+  it.each([
+    ["title", {}, "h1"],
+    ["content, when its title is hidden", { hideTitle: true }, "main"],
+  ])("moves it to a page's %s when the app asks for the page", async (_, props, selector) => {
+    const { brain } = brainOf((message) => message.type === "start" ? { tree: node("orders", "Screen.Page", { title: "Orders", ...props }, [button("one", "One")]) } : message.type === "event" ? { focus: "orders" } : undefined);
+    const { host } = await mount(app(appName(), brain));
     await until(() => at(host, "one"));
     await press(at(host, "one"));
     await until(() => document.activeElement === find(host, selector));
@@ -325,7 +339,7 @@ describe("OuroApp keeps focus where a person is", () => {
   it("leaves it alone when it was elsewhere, and says the page's title", async () => {
     const outside = await mount(<button data-test-harness>Outside</button>);
     find(outside.host, "button").focus();
-    const { host } = await mount(app(appName(), () => ({ v: 2, unsupportedVersion: 2 }), { onReport: () => {} }));
+    const { host } = await mount(app(appName(), () => ({ v: 3, unsupportedVersion: 3 }), { onReport: () => {} }));
     await until(() => pageOf(host));
     expect(document.activeElement).toBe(find(outside.host, "button"));
     await until(live("This page is out of date"));
@@ -388,7 +402,7 @@ describe.skipIf(server.browser !== "chromium")("OuroApp and the page's memory", 
     const screen = () => stack(text(`Screen ${count}`), node(`only-${count}`, "Card", {}, [button(`next-${count}`, "Next")]));
     const { host } = await mount(app(appName(), (message) => {
       if (message.type === "event") count += 1;
-      return message.type === "start" || message.type === "event" ? { v: 2, tree: screen() } : { v: 2 };
+      return message.type === "start" || message.type === "event" ? { v: 3, tree: screen() } : { v: 3 };
     }));
     const old: WeakRef<object>[] = [];
     for (let turn = 0; turn < 200; turn += 1) {
@@ -407,8 +421,8 @@ describe.skipIf(server.browser !== "chromium")("OuroApp and the page's memory", 
     const { host, root } = await mount(null);
     for (let turn = 0; turn < 50; turn += 1) {
       const brain: Brain = (message) => message.type === "start"
-        ? { v: 2, tree: stack(button("one", "One")), jobs: [{ id: "save", kind: "file-write", input: { path: "list", bytes: new Uint8Array(100_000) } }] }
-        : { v: 2 };
+        ? { v: 3, tree: stack(button("one", "One")), jobs: [{ id: "save", kind: "file-write", input: { path: "list", bytes: new Uint8Array(100_000) } }] }
+        : { v: 3 };
       old.push(new WeakRef(brain));
       await act(async () => root.render(app(name, brain)));
       await until(() => at(host, "one"));

@@ -66,7 +66,7 @@ it("closes the question with the browser's back, and stays on the page", async (
 
 it("says when the list didn't open or a change isn't saved, and tries again", async () => {
   const brain = groceries();
-  const tell = async (message: object) => JSON.stringify(await brain({ v: 2, now: 0, ...message } as Message));
+  const tell = async (message: object) => JSON.stringify(await brain({ v: 3, now: 0, ...message } as Message));
   const answer = (id: string, error?: string) => tell({ type: "answer", id, result: error ? { ok: false, error } : { ok: true, value: new TextEncoder().encode('[{"id":1,"name":"Milk"}]') } });
   await tell({ type: "start" });
   expect(await answer("open", "locked")).toContain("Your list didn't open");

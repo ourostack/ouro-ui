@@ -81,6 +81,7 @@
 @source not "../../../registry/ouro/components/ouro/queue-dock";
 @source not "../../../registry/ouro/components/ouro/radio-group";
 @source not "../../../registry/ouro/components/ouro/reaction-bar";
+@source not "../../../registry/ouro/components/ouro/reaction-ring";
 @source not "../../../registry/ouro/components/ouro/read-receipt";
 @source not "../../../registry/ouro/components/ouro/relative-time";
 @source not "../../../registry/ouro/components/ouro/reorderable";
@@ -172,6 +173,7 @@
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/press-origin.ts";
 @source not "../../../registry/ouro/lib/ouro/row-hover.ts";
+@source not "../../../registry/ouro/lib/ouro/screen-place.ts";
 @source not "../../../registry/ouro/lib/ouro/scroll-header.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
 @source not "../../../registry/ouro/lib/ouro/show-more-fit.ts";
