@@ -363,6 +363,36 @@ describe("OuroScreen's page", () => {
     expect(at()).toBe(800);
   });
 
+  it("keeps the first row a person can see in place when the one right behind the bar grows", async () => {
+    await page.viewport(390, 600);
+    const photos = (tall: string) => [node("behind", "App.Photo", { tall }), ...["seen", "last"].map((id) => node(id, "App.Photo", { tall: "1000px" }))];
+    const { host, show } = await mount(<OuroScreen {...props(screen({ layout: "edge" }, photos("400px")))} />);
+    const box = (id: string) => host.querySelector(`[data-photo="${id}"]`)!.getBoundingClientRect();
+    window.scrollTo(0, 400);
+    expect(box("behind").bottom).toBe(part(host, "bar").getBoundingClientRect().bottom);
+    const before = box("seen").top;
+    await show(screen({ layout: "edge" }, photos("500px")));
+    expect(box("seen").top).toBe(before);
+  });
+
+  it("leaves the window where it is scrolled to when the same page is drawn again", async () => {
+    await page.viewport(390, 600);
+    const tree = screen({}, rows(0, 60));
+    const { show } = await mount(<OuroScreen {...props(tree)} />);
+    window.scrollTo(0, 700);
+    await show(tree, () => tree);
+    expect(window.scrollY).toBe(700);
+  });
+
+  it("leaves the window where it is scrolled to when one tree that isn't a page replaces another", async () => {
+    await page.viewport(390, 600);
+    const list = (id: string) => node(id, "Stack", {}, rows(0, 60));
+    const { show } = await mount(<OuroScreen {...props(list("list"))} />);
+    window.scrollTo(0, 700);
+    await show(list("another"));
+    expect(window.scrollY).toBe(700);
+  });
+
   it("gives way to a tree that isn't a page, and back, while the window is scrolled", async () => {
     await page.viewport(390, 600);
     const list = (from: number) => node("list", "Stack", {}, rows(from, 60));

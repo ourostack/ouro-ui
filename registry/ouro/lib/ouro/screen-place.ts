@@ -1,7 +1,7 @@
 import type { ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-/** A row, and where its top stood in the window. */
-interface Row { id: string; top: number }
+/** A row, and where it stood in the window. */
+interface Row { id: string; box: DOMRect }
 
 const pageOf = (tree: ComposedNode | undefined) => tree?.component === "Screen.Page" ? tree : undefined;
 
@@ -27,16 +27,15 @@ export function readPlace(screen: Element, before: ComposedNode | undefined, aft
   const page = pageOf(before);
   if (!page || pageOf(after)?.id !== page.id || window.scrollY <= 0) return null;
   const under = screen.querySelector('[data-slot="ouro-screen-page-bar"]')!.getBoundingClientRect().bottom;
-  return rowsIn(page, columnIn(screen)).flatMap(([id, element]) => {
-    const { top, bottom } = boxOf(element);
-    return bottom > under && top < window.innerHeight ? [{ id, top }] : [];
-  });
+  return rowsIn(page, columnIn(screen))
+    .map(([id, element]) => ({ id, box: boxOf(element) }))
+    .filter(({ box }) => box.bottom > under && box.top < window.innerHeight);
 }
 
 /** Puts the first of those rows that is still there back where it stood. @internal */
 export function keepPlace(screen: Element, tree: ComposedNode, place: Row[]): void {
   const rows = new Map(rowsIn(tree, columnIn(screen)));
-  for (const { id, top } of place) {
+  for (const { id, box: { top } } of place) {
     const box = rows.has(id) && boxOf(rows.get(id)!);
     // A part can be there and draw nothing, and then it stands nowhere.
     if (box && box.height > 0) return window.scrollBy({ top: box.top - top, behavior: "instant" });
