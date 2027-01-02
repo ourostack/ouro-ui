@@ -461,8 +461,8 @@ export function ScreenSheet({ node: { props: p }, label, there, onClose, onGone,
       side="bottom"
       snapPoints={stops[opened]}
       open={open}
-      onOpenChange={(next) => {
-        if (next || !open) return;
+      // Always a close: nothing in it opens it.
+      onOpenChange={() => {
         setAway(true);
         void onClose().then(() => setAway(false));
       }}

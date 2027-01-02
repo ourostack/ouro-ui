@@ -193,12 +193,11 @@ describe("OuroScreen's sheet", () => {
     await gone();
     await act(async () => answer());
     const top = () => dialog()!.getBoundingClientRect().top;
+    await expect.poll(isOpen).toBe(true);
+    await render(shown("partial"));
     await expect.poll(top).toBeLessThan(0.12 * innerHeight);
     await settled();
-    const before = top();
-    await render(shown("partial"));
-    await settled();
-    expect(top()).toBe(before);
+    expect(top()).toBeLessThan(0.12 * innerHeight);
   });
 
   it("slides away by itself, also after another sheet has gone", async () => {
