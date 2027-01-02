@@ -201,6 +201,8 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 
 - **Pending release (OuroScreen):** A hidden list returns to its kept offset when the part shows it, and a parent's own reorder keeps scroll and selection changes made just before it.[^upgrade-screen-places] A moved part's layout-effect scroll choice stays when deeper content arrives.[^upgrade-screen-effects]
 
+- **Pending release (OuroScreen main tabs):** [Choosing a native main tab shows its page before the app answers, and going back sends another select](registry/ouro/components/ouro/ouro-screen/ouro-screen.tabs.test.tsx "verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.tabs.test.tsx::OuroScreen's main tabs > shows a choice before its answer and sends another select when going back, ignoring the older answer)"). [Pages retain scroll and typed text through switches and an omitted page](registry/ouro/components/ouro/ouro-screen/ouro-screen.tabs.test.tsx "verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.tabs.test.tsx::OuroScreen's main tabs > keeps each page's document scroll and typed text through switches and an omitted page)"). [Page footers stay above main tabs, with document padding held only by the current page](registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx "verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > keeps a long page's footer above its main tabs and gives document padding only to the current page)").
+
 - **Pending release (AX X-ray):** State values moved between fields now count as unplanned writes, and the report names the changed field.[^upgrade-xray-state-fields]
 - **After v1.3.1472 (corners inside a control):** a control's corner is now the frame of what nests in it, so SegmentedControl's segments follow its track.[^upgrade-control-frame] If your stylesheet still has the old `@utility rounded-ouro-control`, add `--ouro-fr: var(--ouro-control-r)` to it after `--ouro-control-r`; without it the segments take the corner of the box around the control.
 
@@ -638,7 +640,9 @@ Components:
 `progress`,
 `queue-dock`,
 `radio-group`,
+`reaction`,
 `reaction-bar`,
+`reaction-ring`,
 `read-receipt`,
 `relative-time`,
 `reorderable`,
@@ -899,6 +903,8 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ColorSchemeToggle** — The dark mode control: it switches the app between light, dark and the system's scheme, and keeps the choice. [Docs](docs/ColorSchemeToggle.md)
 - **CopyButton** — A button that puts a piece of text on the clipboard: an API key, a link, a command. [Docs](docs/CopyButton.md)
 - **copyText** — Puts text on the clipboard: through the Clipboard API, or a text selection where the page may not use it (plain http, an older browser). [Docs](docs/copyText.md)
+- **Reaction** — An emoji button that reports whether it is the person's reaction. [Docs](docs/Reaction.md)
+- **ReactionRing** — A button that opens reactions around decorative content, or in a scrolling panel when space is short. [Docs](docs/ReactionRing.md)
 - **share** — Shares a link through the system's share sheet, or copies it where there is none, and says which happened. [Docs](docs/share.md)
 - **ShareButton** — A button that shares a link: through the system's share sheet where there is one (phones, Safari), and by copying it where there is not, when it says "Link copied" for two seconds and screen readers hear it once. [Docs](docs/ShareButton.md)
 - **ThemePicker** — The look chooser: each look's name in its own heading face and ink, on its own paper, ending in one flat square of its primary, so the name is the specimen. [Docs](docs/ThemePicker.md)

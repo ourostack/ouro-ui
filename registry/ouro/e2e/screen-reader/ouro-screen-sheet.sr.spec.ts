@@ -10,6 +10,8 @@ test("OuroScreen's sheet closes with the screen reader's press and returns to it
   const close = dialog.getByRole("button", { name: "Close", exact: true });
   await close.click();
   await expect(dialog).toHaveCount(0);
+  // The dismissing backdrop can outlive the dialog.
+  await expect(page.locator('[data-ouro="sheet-backdrop"]')).toHaveCount(0);
   await startReading(sr, page);
   const opener = page.getByRole("button", { name: "Choose a cookbook", exact: true });
   await heard(sr, () => opener.focus(), (phrase) => inOneSentence(phrase, nameAndRole("Choose a cookbook", "button")), '"Choose a cookbook", button');

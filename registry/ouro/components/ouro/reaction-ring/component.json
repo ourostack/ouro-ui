@@ -1,0 +1,13 @@
+{
+  "order": 2890,
+  "components": ["reaction-ring", "reaction"],
+  "controls": {
+    "reaction-ring": [
+      {"part": "trigger", "role": "button", "portal": false},
+      {"part": "close", "role": "button", "portal": true}
+    ],
+    "reaction": [
+      {"part": "root", "role": "button", "portal": false}
+    ]
+  }
+}

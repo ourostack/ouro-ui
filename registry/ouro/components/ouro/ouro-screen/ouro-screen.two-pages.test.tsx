@@ -217,6 +217,19 @@ describe("OuroScreen TwoPages", () => {
     expect(events).toEqual([]);
   });
 
+  it("hands focus to a bare main page when another pane hides and restores the previous control when it returns", async () => {
+    await page.viewport(1000, 700);
+    const tree = both();
+    tree.children[0]!.props.hideTitle = true;
+    await mount(tree);
+    const input = page.getByRole("textbox", { name: "Two", exact: true }).element();
+    input.focus();
+    await page.viewport(390, 700);
+    await expect.element(page.getByRole("main", { name: "First draft", exact: true })).toHaveFocus();
+    await page.viewport(1000, 700);
+    await expect.poll(() => document.activeElement).toBe(input);
+  });
+
   it("keeps real text, choices, caret, page scroll and node identity through hiding and main order changes", async () => {
     await page.viewport(1000, 700);
     const { host, render } = await mount(both());

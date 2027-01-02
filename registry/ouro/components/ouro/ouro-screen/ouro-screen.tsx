@@ -10,6 +10,8 @@ import { DescriptionList } from "@/registry/ouro/components/ouro/description-lis
 import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
 import { ScreenConfirmDialog, ScreenPage, ScreenSheet, ScreenTab, ScreenToasts } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
+import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
+import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Spinner } from "@/registry/ouro/components/ouro/spinner/spinner";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
@@ -24,7 +26,7 @@ import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { resolveFoldPosture, type OuroFoldHinge, type OuroFoldRegion } from "@/registry/ouro/lib/ouro/fold-posture";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
-import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
+import { keepPlace, pageParts, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useScreenKeyboard } from "@/registry/ouro/lib/ouro/use-screen-keyboard";
 
@@ -101,7 +103,7 @@ const tones: Record<string, "primary" | "success" | "warning" | "destructive"> =
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.TabView", "Screen.Tab", "Screen.TwoPages", "Screen.Toast", "Screen.ConfirmDialog", "Screen.Sheet"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.TabView", "Screen.Tab", "Screen.TwoPages", "Screen.Toast", "Screen.ConfirmDialog", "Screen.Sheet", "Screen.ReactionRing", "Screen.Reaction"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -516,9 +518,13 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * Use `ComposedSurface` instead for a card an agent sends.
  *
  * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
- * sets the document's title and `theme-color`.
+ * sets the document's title and `theme-color`. Its `footer` stays at the bottom of the window, above an on-screen
+ * keyboard, and comes after the rest of the page when it would leave less than half of the window for that.
  * A root `Screen.TabView` holds the app's main pages. Choosing a tab shows its page before `onEvent` answers,
  * and going back sends another `select`. Keep the app's newest tree in every answer.
+ * @claim "Its `footer` stays at the bottom of the window" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > is at the bottom from margin to margin when everything fits, and doesn't move when what is above it grows)
+ * @claim "above an on-screen keyboard" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > with an on-screen keyboard > sits on the keyboard, also while what shows of the window moves, and goes back down with it)
+ * @claim "comes after the rest of the page when" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > with an on-screen keyboard > comes after the rest on a phone on its side, at the bottom when little is there, and keeps a press in progress)
  * @claim "Choosing a tab shows its page before `onEvent` answers, and going back sends another `select`." registry/ouro/components/ouro/ouro-screen/ouro-screen.tabs.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.tabs.test.tsx::OuroScreen's main tabs > shows a choice before its answer and sends another select when going back, ignoring the older answer)
  * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
  * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
@@ -754,7 +760,7 @@ function withoutNodes(node: ComposedNode, leave: (node: ComposedNode) => boolean
 }
 
 // React keeps a component's state only while its parent stays the same, and a screen's tree may give a part another
-// parent. So the tree draws a slot where each `App.` part goes, and the parts themselves are one flat list, keyed by
+// parent. So the tree draws a slot for each app part and reaction ring, and the parts themselves are one flat list, keyed by
 // node id. Each part's element is moved into its slot before any part's layout effects run. React never adds, moves or
 // removes that element itself: it only handles the hidden div it started in. A portal for each part would
 // keep the state too, but React would then tell handlers around the screen of one click once for every part around it.
@@ -768,7 +774,7 @@ function ScreenDrawing({ drawing, send, sendTyped, close, pendingClose, parts, s
     if (drawing.tree.component !== "Screen.TabView") showTab(null);
   }, [drawing, showTab]);
   if (drawing.tree.component === "Screen.TabView") return <><div ref={measure} data-slot="ouro-screen-room-measure" className="contents" /><ScreenToasts key="toasts" tree={drawing.tree} emit={(message) => void send(message, drawing)} /><TabsDrawing key={drawing.tree.id} pen={pen} live={live} /></>;
-  const drawn = appNodes(drawing.tree);
+  const drawn = keptNodes(drawing.tree);
   return <>
     <div ref={measure} data-slot="ouro-screen-room-measure" className="contents" />
     <ScreenToasts key="toasts" tree={drawing.tree} emit={(message) => void send(message, drawing)} />
@@ -885,7 +891,9 @@ const drawnInTab = (drawing: Drawing, tab: string, owners: ReadonlyMap<string, s
 });
 
 function pageWithoutMovedNodes(node: ComposedNode, tab: string, owners: ReadonlyMap<string, string>): ComposedNode {
-  return { ...node, children: node.children.filter((child) => !owners.has(child.id) || owners.get(child.id) === tab).map((child) => pageWithoutMovedNodes(child, tab, owners)) };
+  const children = node.children.filter((child) => !owners.has(child.id) || owners.get(child.id) === tab).map((child) => pageWithoutMovedNodes(child, tab, owners));
+  const footer = node.component === "Screen.Page" ? node.props.footer as readonly string[] | undefined : undefined;
+  return { ...node, props: footer ? { ...node.props, footer: footer.filter((id) => children.some((child) => child.id === id)) } : node.props, children };
 }
 
 function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
@@ -974,7 +982,7 @@ function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
       const page = pages.get(tab.id);
       if (!page || (owners.has(page.node.id) && owners.get(page.node.id) !== tab.id)) continue;
       const heldPen: Pen = { drawing: drawnInTab(page.drawing, tab.id, owners), send, sendTyped: pen.sendTyped, close: pen.close, pendingClose: pen.pendingClose, screen, parts, showTab, room, trigger: pen.trigger, active: tab.id === current, tab: tab.id, owners };
-      for (const node of appNodes(page.node)) {
+      for (const node of keptNodes(page.node)) {
         if (!owners.has(node.id) || owners.get(node.id) === tab.id) found.set(node.id, { node, pen: { ...heldPen, active: heldPen.active === true && pageIsVisible(page.node, node.id, room) } });
       }
     }
@@ -986,9 +994,10 @@ function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
     {tree.children.map((tab) => {
       const cached = pages.get(tab.id);
       const page = cached && (!owners.has(cached.node.id) || owners.get(cached.node.id) === tab.id) ? cached : undefined;
-      return <TabPageHost key={tab.id} tab={tab.id} active={tab.id === current} page={page && pageWithoutMovedNodes(page.node, tab.id, owners)}>
-        {page ? draw(page.node, { ...pen, room, drawing: drawnInTab(page.drawing, tab.id, owners), active: tab.id === current, tab: tab.id, owners }) : tab.id === current && <EmptyTab label={(tree.props.loadingLabel ?? "Loading") as string} />}
-        {live && page && <SheetsDrawing tree={pageWithoutMovedNodes(page.node, tab.id, owners)} pen={{ ...pen, room, drawing: drawnInTab(page.drawing, tab.id, owners), active: tab.id === current, tab: tab.id, owners }} />}
+      const shown = page && pageWithoutMovedNodes(page.node, tab.id, owners);
+      return <TabPageHost key={tab.id} tab={tab.id} active={tab.id === current} page={shown}>
+        {page && shown ? draw(shown, { ...pen, room, drawing: drawnInTab(page.drawing, tab.id, owners), active: tab.id === current, tab: tab.id, owners }) : tab.id === current && <EmptyTab label={(tree.props.loadingLabel ?? "Loading") as string} />}
+        {live && page && shown && <SheetsDrawing tree={shown} pen={{ ...pen, room, drawing: drawnInTab(page.drawing, tab.id, owners), active: tab.id === current, tab: tab.id, owners }} />}
       </TabPageHost>;
     })}
     <nav aria-label={tree.props.label as string} hidden={keyboard} data-slot="ouro-screen-tab-nav" className="box-border h-(--ouro-tab-room)">
@@ -1069,8 +1078,8 @@ const useLive = () => useSyncExternalStore(
   () => false,
 );
 
-/** The tree's `App.` nodes, a parent before the ones inside it. */
-const appNodes = (node: ComposedNode): ComposedNode[] => node.component === "Screen.Sheet" ? [] : [...(node.component.startsWith("App.") ? [node] : []), ...node.children.flatMap(appNodes)];
+/** Stateful parts, a parent before the ones inside it, within their sheet owner. */
+const keptNodes = (node: ComposedNode): ComposedNode[] => node.component === "Screen.Sheet" ? [] : [...(node.component.startsWith("App.") || node.component === "Screen.ReactionRing" ? [node] : []), ...node.children.flatMap(keptNodes)];
 
 /** The nearest sheets only: descendants are drawn inside their actual modal owner. */
 function sheetNodes(node: ComposedNode, room: PagesRoom): ComposedNode[] {
@@ -1089,7 +1098,7 @@ function SheetsDrawing({ tree, pen }: { tree: ComposedNode; pen: Pen }): ReactNo
     const footer = footerIds.flatMap((id) => node.children.find((child) => child.id === id) ?? []);
     const content = node.children.filter((child) => !footer.includes(child));
     const ownPen = { ...pen, sheet: true, globalCovers: false };
-    const parts = node.children.flatMap(appNodes);
+    const parts = node.children.flatMap(keptNodes);
     return <ScreenSheet key={node.id} node={node} there={there.includes(node)} active={pen.active !== false} pendingClose={pen.pendingClose.has(node.id)} trigger={pen.trigger}
       onClose={() => pen.close(node.id, pen.drawing)}
       onGone={() => setSeen((now) => ({ ...now, sheets: now.sheets.filter((sheet) => sheet.id !== node.id) }))}
@@ -1260,6 +1269,11 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
   const keepFocus = useKeptFocus(id, pen.parts);
   return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+}
+
+function ScreenReaction({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
 }
 
 const boxesIn = (control: HTMLElement) => [...control.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
@@ -1443,9 +1457,12 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
 }
 
-function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+function PageNode({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { footer, rest } = pageParts(node);
+  const show = (child: ComposedNode) => draw(child, pen);
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <ScreenPage props={p} label={label} active={pen.active} contained={pen.contained} main={pen.main} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+  return <ScreenPage props={p} label={label} active={pen.active} contained={pen.contained} main={pen.main} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)} footer={footer.length > 0 && footer.map(show)}>{rest.map(show)}</ScreenPage>;
 }
 
 class TwoPagesHost extends Component<{ node: ComposedNode; pen: Pen }> {
@@ -1488,7 +1505,8 @@ class TwoPagesHost extends Component<{ node: ComposedNode; pen: Pen }> {
       return;
     }
     this.focused = focused;
-    this.fallback = root.querySelector<HTMLElement>('[data-two-page]:not([hidden]) [data-slot="ouro-screen-page-title"]');
+    this.fallback = root.querySelector<HTMLElement>('[data-two-page]:not([hidden]) [data-slot="ouro-screen-page-title"]')
+      ?? root.querySelector<HTMLElement>('[data-two-page]:not([hidden]) [data-slot="ouro-screen-page"]');
     if (this.fallback) {
       this.fallback.tabIndex = -1;
       this.fallback.focus({ preventScroll: true });
@@ -1507,7 +1525,8 @@ class TwoPagesHost extends Component<{ node: ComposedNode; pen: Pen }> {
       {ordered.map((page) => {
         const place = places.find((place) => place.page === page.id);
         const edge = places.length === 2 && place && place.start > 0 && !pen.room.fold;
-        return <div key={page.id} data-slot="ouro-screen-pane" data-two-page={page.id} hidden={!place} inert={!place || pen.active === false} data-ouro-allow={edge ? "pane-edge" : pen.room.fold ? "cut-off-edge" : undefined} data-ouro-allow-why={edge ? "Core's two-pages.spec.json requires an edge in the border token between two equal pages." : pen.room.fold ? "Core's two-pages.spec.json requires the background token across the reserved fold gap; the native page scroller ends at that physical boundary." : undefined} className="absolute box-border overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable] [&_[data-slot=ouro-screen-page]]:min-h-full" style={place && { insetInlineStart: place.start, top: place.top, width: place.width, height: place.height, borderInlineStart: edge ? "1px solid var(--border)" : undefined, paddingBottom: pen.tab && (!pen.room.tabs || foldedTabs && place.start === 0) ? "var(--ouro-tab-room,6rem)" : undefined }}>
+        const navigation = !!pen.tab && (!pen.room.tabs || foldedTabs && place?.start === 0);
+        return <div key={page.id} data-slot="ouro-screen-pane" data-two-page={page.id} hidden={!place} inert={!place || pen.active === false} data-ouro-allow={edge ? "pane-edge" : pen.room.fold ? "cut-off-edge" : undefined} data-ouro-allow-why={edge ? "Core's two-pages.spec.json requires an edge in the border token between two equal pages." : pen.room.fold ? "Core's two-pages.spec.json requires the background token across the reserved fold gap; the native page scroller ends at that physical boundary." : undefined} className={cn("absolute box-border overflow-y-auto overscroll-contain [overflow-anchor:none] [scrollbar-gutter:stable] [&_[data-slot=ouro-screen-page]]:min-h-full", !navigation && "[--ouro-tab-room:0px]")} style={place && { insetInlineStart: place.start, top: place.top, width: place.width, height: place.height, borderInlineStart: edge ? "1px solid var(--border)" : undefined, paddingBottom: navigation ? "var(--ouro-tab-room,6rem)" : undefined }}>
           {draw(page, { ...pen, globalCovers: true, contained: true, main: page.id === main, active: pen.active !== false && !!place })}
         </div>;
       })}
@@ -1518,6 +1537,18 @@ class TwoPagesHost extends Component<{ node: ComposedNode; pen: Pen }> {
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
+  if (node.component === "Screen.ReactionRing") {
+    const p = node.props;
+    const centre = node.children.find((child) => child.id === p.centre);
+    const reactions = node.children.filter((child) => child !== centre).map((child) => ({
+      id: child.id,
+      label: (child.props["@label"] ?? child.props.label) as string,
+      emoji: child.props.emoji as string,
+      mine: child.props.mine === true,
+      disabled: child.props.disabled === true,
+    }));
+    return <ReactionRing label={(p["@label"] ?? p.label) as string} closeLabel={p.closeLabel as string | undefined} open={p.open === true} disabled={p.disabled === true} centre={centre && draw(centre, pen)} reactions={reactions} onPress={(id, event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
+  }
   const Part = pen.drawing.parts[node.component]!;
   const childPen = { ...pen, globalCovers: !pen.sheet && (pen.globalCovers || coversLiftedFor(pen.drawing.tree, node.id)) };
   return <Part node={node} emit={(event, value, origin) => void pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, childPen))}</Part>;
@@ -1575,6 +1606,8 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return null;
     case "Screen.ConfirmDialog":
       return pen.globalCovers ? null : <ScreenConfirmDialog key={key} node={node} trigger={pen.trigger} active={pen.active !== false && canonicalCover(pen.drawing.tree, pen.drawing.catalog)?.id === node.id} onEvent={(event, origin) => pen.send({ id: node.id, event, ...(origin && { origin }) }, pen.drawing)} />;
+    case "Screen.Reaction":
+      return <ScreenReaction key={key} node={node} label={label} pen={pen} />;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.

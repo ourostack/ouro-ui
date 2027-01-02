@@ -1,6 +1,10 @@
 name: Feel critic capture
 on:
+  # The files feel/critic/pr-frames.mjs takes a picture for: any other pull request built the site to capture nothing.
   pull_request:
+    paths:
+      - registry/ouro/components/ouro/**
+      - site/src/docs/demos/*.demo.tsx
 permissions:
   contents: read
 concurrency:
