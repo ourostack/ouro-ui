@@ -200,7 +200,7 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const avoidSelector = avoid === undefined ? OPEN_POPOVERS : `${OPEN_POPOVERS}, ${avoid}`;
+  const avoidSelector = avoid === undefined ? KEPT_CLEAR_OF : `${KEPT_CLEAR_OF}, ${avoid}`;
   return (
     <Toast.Provider limit={VISIBLE}>
       <Connect onActive={setActive} />
@@ -228,8 +228,8 @@ export function Toaster(props: ToasterProps): JSX.Element | null {
   );
 }
 
-/** What the toasts stay clear of on their own: a popover or a suggestion list that is open, which a person is reading or choosing from. */
-const OPEN_POPOVERS = '[data-ouro="popover"][data-open], [data-ouro="autocomplete"][data-open]';
+/** What the toasts stay clear of on their own: a popover or a suggestion list that is open, which a person is reading or choosing from, and the footer that stays at the bottom of OuroScreen's page. */
+const KEPT_CLEAR_OF = '[data-ouro="popover"][data-open], [data-ouro="autocomplete"][data-open], [data-slot="ouro-screen-page-footer"]:not([data-scrolls])';
 
 /**
  * Keeps the toasts' viewport clear of the elements `avoid` matches (see keepClear). It mounts inside
