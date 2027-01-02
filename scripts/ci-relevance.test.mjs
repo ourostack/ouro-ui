@@ -179,6 +179,7 @@ const namedButUnread = {
         "which item ships a test file, in registry.json's -tests items, whose files no page shows",
       ]),
     ),
+    "scripts/repo-only.mjs registry/ouro/e2e/storybook.spec.ts": "a Storybook regression spec for this repository, which no item ships and no page shows",
     ...Object.fromEntries(
       ["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx"].map((path) => [
         `scripts/repo-only.mjs ${path}`,

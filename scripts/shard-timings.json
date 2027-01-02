@@ -1723,6 +1723,7 @@
     "registry/ouro/e2e/ouro/typing-indicator.spec.ts": 3214,
     "registry/ouro/e2e/ouro/unread-dot.spec.ts": 2378,
     "registry/ouro/e2e/ouro/update-surface.spec.ts": 12000,
+    "registry/ouro/e2e/storybook.spec.ts": 16824,
     "site/e2e/catalog.spec.ts": 36401,
     "site/e2e/chapter-one.spec.ts": 429053,
     "site/e2e/chapter-three.spec.ts": 378533,
