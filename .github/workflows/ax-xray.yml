@@ -4,7 +4,16 @@ name: AX X-ray
 # projections. Both reports are artifacts (xray, actions-xray); the adoption ledger reads them from the newest
 # push that ran the X-ray.
 on:
+  # The paths the job's own check names: a pull request that reaches none of them starts no machine. The queue has no such filter.
   pull_request:
+    paths:
+      - actions/**
+      - scripts/ouro-actions/**
+      - scripts/ouro-actions.test.mjs
+      - registry/ouro/ax/**
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/ax-xray.yml
   merge_group:
   push:
     branches: [main]
@@ -69,7 +78,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
-      # Always reports, so it can be a required check; a change outside these paths passes here, before the install.
+      # In the merge queue and on main a change outside these paths passes here, before the install; on a push to a pull request it starts no run (`on:`).
       - id: impact
         name: Does the change reach the X-ray?
         env:
