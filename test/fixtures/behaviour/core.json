@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.7",
+  "coreTag": "v1.18.42",
   "note": "Copied from the ouro-ui-core release byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/behaviour/ouro-replay.mts": {
@@ -13,7 +13,7 @@
     },
     "test/fixtures/behaviour/button.spec.json": {
       "from": "standard/hx/components/button.spec.json",
-      "sha256": "469c4146e29961e7283059209c892df2658f1fa88d2da1c5273d4b1cb1ef14ff"
+      "sha256": "8a7e37853282f16506c242c1702ee1edd9be0486a36cffa1b27c7fc506b4f859"
     },
     "test/fixtures/behaviour/switch.spec.json": {
       "from": "standard/hx/components/switch.spec.json",
@@ -25,7 +25,7 @@
     },
     "test/fixtures/behaviour/dialog.spec.json": {
       "from": "standard/hx/components/dialog.spec.json",
-      "sha256": "8716ae0c8a9404a6fa65885d2301361c6c174410e067ce1fd6fc842d8a17eed5"
+      "sha256": "b271a2c04b15a7feaf36e252c427b954416e05a2ab9c0b2f71eeba6110f68c6b"
     }
   }
 }

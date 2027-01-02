@@ -42,13 +42,27 @@ export function keepEarlyInput(
   });
 }
 
+/**
+ * Writes the site's own choices into the script where it reads its options, so the minifier drops the branches the site
+ * never takes: every page carries this script before it can paint (site/scripts/home-document.mjs). A read it does not
+ * find stays as it is, and the options the script is called with answer it the same.
+ */
+export function foldOptions(script: string): string {
+  return script
+    .replace(/options\.mode === "last"/, "true")
+    .replace(/options\.(?:keepText|keepPoints|holdFormSends) \?\? true/g, "true")
+    .replace(/options\.nativeChoices \?\? false/, "false");
+}
+
 /** The inline script for <head>. */
-export const earlyInputScript = buildEarlyInputScript({
-  scope: EARLY_SCOPE,
-  mode: "last",
-  keepText: true,
-  keepPoints: true,
-  holdFormSends: true,
-  patience: EARLY_PATIENCE,
-  answerWithin: EARLY_ANSWER,
-});
+export const earlyInputScript = foldOptions(
+  buildEarlyInputScript({
+    scope: EARLY_SCOPE,
+    mode: "last",
+    keepText: true,
+    keepPoints: true,
+    holdFormSends: true,
+    patience: EARLY_PATIENCE,
+    answerWithin: EARLY_ANSWER,
+  }),
+);

@@ -28,7 +28,7 @@ export const scoped = [
   { pattern: /^scripts\/queue-requeue\.mjs$/, tiers: [], components: false, reason: "which dropped merge queue entries go back, which only a workflow and its Node script test run" },
   { pattern: /^scripts\/comment-utilities\.mjs$/, tiers: [], components: false, reason: "the comment-utilities check, which only its own Node script test runs" },
   {
-    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|lockfile-age|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|live-sites|live-site-requests|size-budget|agents-md-budget|release-api|release-candidate|release-commit|release-note|renamed-parts|release-proof|push-new-ref|release-handoff|release-wait|sr-revert|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release|fetch-internal-names|install-outputs)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear)\.sh$|^scripts\/release-gh\/gh$/,
+    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|lockfile-age|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|live-sites|live-site-requests|size-budget|agents-md-budget|release-api|release-candidate|release-commit|release-note|renamed-parts|release-proof|push-new-ref|release-handoff|release-wait|sr-revert|run-script-tests|run-tests-in-order|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release|fetch-internal-names|install-outputs)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear)\.sh$|^scripts\/release-gh\/gh$/,
     tiers: [],
     components: false,
     reason: "a CI or release helper that only the workflows and the Node script tests run",
@@ -121,7 +121,7 @@ export const scoped = [
   },
   hxSpecTests,
   { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
-  { pattern: /^test\/app-host-walk\.ts$/, tiers: ["browser"], components: true, reason: "the made-up host inputs, which only app-host-model.test.ts imports" },
+  { pattern: /^test\/app-host-(walk|worker)\.ts$/, tiers: ["browser"], components: true, reason: "the made-up host inputs and the Worker the app-host tests run, which only those tests import" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
 ];

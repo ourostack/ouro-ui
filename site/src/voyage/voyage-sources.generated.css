@@ -102,8 +102,12 @@
 @source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/action-reports.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-device.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-runtime.ts";
 @source not "../../../registry/ouro/lib/ouro/bounded-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/celebration-cap.ts";
 @source not "../../../registry/ouro/lib/ouro/color-scheme-script.ts";
@@ -124,6 +128,7 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
+@source not "../../../registry/ouro/lib/ouro/screen-place.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
 @source not "../../../registry/ouro/lib/ouro/show-more-fit.ts";
 @source not "../../../registry/ouro/lib/ouro/size-observer.ts";

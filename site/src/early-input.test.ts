@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { EARLY_ANSWER, EARLY_CONTROLS, EARLY_FIELDS, EARLY_PATIENCE, EARLY_POINTS, EARLY_SCOPE, earlyInputScript, keepEarlyInput, type EarlyInputWindow } from "./early-input";
+import { EARLY_ANSWER, EARLY_CONTROLS, EARLY_FIELDS, EARLY_PATIENCE, EARLY_POINTS, EARLY_SCOPE, earlyInputScript, foldOptions, keepEarlyInput, type EarlyInputWindow } from "./early-input";
 
 // The head script that keeps a tap or text from before its control hydrates (early-input.ts). Each test runs it over a
 // container of its own, standing in for the page's document, and stands in for React by giving a node the key React keeps
@@ -400,5 +400,10 @@ describe("keepEarlyInput", () => {
     expect(earlyInputScript).toContain(JSON.stringify(EARLY_POINTS));
     expect(earlyInputScript).toContain(`,${EARLY_PATIENCE},${EARLY_ANSWER},`);
     expect(earlyInputScript.startsWith("try{(function")).toBe(true);
+  });
+
+  it("has the site's choices written in where the script reads its options, and leaves any other read alone", () => {
+    const reads = 'const a = options.mode === "last", b = options.keepText ?? true, c = options.holdFormSends ?? true, d = options.nativeChoices ?? false, e = options.keepText ?? false;';
+    expect(foldOptions(reads)).toBe("const a = true, b = true, c = true, d = false, e = options.keepText ?? false;");
   });
 });
