@@ -8,4 +8,4 @@ export const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry
 repoOnly.add("registry/ouro/lib/ouro/ouro-composed.mts");
 repoOnly.add("registry/ouro/lib/ouro/ouro-screen.mts");
 // What OuroApp will run on (#7607). No item ships it until that component does.
-for (const file of ["app-host-core.ts", "app-host-model.ts", "app-host-model.test.ts", "app-host-brain.ts", "app-host-brain.test.ts", "app-host-browser.ts", "app-host-browser.test.ts", "app-host-runtime.ts", "app-host-runtime.test.ts"]) repoOnly.add(`registry/ouro/lib/ouro/${file}`);
+for (const file of ["app-host-core.ts", "app-host-model.ts", "app-host-model.test.ts", "app-host-brain.ts", "app-host-brain.test.ts", "app-host-browser.ts", "app-host-browser.test.ts", "app-host-device.ts", "app-host-device.test.ts", "app-host-runtime.ts", "app-host-runtime.test.ts"]) repoOnly.add(`registry/ouro/lib/ouro/${file}`);
