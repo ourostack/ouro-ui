@@ -2735,7 +2735,8 @@ describe("OuroScreen's text field", () => {
     const { host } = await mount(<OuroScreen {...props(form(), onEvent)} />);
     await typeInto(inputIn(host), "sam");
     const button = host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!;
-    await userEvent.click(button);
+    button.focus();
+    await userEvent.keyboard("{Enter}");
     // Only a half-composed word needs its field focused again.
     expect(document.activeElement).toBe(button);
     await pause();
