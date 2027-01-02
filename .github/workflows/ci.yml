@@ -3196,7 +3196,8 @@ jobs:
     # The end-to-end specs each item ships, against this repository's Storybook, and the site's, in
     # shards that run side by side: each takes the spec files whose measured times add up to its
     # share (`node scripts/shard.mjs e2e`, times in scripts/shard-timings.json), and its two
-    # workers split their tests (fullyParallel). Each uploads how long each file took. On a reduced
+    # workers split their tests (fullyParallel). A shard has the site's specs or the components', so
+    # it builds the site or starts Storybook, not one after the other. Each uploads how long each file took. On a reduced
     # pull request, the same split of the selected components' specs and the site's: Playwright's
     # --shard split them by test count, and one shard took 15 minutes to the others' 4 to 6 (run
     # 41433695050). A shard the split leaves no spec passes. Part of the e2e check. A shard takes
@@ -3219,7 +3220,7 @@ jobs:
       fail-fast: false
       matrix:
         # Half as many shards, twice as long each, for a run that is not a pull request's: main has no one waiting on it, and fewer jobs leave runners for the pull requests.
-        shard: ${{ fromJSON(needs.plan.outputs.e2e_shards || (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
+        shard: ${{ fromJSON(needs.plan.outputs.e2e_shards || (github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10,11,12,13]' || '[1,2,3]') }}
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     permissions:
       packages: read # pull the Playwright image from ghcr.io
@@ -4131,16 +4132,16 @@ jobs:
         preset: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/') && '["nova"]' || '["nova","vega"]') }}
         # Full runs need the same split as pull requests to finish before the watchdog; a reduced run
         # lists only the shards it has tests for (the plan's install_shards), so none boots to run nothing.
-        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10]' || needs.plan.outputs.install_shards || '[1,2,3,4,5,6,7,8,9,10]') }}
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && '[1,2,3,4,5,6,7,8,9,10,11,12,13]' || needs.plan.outputs.install_shards || '[1,2,3,4,5,6,7,8,9,10,11,12,13]') }}
         exclude:
           - variant: ouro
             preset: vega
-    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }})
+    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 13 || needs.plan.outputs.install_shard_count || 13 }})
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
       OURO_PRESET: ${{ matrix.preset }}
-      OURO_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
+      OURO_SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 13 || needs.plan.outputs.install_shard_count || 13 }}
       OURO_APP: /tmp/ouro-app
       PASSED: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
     steps:
@@ -4189,11 +4190,6 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - id: install
-        run: pnpm i --frozen-lockfile
-        continue-on-error: true
-      - *pnpm-install-stalled
-      - *pnpm-install-retry
       # A blob read that is retried can hold the step for three minutes after the download finishes (actions/toolkit#2575, #4819), so the first try gets one minute.
       - id: app
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -4217,6 +4213,14 @@ jobs:
         if: steps.app2.outcome == 'failure'
         run: |
           echo "::warning::the prepared app's download failed twice (blob host stall, #5542): building the app in this job instead, which is slower but does not depend on the download."
+      # A full run's shard tests the prepared app with the app's own packages. The root's are for building the app here, and
+      # for a reduced run's choice of tests (scripts/test-impact.mjs).
+      - if: steps.app2.outcome == 'failure' || env.FULL != 'true'
+        id: install
+        run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - *pnpm-install-stalled
+      - *pnpm-install-retry
       - name: Install test
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
@@ -4466,7 +4470,7 @@ jobs:
           OURO_CHECKS: ${{ needs.install-checks-ouro.result }}
           INSTALLS: ${{ needs.plan.outputs.installs }}
           RUN_SHARDS: ${{ matrix.preset != 'vega' || !((github.event_name == 'pull_request' || github.event_name == 'merge_group') && !startsWith(github.head_ref, 'release/')) }}
-          SHARD_COUNT: ${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}
+          SHARD_COUNT: ${{ needs.plan.outputs.full != 'false' && 13 || needs.plan.outputs.install_shard_count || 13 }}
         run: |
           if [ "$INSTALLS" = skip ]; then
             echo "::notice::Not affected: this pull request changes only files the install test never reads (the plan's installs=skip)."

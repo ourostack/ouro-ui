@@ -344,7 +344,7 @@ export function DrawingPad(props: DrawingPadProps): JSX.Element {
 }
 
 const doneButton = "[data-ouro-drawing-pad-done]";
-/** None when the drawing came with a pen that isn't the pad's. */
+/** The pen the next line is drawn with, when it is one of the pad's own. */
 const chosenPen = "[data-ouro-part=pen][aria-pressed=true]";
 
 /** Puts focus on a control of the pad, and leaves the page where it is. */

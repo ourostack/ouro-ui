@@ -413,7 +413,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
   );
 }
 
-/** The stops for a height. Without stops, as for `content` or no height, a sheet fits what it holds. */
+/** The stops for a height. A `content` sheet fits what it holds instead. */
 const stops: Record<string, SheetSnapPoint[] | undefined> = { partial: [0.7, 1], full: [1] };
 
 /** Props for {@link ScreenSheet}. @internal */
