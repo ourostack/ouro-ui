@@ -334,8 +334,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.37.0",
-    "commit": "43e6ee8d45a6e35149c248731e093f61d7f9b4fb",
+    "tag": "v0.38.0",
+    "commit": "b84d13338de1ff61da16a4e491e7484a326be1b9",
     "components": [
       {
         "name": "OuroBadge",
@@ -476,6 +476,10 @@
       {
         "name": "OuroTabBar",
         "web": "tab-bar"
+      },
+      {
+        "name": "OuroTabView",
+        "web": "tab-view"
       },
       {
         "name": "OuroTable",

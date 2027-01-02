@@ -16,13 +16,13 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Android:** [ourostack/ouro-ui-android v0.39.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.39.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.39.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.37.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.37.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.37.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.38.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.38.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.38.0")
 
-Component names: Web has 159 of 172, Apple has 39 of 172, Android has 36 of 172, Windows has 40 of 172.[^matrix]
+Component names: Web has 159 of 173, Apple has 39 of 173, Android has 36 of 173, Windows has 41 of 173.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; Apple 110 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 114 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 10 not built yet, 4 covered, 0 not needed; Apple 111 not built yet, 14 covered, 9 not needed; Android 114 not built yet, 14 covered, 9 not needed; Windows 114 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -199,6 +199,7 @@ Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; App
 | nav-button | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | Covered by tabs, whose tab it is | `OuroNavButton` |
 | select-box | Covered by select, whose box it is | Covered by select, whose box it is | Covered by select, whose box it is | `OuroSelectBox` |
 | sidebar-button | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | Covered by sidebar, whose row it is | `OuroSidebarButton` |
+| tab-view | Not built yet | Not built yet | Not built yet | `OuroTabView` |
 | two-pages | Not built yet | Not built yet | Not built yet | `OuroTwoPages` |
 
 ### Claim mappings (not test results)
