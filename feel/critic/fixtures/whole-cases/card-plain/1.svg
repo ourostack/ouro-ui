@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="760" viewBox="0 0 560 760">
+  <rect width="560" height="760" fill="#fbfaf6"/>
+  <g font-family="sans-serif">
+    <text x="36" y="104" font-size="20" font-weight="bold" fill="#5b6472">Lantern</text>
+    <text x="36" y="176" font-size="34" font-weight="bold" fill="#20242c">Back up your lists?</text>
+    <text x="36" y="210" font-size="20" font-weight="normal" fill="#20242c">Lantern can keep a copy of your lists on our server,</text>
+    <text x="36" y="244" font-size="20" font-weight="normal" fill="#20242c">so you can get them back if you lose your phone.</text>
+    <text x="36" y="278" font-size="20" font-weight="normal" fill="#20242c">Nobody else can open the copy.</text>
+    <rect x="36" y="304" width="250" height="50" rx="14" fill="#374c9b"/>
+    <text x="56" y="336" font-size="20" font-weight="bold" fill="white">Keep a copy</text>
+    <text x="36" y="396" font-size="20" font-weight="bold" fill="#374c9b">Don’t keep a copy</text>
+    <text x="36" y="459" font-size="25" font-weight="bold" fill="#20242c">Today</text>
+    <text x="36" y="493" font-size="20" font-weight="normal" fill="#20242c">Post the parcel</text>
+    <text x="36" y="527" font-size="20" font-weight="normal" fill="#20242c">Buy stamps</text>
+    <text x="36" y="561" font-size="20" font-weight="normal" fill="#20242c">Collect the bike</text>
+  </g>
+</svg>
