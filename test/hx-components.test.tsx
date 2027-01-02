@@ -218,6 +218,7 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
         title={String(c.props.title)}
         description={String(c.props.description)}
         mediaSize={c.props.mediaSize as "icon"}
+        fill={c.props.fill as string | undefined}
         content={part("content")}
         actions={part("actions")}
         {...(c.agent.role === "button" ? { onSelect: () => {} } : {})}

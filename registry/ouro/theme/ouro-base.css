@@ -703,7 +703,7 @@
 }
 /* A row in a colour of the app's own (Item's fill, whose variables fillStyle() in lib/ouro/fill.ts writes). It draws everything with two
    colours: --ouro-on is what words, symbols and lines are drawn in, and --ouro-under is what they are drawn on. A surface in the row
-   (a solid, soft or glass button, a solid or soft badge, an alert, an outlined card, an icon tile, a pressed toggle) swaps the two, and one inside it swaps
+   (a solid, soft or glass button, a solid or soft badge, an alert, an outlined card, an icon tile, a ring's button, a pressed toggle or reaction) swaps the two, and one inside it swaps
    them back. The theme's tokens read the pair again on the row and on each surface, so whatever sits there follows. It goes by where
    an element is in the page, so what opens over the page keeps the theme. Forced colours have no fill and a touch leaves no hover
    behind, which the classes say (not-forced-colors, pointer-fine), because an install carries one level of rules in a utility. */
@@ -787,6 +787,9 @@
   }
   & :is([data-variant="outline"], [data-ouro="badge"]):not([data-ouro-surface]) {
     --ouro-bd: var(--ouro-on, currentColor);
+  }
+  & [data-ouro="reaction-ring"] {
+    border-color: transparent;
   }
   /* An avatar with no hue of its own is a disc of the words' colour. */
   & [data-ouro="avatar"] {

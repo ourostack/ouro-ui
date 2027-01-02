@@ -7,6 +7,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
+import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -262,7 +263,7 @@ export const WithContent: Story = {
               <Badge tone="success">First visit</Badge>
             </div>
           }
-          actions={<Button variant="soft" size="sm">React</Button>}
+          actions={<ReactionRing label="React" reactions={[{ id: "fire", label: "Fire", emoji: "🔥" }]} />}
         />
         <Item
           title="Leo"
@@ -309,7 +310,7 @@ export const Filled: Story = {
           mediaSize="icon"
           onSelect={() => {}}
           content={filledContent}
-          actions={<Button variant="soft" size="sm">React</Button>}
+          actions={<ReactionRing label="React" reactions={[{ id: "fire", label: "Fire", emoji: "🔥" }]} />}
         />
         <Item
           fill="#51554d"
@@ -353,7 +354,7 @@ export const FilledLargeText: Story = {
               mediaSize="icon"
               onSelect={() => {}}
               content={<Badge>Lakeside</Badge>}
-              actions={<Button variant="soft" size="sm">React</Button>}
+              actions={<ReactionRing label="React" reactions={[{ id: "fire", label: "Fire", emoji: "🔥" }]} />}
             />
           ))}
         </ItemGroup>

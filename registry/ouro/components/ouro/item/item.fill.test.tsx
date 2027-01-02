@@ -9,6 +9,8 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
+import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
+import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
@@ -64,6 +66,51 @@ describe("Item with a fill", () => {
     }
     expect(style(named(host, "badge")).borderTopColor).toBe(on);
     expect(style(named(host, "outline")).borderTopColor).toBe(on);
+  });
+
+  const ring = <ReactionRing label="React" reactions={[{ id: "fire", label: "Fire", emoji: "🔥", mine: true }]} />;
+
+  it("draws core's filled case: a tile and a shut ring's button in the words' colour", async () => {
+    const { host, item } = await render(<Item fill="#4eac63" title="Maya" description="6 minutes ago" media="M" mediaSize="icon" actions={ring} />);
+    expect([style(item).backgroundColor, style(item).color]).toEqual([green, black]);
+    for (const part of ['[data-slot="item-media"]', '[data-ouro="reaction-ring"]']) {
+      expect([style(host.querySelector(part)!).backgroundColor, style(host.querySelector(part)!).color], part).toEqual([black, green]);
+    }
+    const button = host.querySelector('[data-ouro="reaction-ring"]')!;
+    expect([style(button).borderTopColor, style(button).outlineColor]).toEqual(["rgba(0, 0, 0, 0)", black]);
+    await userEvent.hover(button);
+    await expect.poll(() => style(button).boxShadow).toBe(`${green} 0px 0px 0px 1px inset`);
+    expect([style(button).borderTopColor, style(button).backgroundColor]).toEqual([green, black]);
+  });
+
+  it("draws core's filled-with-card case: a card in the words' colour, with its badge and outline button in the row's", async () => {
+    const { host, item } = await render(
+      <Item fill="#51554d" title="Leo" description="2 hours ago" content={<Card variant="outline" data-testid="card">Still water<Badge data-testid="badge">Lakeside</Badge><Button variant="outline" data-testid="like">Like</Button></Card>} />,
+    );
+    expect([style(item).backgroundColor, style(item).color]).toEqual([slate, white]);
+    expect([style(named(host, "card")).backgroundColor, style(named(host, "card")).color]).toEqual([white, slate]);
+    expect([style(named(host, "badge")).backgroundColor, style(named(host, "badge")).color]).toEqual([slate, white]);
+    expect([style(named(host, "like")).borderTopColor, style(named(host, "like")).color]).toEqual([slate, slate]);
+  });
+
+  it("keeps the theme's colours on an open ring and its close button", async () => {
+    const { host } = await render(<><Item fill="#4eac63" title="Maya" actions={ring} /><div data-testid="theme" className="bg-popover text-popover-foreground" /></>);
+    await userEvent.click(host.querySelector('[data-ouro="reaction-ring"]')!);
+    const theme = [style(named(host, "theme")).backgroundColor, style(named(host, "theme")).color];
+    for (const part of ["reaction-ring-surface", "reaction-ring-close"]) {
+      const drawn = style(document.querySelector(`[data-slot="${part}"]`)!);
+      expect([drawn.backgroundColor, drawn.color], part).toEqual(theme);
+    }
+  });
+
+  it("draws the person's own reaction as a surface, and edges either kind under a pointer", async () => {
+    const { host } = await render(<Item fill="#4eac63" title="Maya" actions={<><Reaction label="Fire" emoji="🔥" mine /><Reaction label="Clap" emoji="👏" /></>} />);
+    const [mine, other] = [...host.querySelectorAll('[data-ouro="reaction"]')];
+    expect([style(mine!).backgroundColor, style(other!).backgroundColor]).toEqual([black, "rgba(0, 0, 0, 0)"]);
+    await userEvent.hover(mine!);
+    await expect.poll(() => style(mine!).boxShadow).toBe(`${green} 0px 0px 0px 2px inset`);
+    await userEvent.hover(other!);
+    await expect.poll(() => style(other!).boxShadow).toBe(`${black} 0px 0px 0px 2px inset`);
   });
 
   it("swaps the two colours on a surface, and swaps them back on a surface inside one", async () => {
