@@ -69,7 +69,10 @@ test("the built site is measured for every page size a raise can name, each page
   assert.equal(checks.closure["home initial JavaScript, gzip bytes"].bytes, gzip("entry", "shared", "voyage"));
   assert.equal(checks.closure["docs initial JavaScript, gzip bytes"].bytes, gzip("entry", "shared", "docs"));
   assert.equal(checks["shell-css"]["badge CSS, gzip bytes"].bytes, gzipSync("body{color:green}").byteLength);
+  // A base that is built has to hold every size catalog.spec.ts judges under each check, or one would be judged by its constant.
+  const judged = { "page-css": ["home", "nautilus", "docs"], "shell-css": ["docs-shell", ...spec.match(/const pages = \[([\s\S]*?)\] as const;/)[1].matchAll(/name: "([^"]+)"/g).map(([, name]) => name)] };
+  for (const [check, names] of Object.entries(judged)) assert.deepEqual(Object.keys(checks[check]).toSorted(), names.map((name) => `${name} CSS, gzip bytes`).toSorted(), check);
   const sizes = Object.values(checks).flatMap((check) => Object.entries(check));
-  assert.deepEqual(sizes.map(([name]) => name).toSorted(), Object.keys(targets).filter((name) => name.endsWith("gzip bytes")).toSorted());
+  assert.deepEqual([...new Set(sizes.map(([name]) => name))].toSorted(), Object.keys(targets).filter((name) => name.endsWith("gzip bytes")).toSorted());
   for (const [name, size] of sizes) assert.ok(size.ceiling > 10_000 && size.budget > 0, `${name} has catalog.spec.ts's ceiling and budget`);
 });

@@ -45,6 +45,8 @@ export function measureSite(dist, spec) {
     const { bytes, ceiling } = css.find((result) => result.name === name);
     checks[check][`${name} CSS, gzip bytes`] = { bytes, ceiling, budget };
   }
+  // catalog.spec.ts measures the docs index in both of its tests, and each report has it.
+  checks["shell-css"]["docs CSS, gzip bytes"] = checks["page-css"]["docs CSS, gzip bytes"];
   return checks;
 }
 
