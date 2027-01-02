@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { blobId, cancelNote, checksOf, decide, FAILED, GATES, hasLiveQuarantine, idOf, isRunnerLost, isRunnerShutdown, LAST, QUARANTINE, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED, WATCHED_EVENTS } from "./ci-fail-fast.mjs";
+import { blobId, cancelNote, checksOf, decide, FAILED, GATES, hasLiveQuarantine, idOf, isRunnerLost, isRunnerShutdown, LAST, MUTATION, QUARANTINE, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, RUNNER_SHUTDOWN, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED, WATCHED_EVENTS } from "./ci-fail-fast.mjs";
 import { jobGraph } from "./ci-budget.mjs";
 
 // Fail fast for a pull request's CI (scripts/ci-fail-fast.mjs): when it cancels a run, that it
@@ -38,6 +38,20 @@ test("a failed latency job cancels nothing: a slow runner can fail it, and a re-
   assert.deepEqual(decide([job("latency", "completed", "failure"), job("browser (2/6)", "completed", "failure")], 1), { kind: "cancel", failed: ["browser (2/6)"] });
   // The job is still a real job of the workflow, so the name cannot drift away from it.
   assert.ok(Object.keys(jobs).includes("latency"));
+});
+
+test("a failed mutation shard cancels a pull request's run only once the mutation job has kept every shard's results", () => {
+  const shard = job("mutation (2/6)", "completed", "failure");
+  const running = job("e2e (1/4)");
+  assert.deepEqual(decide([shard, job("mutation (3/6)"), running], 1), { kind: "wait" });
+  assert.deepEqual(decide([shard, job("mutation (3/6)", "completed", "timed_out"), job(MUTATION), running], 1), { kind: "wait" });
+  assert.deepEqual(decide([shard, job(MUTATION, "completed", "failure"), running], 1), { kind: "cancel", failed: ["mutation", "mutation (2/6)"] });
+  // Any other failure cancels the run at once, and so does a shard's in the merge queue.
+  assert.deepEqual(decide([shard, job("checks", "completed", "failure"), running], 1), { kind: "cancel", failed: ["checks"] });
+  assert.deepEqual(decide([shard, running], 1, { event: "merge_group" }), { kind: "cancel", failed: ["mutation (2/6)"] });
+  // The job it waits for reads every shard and runs after a failed one.
+  assert.ok(needsOf(MUTATION).includes("mutation-shard"));
+  assert.match(jobs[MUTATION], /^ {4}if: \$\{\{ !cancelled\(\) && /m);
 });
 
 test("a job aborted only by GitHub's runner shutdown signal cancels nothing, while any real failure still cancels", () => {

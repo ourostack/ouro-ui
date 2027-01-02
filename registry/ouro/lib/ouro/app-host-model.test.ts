@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { screenCatalog, screenEventProblems } from "@/registry/ouro/lib/ouro/a2ui-core";
 import {
   APP_HOST_VERSION,
+  FRONT_JOBS,
   JOB_ERRORS_BY_KIND,
   STORE_JOBS,
   messageProblems,
@@ -20,7 +21,7 @@ import {
 import { createWalk } from "@/test/app-host-walk";
 import casesText from "../../../../test/fixtures/a2ui/app-host.cases.json?raw";
 import { createReferenceHost, stepReferenceHost, type ReferenceHost } from "../../../../test/fixtures/a2ui/app-host-reference";
-import { newAppHostModel, stepAppHostModel, type AppHostModel, type AppHostProtocol } from "./app-host-model";
+import { newAppHostModel, stepAppHostModel, unansweredCalls, type AppHostModel, type AppHostProtocol } from "./app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
 type Example = {
@@ -32,6 +33,7 @@ const cases = parseAppHostCases(casesText) as { version: string; parts: Record<s
 const protocol = {
   version: APP_HOST_VERSION,
   storeJobs: STORE_JOBS,
+  frontJobs: FRONT_JOBS,
   jobKinds: Object.keys(JOB_ERRORS_BY_KIND),
   makeCatalog: screenCatalog,
   checkMessage: messageProblems,
@@ -205,19 +207,19 @@ describe("app host model boundaries", () => {
       type: "open", platform: "web", now: 1, lock: "acquired",
       store: { revision: 1, unprovedStarts: 0, inbox: [] }, start,
     }, protocol).host;
-    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 2, tree, wakeAt: 10 } }, protocol).host;
-    host = stepAppHostModel(host, { type: "message", message: { v: 2, now: 3, type: "device", change: "network", value: "offline" } }, protocol).host;
-    const event = { v: 2, now: 4, type: "event" as const, id: "add", event: "press" };
+    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 3, tree, wakeAt: 10 } }, protocol).host;
+    host = stepAppHostModel(host, { type: "message", message: { v: 3, now: 3, type: "device", change: "network", value: "offline" } }, protocol).host;
+    const event = { v: 3, now: 4, type: "event" as const, id: "add", event: "press" };
     host = stepAppHostModel(host, { type: "event", message: event, drawn: tree }, protocol).host;
-    const call = { v: 2, now: 5, type: "device" as const, change: "push" as const, value: {} };
+    const call = { v: 3, now: 5, type: "device" as const, change: "push" as const, value: {} };
     host = stepAppHostModel(host, { type: "message", message: call, keepAs: "push-1" }, protocol).host;
     host = stepAppHostModel(host, { type: "clock", now: 10, ran: 0, start }, protocol).host;
     expect(host.queue).toHaveLength(3);
 
-    let result = stepAppHostModel(host, { type: "reply", generation: 1, now: 11, reply: { v: 2, wakeAt: 20 } }, protocol);
+    let result = stepAppHostModel(host, { type: "reply", generation: 1, now: 11, reply: { v: 3, wakeAt: 20 } }, protocol);
     expect(result.effects).toEqual([{ type: "send", generation: 1, message: event }]);
     expect(result.host.queue).toEqual([{ queueType: "call", message: call, keepAs: "push-1" }]);
-    result = stepAppHostModel(result.host, { type: "reply", generation: 1, now: 12, reply: { v: 2 } }, protocol);
+    result = stepAppHostModel(result.host, { type: "reply", generation: 1, now: 12, reply: { v: 3 } }, protocol);
     expect(result.effects).toEqual([{ type: "send", generation: 1, message: call }]);
     expect(result.host.queue).toEqual([]);
   });
@@ -227,7 +229,7 @@ describe("app host model boundaries", () => {
       type: "open", platform: "web", now: 1, lock: "acquired",
       store: { revision: 1, unprovedStarts: 0, inbox: [] }, start,
     }, protocol).host;
-    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 2 } }, protocol).host;
+    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 3 } }, protocol).host;
     const result = stepAppHostModel(host, { type: "clock", now: 3, ran: 10_000, start }, protocol);
     expect(result.effects).toEqual([]);
     expect(result.host.active).toBeNull();
@@ -259,7 +261,7 @@ describe("app host model boundaries", () => {
       type: "open", platform: "web", now: 1, lock: "busy", inBack: true, start,
     }, protocol).host;
     host = stepAppHostModel(host, {
-      type: "message", message: { v: 2, now: 2, type: "life", state: "background" },
+      type: "message", message: { v: 3, now: 2, type: "life", state: "background" },
     }, protocol).host;
 
     const acquired = stepAppHostModel(host, {
@@ -267,13 +269,13 @@ describe("app host model boundaries", () => {
       store: { revision: 1, unprovedStarts: 0, inbox: [] }, start,
     }, protocol);
     expect(acquired.effects).toEqual([{ type: "send", generation: 1, message: { ...start, now: 3 } }]);
-    expect(acquired.host.queue).toEqual([{ v: 2, now: 2, type: "life", state: "background" }]);
+    expect(acquired.host.queue).toEqual([{ v: 3, now: 2, type: "life", state: "background" }]);
 
     const life = stepAppHostModel(acquired.host, {
-      type: "reply", generation: 1, now: 4, reply: { v: 2 },
+      type: "reply", generation: 1, now: 4, reply: { v: 3 },
     }, protocol);
     expect(life.effects).toEqual([
-      { type: "send", generation: 1, message: { v: 2, now: 2, type: "life", state: "background" } },
+      { type: "send", generation: 1, message: { v: 3, now: 2, type: "life", state: "background" } },
     ]);
     expect(life.host.queue).toEqual([]);
   });
@@ -282,7 +284,7 @@ describe("app host model boundaries", () => {
     let host = stepAppHostModel(newAppHostModel(protocol), {
       type: "open", platform: "web", now: 1, lock: "busy", inBack: true, start,
     }, protocol).host;
-    const call = { v: 2, now: 2, type: "device" as const, change: "push" as const, value: {} };
+    const call = { v: 3, now: 2, type: "device" as const, change: "push" as const, value: {} };
     host = stepAppHostModel(host, { type: "message", message: call, keepAs: "push-1" }, protocol).host;
 
     const acquired = stepAppHostModel(host, {
@@ -291,14 +293,14 @@ describe("app host model boundaries", () => {
     }, protocol);
     expect(acquired.effects).toEqual([{ type: "send", generation: 1, message: { ...start, now: 3 } }]);
     expect(acquired.host.queue).toEqual([
-      { v: 2, now: 3, type: "life", state: "background" },
+      { v: 3, now: 3, type: "life", state: "background" },
       { queueType: "call", message: call, keepAs: "push-1" },
     ]);
     const background = stepAppHostModel(acquired.host, {
-      type: "reply", generation: 1, now: 4, reply: { v: 2 },
+      type: "reply", generation: 1, now: 4, reply: { v: 3 },
     }, protocol);
     expect(background.effects).toEqual([
-      { type: "send", generation: 1, message: { v: 2, now: 3, type: "life", state: "background" } },
+      { type: "send", generation: 1, message: { v: 3, now: 3, type: "life", state: "background" } },
     ]);
   });
 
@@ -310,22 +312,22 @@ describe("app host model boundaries", () => {
     }, protocol).host;
     host = stepAppHostModel(host, {
       type: "reply", generation: 1, now: 2,
-      reply: { v: 2, jobs: [{ id, kind: "file-write", input: { path: "/log", bytes: new Uint8Array([123, 125]) } }] },
+      reply: { v: 3, jobs: [{ id, kind: "file-write", input: { path: "/log", bytes: new Uint8Array([123, 125]) } }] },
     }, protocol).host;
     host = stepAppHostModel(host, {
-      type: "message", message: { v: 2, now: 3, type: "device", change: "network", value: "offline" },
+      type: "message", message: { v: 3, now: 3, type: "device", change: "network", value: "offline" },
     }, protocol).host;
     const omitted = stepAppHostModel(host, {
-      type: "reply", generation: 1, now: 4, reply: { v: 2 },
+      type: "reply", generation: 1, now: 4, reply: { v: 3 },
     }, protocol);
     expect(omitted.effects).toEqual([]);
     expect(omitted.host.jobs.find((job) => job.job.id === id)?.status).toBe("running");
 
     host = stepAppHostModel(omitted.host, {
-      type: "message", message: { v: 2, now: 5, type: "device", change: "network", value: "offline" },
+      type: "message", message: { v: 3, now: 5, type: "device", change: "network", value: "offline" },
     }, protocol).host;
     const unknown = stepAppHostModel(host, {
-      type: "reply", generation: 1, now: 6, reply: { v: 2, cancel: ["missing"] },
+      type: "reply", generation: 1, now: 6, reply: { v: 3, cancel: ["missing"] },
     }, protocol);
     expect(unknown.effects).toEqual([]);
     expect(unknown.host.jobs.find((job) => job.job.id === id)?.status).toBe("running");
@@ -340,17 +342,17 @@ describe("app host model boundaries", () => {
 
     host = stepAppHostModel(host, {
       type: "reply", generation: 1, now: 2,
-      reply: { v: 2, jobs: [{ id: "old-save", kind: "file-write", input: { path: "/old", bytes: new Uint8Array([123, 125]) } }] },
+      reply: { v: 3, jobs: [{ id: "old-save", kind: "file-write", input: { path: "/old", bytes: new Uint8Array([123, 125]) } }] },
     }, protocol).host;
     host = stepAppHostModel(host, {
       type: "job-result", id: "old-save", generation: 1, now: 3, answer: { ok: true, value: null },
     }, protocol).host;
-    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 4, reply: { v: 2 } }, protocol).host;
+    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 4, reply: { v: 3 } }, protocol).host;
 
     const completed = stepAppHostModel(host, {
       type: "reply", generation: 1, now: 5,
       reply: {
-        v: 2,
+        v: 3,
         jobs: [
           { id: "save", kind: "file-write", input: { path: "/log", bytes: new Uint8Array([123, 125]) } },
           { id: "fetch", kind: "request", input: { url: "https://example.com/sync", method: "GET", headers: {}, retryable: false } },
@@ -367,7 +369,7 @@ describe("app host model boundaries", () => {
       answer: { ok: true, value: { status: 200, headers: {}, body: new Uint8Array() } },
     }, protocol);
     expect(fetched.effects).toEqual([
-      { type: "send", generation: 1, message: { v: 2, now: 6, type: "answer", id: "fetch", result: { ok: true, value: { status: 200, headers: {}, body: new Uint8Array() } } } },
+      { type: "send", generation: 1, message: { v: 3, now: 6, type: "answer", id: "fetch", result: { ok: true, value: { status: 200, headers: {}, body: new Uint8Array() } } } },
     ]);
     expect(fetched.host.leaving).toEqual([
       { entry: "push-1", saves: ["save"], generation: 1, answered: false },
@@ -382,10 +384,10 @@ describe("app host model boundaries", () => {
     expect(saved.host.leaving).toEqual([]);
 
     const saveAnswer = stepAppHostModel(saved.host, {
-      type: "reply", generation: 1, now: 8, reply: { v: 2 },
+      type: "reply", generation: 1, now: 8, reply: { v: 3 },
     }, protocol);
     expect(saveAnswer.effects).toEqual([
-      { type: "send", generation: 1, message: { v: 2, now: 7, type: "answer", id: "save", result: { ok: true, value: null } } },
+      { type: "send", generation: 1, message: { v: 3, now: 7, type: "answer", id: "save", result: { ok: true, value: null } } },
     ]);
   });
 
@@ -396,10 +398,10 @@ describe("app host model boundaries", () => {
     }, protocol).host;
     host = stepAppHostModel(host, {
       type: "reply", generation: 1, now: 2,
-      reply: { v: 2, jobs: [{ id: "old-save", kind: "file-write", input: { path: "/old", bytes: new Uint8Array([123, 125]) } }] },
+      reply: { v: 3, jobs: [{ id: "old-save", kind: "file-write", input: { path: "/old", bytes: new Uint8Array([123, 125]) } }] },
     }, protocol).host;
     host = stepAppHostModel(host, {
-      type: "message", message: { v: 2, now: 3, type: "device", change: "network", value: "offline" },
+      type: "message", message: { v: 3, now: 3, type: "device", change: "network", value: "offline" },
     }, protocol).host;
     const timedOut = stepAppHostModel(host, { type: "clock", now: 4, ran: 10_000, start }, protocol);
     expect(timedOut.host.generation).toBe(1);
@@ -412,7 +414,7 @@ describe("app host model boundaries", () => {
     expect(landed.host.generation).toBe(2);
     expect(landed.host.jobs.find((job) => job.job.id === "old-save")?.status).toBe("ended");
     expect(landed.effects).toContainEqual({ type: "send", generation: 2, message: { ...start, now: 5 } });
-    const restarted = stepAppHostModel(landed.host, { type: "reply", generation: 2, now: 6, reply: { v: 2 } }, protocol);
+    const restarted = stepAppHostModel(landed.host, { type: "reply", generation: 2, now: 6, reply: { v: 3 } }, protocol);
     expect(restarted.host.active).toBeNull();
     expect(restarted.host.jobs.find((job) => job.job.id === "old-save")?.status).toBe("ended");
   });
@@ -422,24 +424,24 @@ describe("app host model boundaries", () => {
       type: "open", platform: "web", now: 1, lock: "acquired",
       store: { revision: 1, unprovedStarts: 0, inbox: [{ id: "push-1", value: {} }] }, start,
     }, protocol).host;
-    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 2 } }, protocol).host;
+    host = stepAppHostModel(host, { type: "reply", generation: 1, now: 2, reply: { v: 3 } }, protocol).host;
     host = stepAppHostModel(host, {
       type: "reply", generation: 1, now: 3,
-      reply: { v: 2, jobs: [{ id: "save", kind: "file-write", input: { path: "/log", bytes: new Uint8Array([123, 125]) } }], errandsDone: ["push-1"] },
+      reply: { v: 3, jobs: [{ id: "save", kind: "file-write", input: { path: "/log", bytes: new Uint8Array([123, 125]) } }], errandsDone: ["push-1"] },
     }, protocol).host;
     expect(host.leaving).toEqual([
       { entry: "push-1", saves: ["save"], generation: 1, answered: false },
     ]);
 
     host = stepAppHostModel(host, {
-      type: "message", message: { v: 2, now: 4, type: "device", change: "push", value: {} }, keepAs: "next",
+      type: "message", message: { v: 3, now: 4, type: "device", change: "push", value: {} }, keepAs: "next",
     }, protocol).host;
     const cancelled = stepAppHostModel(host, {
-      type: "reply", generation: 1, now: 5, reply: { v: 2, cancel: ["save"] },
+      type: "reply", generation: 1, now: 5, reply: { v: 3, cancel: ["save"] },
     }, protocol);
     expect(cancelled.effects).toEqual([
       { type: "cancel-job", id: "save", generation: 1 },
-      { type: "send", generation: 1, message: { v: 2, now: 5, type: "answer", id: "save", result: { ok: false, error: "cancelled" } } },
+      { type: "send", generation: 1, message: { v: 3, now: 5, type: "answer", id: "save", result: { ok: false, error: "cancelled" } } },
     ]);
     expect(cancelled.host.jobs.find((job) => job.job.id === "save")?.status).toBe("delivered");
     expect(cancelled.host.leaving).toEqual([]);
@@ -451,7 +453,7 @@ describe("app host model boundaries", () => {
     store: { revision: 1, unprovedStarts: 0, inbox: [] }, start, ...more,
   } as Input, protocol).host;
   const reply = (host: AppHostModel, now: number, words: object = {}) =>
-    stepAppHostModel(host, { type: "reply", generation: host.generation, now, reply: { v: 2, ...words } }, protocol);
+    stepAppHostModel(host, { type: "reply", generation: host.generation, now, reply: { v: 3, ...words } }, protocol);
 
   it("gives back to the brain only while it says it has somewhere to go", () => {
     const quiet = reply(opened(), 2);
@@ -461,7 +463,7 @@ describe("app host model boundaries", () => {
     const deep = reply(opened(), 2, { canBack: true });
     expect(deep.effects).toEqual([{ type: "back-goes-to", to: "brain" }]);
     const gone = stepAppHostModel(deep.host, { type: "back", now: 3 }, protocol);
-    expect(gone.effects).toEqual([{ type: "send", generation: 1, message: { v: 2, now: 3, type: "device", change: "back" } }]);
+    expect(gone.effects).toEqual([{ type: "send", generation: 1, message: { v: 3, now: 3, type: "device", change: "back" } }]);
     const kept = reply(gone.host, 4);
     expect(kept.effects).toEqual([]);
     const again = stepAppHostModel(kept.host, { type: "back", now: 5 }, protocol).host;
@@ -478,23 +480,23 @@ describe("app host model boundaries", () => {
 
   it("refuses back sent as an ordinary message", () => {
     const host = opened();
-    const result = stepAppHostModel(host, { type: "message", message: { v: 2, now: 2, type: "device", change: "back" } }, protocol);
+    const result = stepAppHostModel(host, { type: "message", message: { v: 3, now: 2, type: "device", change: "back" } }, protocol);
     expect(result.host).toEqual(host);
     expect(result.effects).toEqual([{ type: "report", reason: "message: back is an input of its own" }]);
   });
 
   it("drops only the waiting backs when the brain stops", () => {
     let host = reply(opened(), 2, { canBack: true }).host;
-    host = stepAppHostModel(host, { type: "message", message: { v: 2, now: 3, type: "device", change: "network", value: "offline" } }, protocol).host;
+    host = stepAppHostModel(host, { type: "message", message: { v: 3, now: 3, type: "device", change: "network", value: "offline" } }, protocol).host;
     host = stepAppHostModel(host, { type: "back", now: 4 }, protocol).host;
-    host = stepAppHostModel(host, { type: "message", message: { v: 2, now: 5, type: "device", change: "network", value: "online" } }, protocol).host;
-    host = stepAppHostModel(host, { type: "message", message: { v: 2, now: 6, type: "device", change: "push", value: {} }, keepAs: "push-1" }, protocol).host;
+    host = stepAppHostModel(host, { type: "message", message: { v: 3, now: 5, type: "device", change: "network", value: "online" } }, protocol).host;
+    host = stepAppHostModel(host, { type: "message", message: { v: 3, now: 6, type: "device", change: "push", value: {} }, keepAs: "push-1" }, protocol).host;
     const stopped = stepAppHostModel(host, { type: "brain-fault", generation: 1, now: 7, start } as Input, protocol);
     expect(stopped.effects).toContainEqual({ type: "back-goes-to", to: "platform" });
     expect(stopped.host.canBack).toBe(false);
     expect(stopped.host.queue).toEqual([
-      { v: 2, now: 5, type: "device", change: "network", value: "online" },
-      { queueType: "call", message: { v: 2, now: 6, type: "device", change: "push", value: {} }, keepAs: "push-1" },
+      { v: 3, now: 5, type: "device", change: "network", value: "online" },
+      { queueType: "call", message: { v: 3, now: 6, type: "device", change: "push", value: {} }, keepAs: "push-1" },
     ]);
   });
 
@@ -523,8 +525,8 @@ describe("app host model boundaries", () => {
   });
 
   it("leaves an errand's count alone when time runs up again after it let the lock go", () => {
-    const life = { v: 2, now: 3, type: "life" as const, state: "background" as const };
-    const push = { v: 2, now: 5, type: "device" as const, change: "push" as const, value: {} };
+    const life = { v: 3, now: 3, type: "life" as const, state: "background" as const };
+    const push = { v: 3, now: 5, type: "device" as const, change: "push" as const, value: {} };
     let host = reply(opened({ platform: "phone" }), 2).host;
     host = reply(stepAppHostModel(host, { type: "message", message: life }, protocol).host, 4).host;
     host = stepAppHostModel(host, { type: "message", message: push, keepAs: "push-1" }, protocol).host;
@@ -551,7 +553,7 @@ describe("app host model boundaries", () => {
     const screen = (...children: object[]) => ({ id: "root", component: "Stack", props: {}, children });
     const drawn = screen({ id: "mood", component: "App.Mood", props: { label: "Mood" }, children: [] });
     const pick = (host: AppHostModel, now: number, face: string) => stepAppHostModel(host, {
-      type: "event", drawn, message: { v: 2, now, type: "event", id: "mood", event: "change", value: { face } },
+      type: "event", drawn, message: { v: 3, now, type: "event", id: "mood", event: "change", value: { face } },
     }, protocol);
     let host = stepAppHostModel(newAppHostModel(protocol, mood), { ...opening } as Input, protocol).host;
     host = reply(host, 2, { tree: drawn }).host;
@@ -572,7 +574,7 @@ describe("app host model boundaries", () => {
     const drawn = { id: "root", component: "Stack", props: {}, children: [{ id: "same", component: "Screen.Button", props: { label: "Go" }, children: [] }] };
     let host = reply(opened(), 2, { tree: drawn, jobs: [save("same")] }).host;
     host = stepAppHostModel(host, {
-      type: "event", drawn, message: { v: 2, now: 3, type: "event", id: "same", event: "press" },
+      type: "event", drawn, message: { v: 3, now: 3, type: "event", id: "same", event: "press" },
     }, protocol).host;
     expect(host.active).toMatchObject({ type: "event", id: "same" });
     host = reply(host, 4).host;
@@ -583,7 +585,7 @@ describe("app host model boundaries", () => {
   it("counts no try on the web for a call an errand shares its name with", () => {
     const host = opened({ store: { revision: 1, unprovedStarts: 0, inbox: [{ id: "same", value: 1 }] } } as object);
     const waiting = stepAppHostModel(host, {
-      type: "message", message: { v: 2, now: 2, type: "device", change: "push", value: {} }, keepAs: "same",
+      type: "message", message: { v: 3, now: 2, type: "device", change: "push", value: {} }, keepAs: "same",
     }, protocol).host;
     const sent = reply(waiting, 3);
     expect(sent.host.active).toMatchObject({ type: "device", change: "push" });
@@ -595,7 +597,7 @@ describe("app host model boundaries", () => {
     const asked = reply(opened({ start: able } as object), 2, { jobs: [{ id: "a", kind: "Zap", input: null }, { id: "b", kind: "App.Zap", input: null }] });
     expect(asked.effects).toEqual([
       { type: "start-job", job: { id: "b", kind: "App.Zap", input: null }, generation: 1 },
-      { type: "send", generation: 1, message: { v: 2, now: 2, type: "answer", id: "a", result: { ok: false, error: "unsupported" } } },
+      { type: "send", generation: 1, message: { v: 3, now: 2, type: "answer", id: "a", result: { ok: false, error: "unsupported" } } },
     ]);
   });
 
@@ -613,7 +615,7 @@ describe("app host model boundaries", () => {
 
   it("lets a closing tab's save finish, but for no more than two seconds once another tab asks", () => {
     let host = reply(opened(), 2, { jobs: [save("save")] }).host;
-    host = stepAppHostModel(host, { type: "message", message: { v: 2, now: 3, type: "life", state: "closing" } }, protocol).host;
+    host = stepAppHostModel(host, { type: "message", message: { v: 3, now: 3, type: "life", state: "closing" } }, protocol).host;
     host = reply(host, 4).host;
     expect(host.phase).toBe("closing");
     host = stepAppHostModel(host, { type: "takeover-asked", now: 100 }, protocol).host;
@@ -695,7 +697,7 @@ describe("app host model boundaries", () => {
     ["an event with no message", { type: "event", message: null }, "event: expected a message object"],
     ["no time", { type: "back" }, timestamp],
     ["a fraction of a millisecond", { type: "back", now: 1.5 }, timestamp],
-    ["a message with no time", { type: "message", now: 1, message: { v: 2, type: "life", state: "background" } }, timestamp],
+    ["a message with no time", { type: "message", now: 1, message: { v: 3, type: "life", state: "background" } }, timestamp],
     ["a negative run", { type: "clock", now: 1, ran: -1, start }, `input.ran: ${count}`],
     ["part of a run", { type: "clock", now: 1, ran: 0.5, start }, `input.ran: ${count}`],
     ["an unknown platform", { ...opening, platform: "watch" }, "open: invalid platform or lock state"],
@@ -714,9 +716,9 @@ describe("app host model boundaries", () => {
     ["a link kept as spaces", { ...opening, start: linked, keepAs: "  " }, "open.keepAs: a link needs a non-empty string id for the inbox"],
     ["a waiting link with no errand", { ...opening, lock: "busy", store: undefined, start: linked }, "open.errand: a link needs an inbox entry"],
     ["a bad store with the lock", { type: "lock-acquired", now: 1, store: null, start }, "store: expected an object"],
-    ["an answer from outside", { type: "message", message: { v: 2, now: 1, type: "answer", id: "a", result: { ok: true, value: null } } }, "message.type: only external life and device messages are accepted"],
-    ["a push with nothing to keep it as", { type: "message", message: { v: 2, now: 1, type: "device", change: "push", value: {} } }, "keepAs: a link or a push needs a non-empty string id for the inbox"],
-    ["a life message as an event", { type: "event", drawn: null, message: { v: 2, now: 1, type: "life", state: "background" } }, "event.message: expected an event message"],
+    ["an answer from outside", { type: "message", message: { v: 3, now: 1, type: "answer", id: "a", result: { ok: true, value: null } } }, "message.type: only external life, device and wake messages are accepted"],
+    ["a push with nothing to keep it as", { type: "message", message: { v: 3, now: 1, type: "device", change: "push", value: {} } }, "keepAs: a link or a push needs a non-empty string id for the inbox"],
+    ["a life message as an event", { type: "event", drawn: null, message: { v: 3, now: 1, type: "life", state: "background" } }, "event.message: expected an event message"],
     ["an inbox entry of nothing", { type: "inbox-arrived", now: 1, entry: null }, "entry: expected an inbox entry object"],
   ])("changes nothing and says what is wrong with %s", (_what, input, expected) => {
     expect(reason(newAppHostModel(protocol), input)).toBe(expected);
@@ -727,8 +729,8 @@ describe("app host model boundaries", () => {
     ["lock-acquired", { type: "lock-acquired", now: 1, store: emptyStore }],
     ["brain-fault", { type: "brain-fault", generation: 1, now: 1 }],
     ["clock", { type: "clock", now: 1, ran: 0 }],
-    ["message", { type: "message", message: { v: 2, now: 1, type: "life", state: "asleep" } }],
-    ["event", { type: "event", drawn: null, message: { v: 2, now: 1, type: "event", id: "", event: "press" } }],
+    ["message", { type: "message", message: { v: 3, now: 1, type: "life", state: "asleep" } }],
+    ["event", { type: "event", drawn: null, message: { v: 3, now: 1, type: "event", id: "", event: "press" } }],
   ])("reports every fault the protocol finds in the message of %s", (type, input) => {
     const checked: unknown[] = [];
     const strict = { ...protocol, checkMessage: (message: unknown) => {
@@ -776,15 +778,15 @@ describe("app host model boundaries", () => {
   it("undoes the whole step when the protocol throws partway", () => {
     const host = opened();
     const throwing = { ...protocol, checkReplyTree: () => { throw new Error("no catalog"); } };
-    expect(reason(host, { type: "reply", generation: 1, now: 2, reply: { v: 2, wakeAt: 9 } }, throwing)).toBe("invalid input or protocol data");
+    expect(reason(host, { type: "reply", generation: 1, now: 2, reply: { v: 3, wakeAt: 9 } }, throwing)).toBe("invalid input or protocol data");
   });
 
   it("joins every fault of a reply's part, and every fault of its screen, into one report", () => {
     const parts = { ...protocol, checkReplyPart: () => ["one", "two"] };
-    expect(stepAppHostModel(opened(), { type: "reply", generation: 1, now: 2, reply: { v: 2, wakeAt: 9 } }, parts).effects)
+    expect(stepAppHostModel(opened(), { type: "reply", generation: 1, now: 2, reply: { v: 3, wakeAt: 9 } }, parts).effects)
       .toEqual([{ type: "report", reason: "one; two" }]);
     const screens = { ...protocol, checkReplyTree: () => [{ path: "tree.a", message: "one" }, { path: "tree.b", message: "two" }] };
-    expect(stepAppHostModel(opened(), { type: "reply", generation: 1, now: 2, reply: { v: 2 } }, screens as unknown as typeof protocol).effects)
+    expect(stepAppHostModel(opened(), { type: "reply", generation: 1, now: 2, reply: { v: 3 } }, screens as unknown as typeof protocol).effects)
       .toEqual([{ type: "report", reason: "tree.a: one; tree.b: two" }]);
   });
 
@@ -807,9 +809,25 @@ describe("app host model boundaries", () => {
     const result = stepAppHostModel(host, { type: "job-result", id: "save", generation: 1, now: 3, answer: { ok: true, value: null } }, strict);
     expect(result.effects).toEqual([
       { type: "report", reason: "one; two" },
-      { type: "send", generation: 1, message: { v: 2, now: 3, type: "answer", id: "save", result: { ok: false, error: "refused" } } },
+      { type: "send", generation: 1, message: { v: 3, now: 3, type: "answer", id: "save", result: { ok: false, error: "refused" } } },
     ]);
     expect(result.host.revision).toBe(1);
+  });
+
+  it("lists the link it was opened for, then the calls in hand and in line, and no event", () => {
+    const host = newAppHostModel(protocol);
+    expect(unansweredCalls(host)).toEqual([]);
+    const call = (change: "link" | "push", value: string, keepAs: string) =>
+      ({ queueType: "call" as const, message: { v: APP_HOST_VERSION, now: 1, type: "device" as const, change, value }, keepAs });
+    host.openedWith = { link: "https://example.test/a", keepAs: "a", tries: 2 };
+    host.activeCall = call("push", "two", "b");
+    host.queue.push(
+      { queueType: "event", message: { v: APP_HOST_VERSION, now: 1, type: "event", id: "add", event: "press" }, drawn: null },
+      call("link", "https://example.test/c", "c"),
+    );
+    expect(unansweredCalls(host)).toEqual([
+      { id: "a", value: { link: "https://example.test/a" }, tries: 2 }, { id: "b", value: { push: "two" } }, { id: "c", value: { link: "https://example.test/c" } },
+    ]);
   });
 
   it("takes an input with no prototype", () => {

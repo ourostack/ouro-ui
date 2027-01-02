@@ -4,11 +4,13 @@ import { Hero } from "@/registry/ouro/components/ouro/hero/hero";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { InlineCode } from "../components/code";
 import { StoryOpener } from "../components/story-world";
+import { coverage } from "../hx/coverage";
 import { ANDROID_PAGES, href } from "../paths";
 import kits from "./kits.json";
 import { Band, Capture, CI_FOOTNOTE, NextPage, SectionMenu } from "./shell";
 
 const kit = kits.android;
+const controls = coverage.rows.flatMap((row) => row.android ?? []);
 
 /** /android/hx/: Ouro HX for Android, the composables and their theme, the overlays drawn without Material, and what CI checks. */
 export default function AndroidHx(): JSX.Element {
@@ -23,19 +25,18 @@ export default function AndroidHx(): JSX.Element {
         description={
           <div className="grid gap-3">
             <p>
-              {claim("26 of core's components as composables, with specs taken from core by hash, so only the drawing is written here.", {
+              {claim("Core's components as composables, with specs taken from core by hash, so only the drawing is written here.", {
                 source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" },
                 verify: [
-                  { count: "site/src/platforms/kits.json#android.components", is: 26 },
                   { fileLine: "site/src/platforms/kits.json", pattern: "component specs are vendored from core by hash, and only the rendering is written here" },
                 ],
               })}{" "}
               {claim("OuroTheme brings core's six themes, light and dark, increased contrast and reduced motion, and the kit stays free of Material.", { source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "six themes, light and dark, increased contrast, reduce motion" }, { fileLine: "site/src/platforms/kits.json", pattern: "the kit stays free of Material" }] })}
             </p>
             <p className="apple-fine">
-              {claim("In release 0.28.1.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.28.1" },
-                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.28.1" },
+              {claim("In release 0.33.0.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.33.0" },
+                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.33.0" },
               })}
             </p>
           </div>
@@ -65,10 +66,10 @@ export default function AndroidHx(): JSX.Element {
       <Band
         id="android-controls"
         eyebrow="The composables"
-        title="From Button to ConfirmDialog."
+        title="What's in the kit."
         lede={
           <p>
-            {claim("Here's every one the kit has, so far 26.", { source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }, verify: { count: "site/src/platforms/kits.json#android.components", is: 26 } })}{" "}
+            {claim("Here's every one the kit has, previews too.", { source: { file: "docs/platforms/parity.md" }, verify: { testExists: "site/src/platforms/platforms.test.tsx::platform pages > lists every control the parity matrix has on the Windows and Android HX pages" } })}{" "}
             <a className="apple-inline-link" href={href("/hx/#coverage")}>
               See them beside the other platforms
             </a>
@@ -76,11 +77,11 @@ export default function AndroidHx(): JSX.Element {
           </p>
         }
       >
-        <p className="apple-lede">
-          {kit.components.map((name, index) => (
+        <p>
+          {controls.map((name, index) => (
             <Fragment key={name}>
               {index > 0 && ", "}
-              <InlineCode>Ouro{name}</InlineCode>
+              <InlineCode>{name}</InlineCode>
             </Fragment>
           ))}
         </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -8,6 +8,8 @@ import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
 import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
+import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
+import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
@@ -20,6 +22,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Props passed to an app's screen component. */
@@ -85,9 +88,11 @@ export interface OuroScreenProps {
 
 const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md", large: "lg" };
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
+/** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
+const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -352,18 +357,26 @@ function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
 }
 
 class ScreenRoot extends Component<{ className?: string | undefined; tree: ComposedNode | undefined; parts: Parts; children: ReactNode }> {
+  private readonly root = createRef<HTMLDivElement>();
+
   // React can move an element among its siblings without unmounting its slot, so read the places before it does.
-  override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): null {
+  override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): ReturnType<typeof readPlace> {
     const { tree, parts } = this.props;
     // Stryker disable next-line ConditionalExpression: when nothing moves, reading the places only puts back what is there; not reading them saves the layout it forces.
     if (JSON.stringify(layout(previous)) !== JSON.stringify(layout(tree))) parts.kept.forEach((kept) => savePlace(parts, kept));
-    return null;
+    // Stryker disable next-line ConditionalExpression: a tree that has not changed moves nothing; not reading the rows saves the layout it forces.
+    return tree === previous ? null : readPlace(this.root.current!, previous, tree);
   }
 
-  override componentDidUpdate(): void {}
+  override componentDidUpdate({ tree: previous }: { tree: ComposedNode | undefined }, _: unknown, place: ReturnType<typeof readPlace>): void {
+    const { tree } = this.props;
+    if (place) keepPlace(this.root.current!, tree!, place);
+    // Another page starts at its top.
+    else if (tree?.component === "Screen.Page" && previous && previous.id !== tree.id) window.scrollTo({ top: 0, behavior: "instant" });
+  }
 
   override render(): ReactNode {
-    return <div data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
+    return <div ref={this.root} data-ouro="ouro-screen" data-slot="ouro-screen" className={cn("min-w-0 outline-none", this.props.className)}>{this.props.children}</div>;
   }
 }
 
@@ -387,6 +400,11 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * Preview: draws an app's own screen from core's validated screen tree.
  *
  * Use `ComposedSurface` instead for a card an agent sends.
+ *
+ * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
+ * sets the document's title and `theme-color`.
+ * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
+ * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
  *
  * @group Display
  * @example
@@ -440,7 +458,8 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   },
   // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
   []);
-  const enqueue = useCallback((item: Waiting) => {
+  /** Settles once the event's turn is over: the app has answered it, or it was refused. */
+  const enqueue = useCallback((item: Waiting): Promise<void> => {
     const { message, drawn } = item;
     waiting.current.add(item);
     queue.current = queue.current.then(async () => {
@@ -473,6 +492,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
         void reportFailure(error, live.current.onError);
       }
     });
+    return queue.current;
   },
   // Stryker disable next-line ArrayDeclaration: both stay the same for good.
   [renew, tell]);
@@ -555,7 +575,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
 
   const send = (message: ScreenEventMessage, drawn: Drawing) => {
     sendAllTyped();
-    enqueue({ message, drawn: drawn.tree, refused: false });
+    return enqueue({ message, drawn: drawn.tree, refused: false });
   };
   return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} sendTyped={sendTyped} parts={parts} />}</ScreenRoot>;
 }
@@ -594,7 +614,7 @@ async function reportFailure(error: unknown, onError: OuroScreenProps["onError"]
   }
 }
 
-type Send = (event: ScreenEventMessage, drawn: Drawing) => void;
+type Send = (event: ScreenEventMessage, drawn: Drawing) => Promise<void>;
 
 // React keeps a component's state only while its parent stays the same, and a screen's tree may give a part another
 // parent. So the tree draws a slot where each `App.` part goes, and the parts themselves are one flat list, keyed by
@@ -780,13 +800,12 @@ function useKeptFocus(id: string, parts: Parts): (element: HTMLElement | null) =
 }
 
 function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
-  const { parts } = pen;
   // Not `disabled`, which would take focus from the person whose press turned the button off.
   const off = p.disabled === true;
   // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
   const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
-  const keepFocus = useKeptFocus(id, parts);
-  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+  const keepFocus = useKeptFocus(id, pen.parts);
+  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 const boxesIn = (control: HTMLElement) => [...control.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
@@ -924,7 +943,10 @@ function ScreenTextField({ node, label, pen }: { node: ComposedNode; label: stri
 }
 
 const isFullCode = (text: string) => text.length === 6;
-/** A phone may put the whole code in the first box. The commas `join` adds go with everything else that is no digit. */
+/**
+ * A phone may put the whole code in the first box. The commas `join` adds go with everything else that is no digit.
+ * @claim "The commas `join` adds go with everything else that is no digit." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen's code field > keeps a code put in the server's page before it started: %s)
+ */
 const codeIn = (boxes: HTMLElement) => boxesIn(boxes).map((box) => box.value).join().replace(/\D/g, "").slice(0, 6);
 
 function ScreenOtpField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
@@ -947,9 +969,34 @@ function ScreenOtpField({ node, label, pen }: { node: ComposedNode; label: strin
   </div>;
 }
 
+/** A row: its media and actions are the children those props name, and the rest are its content, in the tree's order. */
+function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  const actions = (p.actions ?? []) as string[];
+  const show = (child: ComposedNode) => draw(child, pen);
+  const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
+  const press = (event: MouseEvent) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
+  const row = {
+    title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
+    description: p.description as string | undefined,
+    variant: p.variant as ItemProps["variant"],
+    size: p.size as ItemProps["size"],
+    mediaSize: p.mediaSize as ItemProps["mediaSize"],
+    media: children.filter((child) => child.id === p.media).map(show)[0],
+    content: content.length > 0 && <Stack gap="sm" className={columnClass}>{content.map(show)}</Stack>,
+    actions: actions.length > 0 && actions.map((action) => show(children.find((child) => child.id === action)!)),
+  };
+  return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
+}
+
+function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+}
+
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
   const Part = pen.drawing.parts[node.component]!;
-  return <Part node={node} emit={(event, value, origin) => pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
+  return <Part node={node} emit={(event, value, origin) => void pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
 }
 
 function draw(node: ComposedNode, pen: Pen): ReactNode {
@@ -961,12 +1008,12 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     case "Card": {
       const [first, ...rest] = node.children;
       const media = first?.component === "Image" ? draw(first, pen) : undefined;
-      return <Card key={key} aria-label={label} media={media}><Stack gap="md">{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
+      return <Card key={key} aria-label={label} media={media}><Stack gap="md" className={columnClass}>{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
     }
     case "Stack":
       return p.direction === "horizontal"
         ? <Row key={key} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
-        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]}>{children()}</Stack>;
+        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
       return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
@@ -992,6 +1039,10 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <ScreenTextField key={key} node={node} label={label} pen={pen} />;
     case "Screen.OtpField":
       return <ScreenOtpField key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Item":
+      return <ScreenItem key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Page":
+      return <PageNode key={key} node={node} label={label} pen={pen} />;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.
