@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T08:00:31.733Z",
+  "generatedAt": "2027-01-02T08:35:18.857Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -440,7 +440,7 @@
     },
     {
       "repo": "ourostack/ouroboros",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "engine/apps/apple/Package.swift",
@@ -452,9 +452,9 @@
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
-          "current": "0.32.0",
+          "current": "0.35.0",
           "latest": "v0.35.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "engine/crates/ouro-daemon/desk.lock.json",
@@ -466,23 +466,20 @@
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.42",
+          "current": "v1.18.43",
           "latest": "v1.18.43",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 49bcd98",
+          "current": "commit fc5c170",
           "label": "the 2 Jan build",
           "latest": "v1.3.1514",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 6699,
-        "url": "https://github.com/ourostack/ouroboros/pull/6699"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/ouroboros-website",
