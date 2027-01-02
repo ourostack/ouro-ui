@@ -3693,6 +3693,44 @@ function Chips() {
   );
 }
 
+function RemovesOnSecondPress() {
+  const [clicks, setClicks] = useState(0);
+  return clicks < 2 ? <button type="button" onClick={() => setClicks((count) => count + 1)}>Remove on second press</button> : null;
+}
+
+function ReturnsBeforePress() {
+  const button = useRef<HTMLButtonElement>(null);
+  const [pressed, setPressed] = useState(false);
+  useLayoutEffect(() => {
+    const element = button.current;
+    const calls = window.ouroFeelCalls;
+    if (!calls?.aim || !calls.arm) throw new Error("ReturnsBeforePress needs the motion sweep's aim and arm calls.");
+    const aim = calls.aim;
+    const arm = calls.arm;
+    let holder: ParentNode | null = null;
+    calls.aim = async (...args) => {
+      const at = await aim(...args);
+      // Leave after aiming, so arm must judge a control absent from the page.
+      holder = element?.parentNode ?? null;
+      element?.remove();
+      return at;
+    };
+    calls.arm = (...args) => {
+      const result = arm(...args);
+      // Return before the trusted pointerdown, not after the press was judged.
+      if (holder && element) holder.appendChild(element);
+      holder = null;
+      return result;
+    };
+    return () => {
+      calls.aim = aim;
+      calls.arm = arm;
+      if (holder && element) holder.appendChild(element);
+    };
+  }, []);
+  return <button ref={button} type="button" aria-pressed={pressed} onClick={() => setPressed((value) => !value)}>Returns before pointerdown</button>;
+}
+
 /** Two cards stacked one behind the other, which fan out while the pointer rests on them, as a stack of toasts does. */
 function FanOut() {
   const [open, setOpen] = useState(false);
@@ -4300,6 +4338,8 @@ export const fixtures: Record<string, ComponentType> = {
   "feel-reach-fixture/HoverCovers": HoverCovers,
   "feel-reach-fixture/HoverReveals": HoverReveals,
   "feel-reach-fixture/Chips": Chips,
+  "feel-reach-fixture/RemovesOnSecondPress": RemovesOnSecondPress,
+  "feel-reach-fixture/ReturnsBeforePress": ReturnsBeforePress,
   "feel-reach-fixture/FanOut": FanOut,
   "feel-reach-fixture/CoveredClear": CoveredClear,
   "feel-reach-fixture/CollapsesWhileMoving": CollapsesWhileMoving,
