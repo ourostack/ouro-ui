@@ -417,7 +417,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
         )}
       </div>
       <div role="status" data-slot="ouro-screen-page-status" className="sr-only">{busy && ((p.refreshingLabel ?? "Refreshing") as string)}</div>
-      <main {...(bare ? { "aria-label": label ?? title } : { "aria-labelledby": titleId })} data-slot="ouro-screen-page-main" className="flex grow flex-col">
+      <main data-slot="ouro-screen-page-main" {...(bare ? { "aria-label": label ?? title } : { "aria-labelledby": titleId })} className="flex grow flex-col">
         <div data-slot="ouro-screen-page-content" className={cn(edge ? edgeClass : insetClass, footer ? !edge && "pb-4" : edge ? edgeEndClass : insetEndClass)}>
           <Stack data-ouro-screen-column="" gap={edge ? "none" : "md"} className={columnClass}>{children}</Stack>
         </div>
