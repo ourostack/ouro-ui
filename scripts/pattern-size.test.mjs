@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { BARE, BUDGET, CEILINGS, breakdown, closure, grew, judge, measureAll, ownerOf, owners, pageExport, patternNames, patternSizes, recordedFile, stylesheet } from "./pattern-size.mjs";
-import { gateMode, judgeSizes, readBase, writeReport } from "./size-gate.mjs";
+import { judgeRun } from "./size-gate.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const registry = JSON.parse(readFileSync("registry.json", "utf8"));
@@ -88,8 +88,7 @@ test("every page pattern adds no more JavaScript and CSS than its ceiling, gzip 
   // On a pull request, what each pattern adds is judged by the pull request's own growth over its base
   // (scripts/size-gate.mjs); the ceiling is enforced on main. A failure carries what the pattern's JavaScript gained.
   const sizes = patternSizes(results);
-  writeReport("patterns", sizes);
-  const gate = judgeSizes(sizes, { mode: gateMode(), base: readBase("patterns") });
+  const gate = await judgeRun("patterns", sizes);
   for (const line of gate.lines) console.log(`pattern-size-gate ${line}`);
   for (const tip of gate.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   const failed = new Set(gate.failures.map((failure) => failure.split(" ")[0]));

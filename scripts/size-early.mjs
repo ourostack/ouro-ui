@@ -5,8 +5,8 @@
 // the shards start, and a failed job cancels the run (scripts/ci-fail-fast.mjs).
 //
 // It decides nothing new: the sizes, the ceilings and the verdict are catalog.spec.ts's own, which still runs and still
-// decides. It compares only with a report of the commit the pull request merges into. Without one it judges by the ceilings
-// alone, since growth over an older commit holds other changes' bytes and a report that arrives later could pass it.
+// decides. It compares only with the exact sizes of the commit the pull request merges into, and builds nothing to get them.
+// Without them it fails only a page over the most every raise could allow, since a report that arrives later could pass the rest.
 //
 //   node scripts/size-early.mjs [site/dist]
 import { execFileSync } from "node:child_process";
@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { distGzip, distHashes, initialFiles } from "../site/e2e/bytes.ts";
 import { evaluateExpr } from "./ceiling-fold.mjs";
 import { measure, pages, readCeilings, readMargin } from "./size-budget.mjs";
-import { judgeSizes, readBase, readOwnRaises, readRaises, writeBaseReports } from "./size-gate.mjs";
+import { judgeSizes, readBase, readRaises, writeBaseReports } from "./size-gate.mjs";
 
 /** The pages whose first JavaScript has a ceiling, with the page module each loads. */
 const scripts = { home: "voyage", nautilus: "voyage", docs: "docs" };
@@ -48,11 +48,12 @@ export function measureSite(dist, spec) {
   return checks;
 }
 
-/** Judges each check as a pull request's own run does, over its base's report where that is of the commit merged into. */
-export function judgeEarly(checks, { baseFor = () => null, raises = readRaises(), own = readOwnRaises() } = {}) {
+/** Judges each check as a pull request's own run does, or, without the exact sizes of its base, by the most its raises could allow. */
+export function judgeEarly(checks, { baseFor = () => null, raises = readRaises() } = {}) {
   const verdicts = Object.entries(checks).map(([check, sizes]) => {
     const base = baseFor(check);
-    return judgeSizes(sizes, { mode: "pull", base: base?.origin?.behind > 0 ? null : base, raises, own, exact: true });
+    const exact = base && !(base.origin?.behind > 0);
+    return judgeSizes(sizes, { mode: exact ? "pull" : "local", base: exact ? base : null, raises, own: true });
   });
   return { lines: verdicts.flatMap((verdict) => verdict.lines), failures: verdicts.flatMap((verdict) => verdict.failures) };
 }
@@ -70,10 +71,12 @@ function changesRaises() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const checks = measureSite(process.argv[2] ?? "site/dist", readFileSync("site/e2e/catalog.spec.ts", "utf8"));
   let verdict = judgeEarly(checks);
-  // The base's reports cost several of the API requests every run shares, so they are read only to judge a raise, or to name
-  // the one a page over its ceiling needs. Growth over the budget with no raise file changed is left to catalog.spec.ts.
-  if (verdict.failures.length > 0 || changesRaises()) {
-    await writeBaseReports(Object.keys(checks), { repo: process.env.GITHUB_REPOSITORY, api: process.env.GITHUB_API_URL ?? "https://api.github.com", token: process.env.GH_TOKEN, sha: process.env.GITHUB_SHA }, { exact: true });
+  // The base's reports cost several of the API requests every run shares, so they are read only when they can matter: to judge
+  // a raise, or a page past the room from before "up to", which something measured since then has to cover. Nothing is built here.
+  const raises = readRaises();
+  const past = Object.values(checks).some((sizes) => Object.entries(sizes).some(([name, size]) => size.bytes > size.ceiling + (raises[name]?.fixed ?? 0)));
+  if (past || changesRaises()) {
+    await writeBaseReports(Object.keys(checks), { repo: process.env.GITHUB_REPOSITORY, api: process.env.GITHUB_API_URL ?? "https://api.github.com", token: process.env.GH_TOKEN, sha: process.env.GITHUB_SHA }, { build: null });
     verdict = judgeEarly(checks, { baseFor: readBase });
   }
   for (const line of verdict.lines) console.log(`size-early ${line}`);

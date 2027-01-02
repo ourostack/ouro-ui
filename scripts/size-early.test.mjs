@@ -14,33 +14,30 @@ const spec = readFileSync(join(import.meta.dirname, "../site/e2e/catalog.spec.ts
 const docsCss = { name: "docs CSS, gzip bytes", check: "page-css", was: 69_053, ceiling: 69_106 };
 const demoCss = { name: "docs-demo CSS, gzip bytes", check: "shell-css", was: 71_624, ceiling: 71_675 };
 const docsJs = { name: "docs initial JavaScript, gzip bytes", check: "closure", was: 167_932, ceiling: 167_942 };
-const judge = ({ name, check, was, ceiling }, bytes, raise, { base = true, behind = 0 } = {}) => {
-  const report = { [name]: { bytes: was, ceiling, budget: 512, raise: 0 } };
+const judge = ({ name, check, was, ceiling }, bytes, most, { base = true, behind = 0 } = {}) => {
+  const report = { [name]: { bytes: was, ceiling, budget: 512, settled: ceiling, raises: {} } };
   Object.defineProperty(report, "origin", { value: { commit: "abcdef1234567890", behind }, enumerable: false });
-  return judgeEarly({ [check]: { [name]: { bytes, ceiling, budget: 512 } } }, { baseFor: () => (base ? report : null), raises: { [name]: raise }, own: { [name]: raise } }).failures;
+  const raises = most ? { [name]: { fixed: 0, extra: 0, upTo: { "a.md": most } } } : {};
+  return judgeEarly({ [check]: { [name]: { bytes, ceiling, budget: 512 } } }, { baseFor: () => (base ? report : null), raises }).failures;
 };
 
-test("#7803's and #7873's raises fail on the built site, with the figure their e2e shard named, and that figure passes", () => {
-  for (const [size, bytes, raise, short, set] of [[docsCss, 69_701, 598, 50, 656], [demoCss, 72_341, 699, 18, 725], [docsJs, 168_294, 354, 8, 370]]) {
-    const failures = judge(size, bytes, raise);
+test("a page that grows past what its raise says fails on the built site, with a figure that then passes", () => {
+  for (const [size, bytes, most] of [[docsCss, 69_701, 550], [demoCss, 72_341, 650], [docsJs, 168_294, 300], [docsCss, 69_150, 0]]) {
+    const failures = judge(size, bytes, most);
     assert.equal(failures.length, 1, size.name);
-    assert.ok(failures[0].includes(`its raise of +${raise} is ${short} bytes short of its full growth`) && failures[0].includes(`Set the raise to +${set},`), failures[0]);
-    assert.deepEqual(judge(size, bytes, set), []);
+    const figure = Number(failures[0].match(/up to \+(\d+) <why>/)?.[1]);
+    assert.ok(figure > 0, failures[0]);
+    assert.deepEqual(judge(size, bytes, figure), []);
   }
 });
 
-test("a raise that is too large fails on the built site too", () => {
-  assert.match(judge(docsCss, 69_701, 690)[0], /42 bytes of slack\. Set the raise to \+656/);
-});
-
 test("a page over its ceiling fails on the built site whatever base it is compared with, or with none", () => {
-  const over = 69_106 + 598 + 1;
-  for (const options of [{}, { behind: 3 }, { base: false }]) assert.match(judge(docsCss, over, 598, options)[0], /ceiling of 69704/, JSON.stringify(options));
+  for (const options of [{}, { behind: 3 }, { base: false }]) assert.match(judge(docsCss, 69_106 + 598 + 1, 598, options)[0], /ceiling of 69704/, JSON.stringify(options));
 });
 
-test("without the merged commit's own report only the ceiling is judged, so nothing fails here that e2e could pass", () => {
+test("without the merged commit's own report only the most every raise could allow fails, so nothing fails here that e2e could pass", () => {
   for (const options of [{ behind: 3 }, { base: false }]) {
-    assert.deepEqual(judge(docsCss, 69_701, 598, options), [], "a short raise");
+    assert.deepEqual(judge(docsCss, 69_704, 598, options), [], "within the raises, whoever's they are");
     assert.deepEqual(judge({ ...docsCss, was: 60_000 }, 69_000, 0, options), [], "growth that holds other commits' bytes");
   }
 });

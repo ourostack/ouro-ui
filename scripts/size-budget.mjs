@@ -90,7 +90,8 @@ export function judgeBudget(results, { mode = gateMode(), baseFor = readBase, ra
   let ok = true;
   for (const [check, names] of byCheck) {
     const sizes = Object.fromEntries(names.map((name) => [`${name} CSS, gzip bytes`, { ...results.find((result) => result.name === name), budget }]));
-    const verdict = judgeSizes(sizes, { mode, base: baseFor(check), ...(raises === undefined ? {} : { raises }), exact: false });
+    const base = baseFor(check);
+    const verdict = judgeSizes(sizes, { mode: base ? mode : "local", base, ...(raises === undefined ? {} : { raises }), own: false });
     lines.push(...verdict.lines);
     tips.push(...verdict.tips);
     if (!verdict.ok) ok = false;

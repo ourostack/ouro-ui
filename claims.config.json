@@ -169,7 +169,7 @@
     {
       "match": "^ceiling-raises/",
       "mode": "input",
-      "reason": "a size ceiling raise: scripts/size-gate.mjs reads each line's bytes as a delta added to that size's ceiling (readRaises), and the line names the CI run that measured the size"
+      "reason": "a size ceiling raise: scripts/size-gate.mjs reads each line's bytes as the most its change may add to that size (readRaises), CI measures what it did add, and the line says why"
     },
     {
       "match": "^walks/",

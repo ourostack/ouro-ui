@@ -3011,6 +3011,21 @@ test("a pull request's page sizes are judged on the built site beside the yield 
   assert.match(jobs["e2e-shard"], /run: node scripts\/size-gate\.mjs base closure page-css shell-css/);
 });
 
+test("the jobs that judge sizes read or measure the base commit's, on main too, in time to finish, and the merge with main builds nothing", () => {
+  const jobs = ciJobs();
+  const step = (job, name) => jobs[job].split(/\n(?= {6}(?:- |#))/).find((part) => part.includes(`- name: ${name}\n`));
+  for (const [job, name, checks] of [["scripts", "The base commit's pattern sizes", "patterns"], ["e2e-shard", "The base commit's page JavaScript and CSS sizes", "closure page-css shell-css"]]) {
+    const base = step(job, name);
+    // Main's own report has to carry the exact ceiling on: a push to main that is measured again reads its base as a pull request does.
+    assert.doesNotMatch(base, /^ {8}if:/m, job);
+    // Longer than BUILD_MS in scripts/size-gate.mjs, whose own message says that the measuring failed.
+    assert.match(base, /^ {8}timeout-minutes: 10$/m);
+    assert.match(base, new RegExp(`run: node scripts/size-gate\\.mjs base ${checks}$`, "m"));
+    assert.match(jobs[job], /^ {6}SHARD: /m, "the shards that judge no size read nothing");
+  }
+  assert.match(step("fresh-main", "The base commit's page CSS sizes"), /run: node scripts\/size-gate\.mjs base --no-build page-css shell-css$/m);
+});
+
 test("the design shards check the dist the site-build job builds from the same tree, named by that tree, and never build the site themselves", () => {
   const jobs = ciJobs();
   const treeName = /run: echo "name=site-dist-\$\(git rev-parse 'HEAD\^\{tree\}'\)" >> "\$GITHUB_OUTPUT"/;

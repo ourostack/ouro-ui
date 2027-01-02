@@ -23,12 +23,12 @@ for (const pattern of ["dashboard-page", "list-detail-page", "settings-page"]) {
   targets[`${pattern} CSS`] = { file: patterns, scope: new RegExp(`^  "${pattern}": `), key: "css" };
 }
 
-const line = /^ceiling-raise: (.+?) \+(\d+) (\S.*)$/;
+const line = /^ceiling-raise: (.+?) (?:up to )?\+(\d+) (\S.*)$/;
 
 /** Why a raise line is invalid, or null: it must name a size the gate knows, add a positive number of bytes and say why. */
 export function badRaise(text) {
   const m = line.exec(text);
-  if (!m) return "write it as `ceiling-raise: <size name> +<bytes> <reason>`";
+  if (!m) return "write it as `ceiling-raise: <size name> up to +<bytes> <reason>`";
   if (!(m[1] in targets)) return `"${m[1]}" is not a size the gate knows; one of: ${Object.keys(targets).join("; ")}`;
   if (Number(m[2]) <= 0) return "the bytes must be positive";
   return null;
@@ -77,6 +77,8 @@ export function readMeasured(dir = reportDir) {
  * Returns the folded raises.
  */
 export function fold(raises, root = repo, dir = join(root, "ceiling-raises"), { measured } = {}) {
+  // What an "up to" added is in the size reports, not in its file: folding one would make its rounding room for anybody.
+  if (existsSync(dir)) for (const file of readdirSync(dir)) if (/^ceiling-raise: .+ up to \+/m.test(readFileSync(join(dir, file), "utf8"))) throw new Error(`ceiling-fold: ${file} says "up to", and only the size reports know what it added`);
   for (const name of Object.keys(raises)) {
     if (!(name in targets)) throw new Error(`ceiling-fold: "${name}" is not a size the gate knows`);
   }
@@ -123,7 +125,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error("usage: node scripts/ceiling-fold.mjs [--tighten [report-dir]]");
     process.exit(2);
   }
-  const raises = readRaises();
+  const raises = Object.fromEntries(Object.entries(readRaises()).map(([name, { fixed }]) => [name, fixed]));
   const measured = tighten ? readMeasured(args[1] ?? reportDir) : undefined;
   fold(raises, repo, join(repo, "ceiling-raises"), { measured });
   console.log(JSON.stringify(raises));
