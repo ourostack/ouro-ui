@@ -74,7 +74,7 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
     return box;
   };
   // The layer an element is drawn on, when it covers what is under it: the nearest sticky or fixed bar with a fill, or
-  // the nearest overlay with an opaque fill on it or on a box between it and the element. Text on one layer and text on
+  // with an opaque one on a box between it and the element, or the nearest overlay with an opaque fill in either place. Text on one layer and text on
   // another don't collide: the one on top hides the other.
   // data-ouro=tooltip covers Ouro's own Tooltip popup, which carries no role=tooltip of its own and, under 120x48, misses
   // the floating-panel fallback below.
