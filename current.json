@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T07:01:53.469Z",
+  "generatedAt": "2027-01-02T07:32:47.246Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,7 +33,7 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -43,7 +43,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 798,
+        "url": "https://github.com/arimendelow/mendelow.me/pull/798"
+      }
     },
     {
       "repo": "ourostack/anyhoo",
@@ -224,7 +227,7 @@
     },
     {
       "repo": "ourostack/hackamore",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -242,7 +245,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1211,
+        "url": "https://github.com/ourostack/hackamore/pull/1211"
+      }
     },
     {
       "repo": "ourostack/housesitter",
@@ -299,7 +305,7 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "skipped",
+      "state": "pr",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
