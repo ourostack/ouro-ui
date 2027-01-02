@@ -4,8 +4,8 @@ import { packAppHost, unpackAppHostReply, type AppHostPacket, type Message, type
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-const start = { v: 2, type: "start", seed: new Uint8Array([1, 2, 3]) } as unknown as Message;
-const answer = (id: string, value: unknown) => ({ v: 2, type: "answer", id, result: { ok: true, value } }) as unknown as Message;
+const start = { v: 3, type: "start", seed: new Uint8Array([1, 2, 3]) } as unknown as Message;
+const answer = (id: string, value: unknown) => ({ v: 3, type: "answer", id, result: { ok: true, value } }) as unknown as Message;
 const ask = (id: string, kind: string) => ({ id, kind, input: {} });
 
 /** A brain in the page, and what comes back from it. */
@@ -19,25 +19,25 @@ function run(brain: Brain) {
 /** Replies in turn, and keeps the messages. */
 function script(...replies: unknown[]) {
   const got: Message[] = [];
-  const brain: Brain = (message) => { got.push(message); return (got.length <= replies.length ? replies[got.length - 1] : { v: 2 }) as Reply; };
+  const brain: Brain = (message) => { got.push(message); return (got.length <= replies.length ? replies[got.length - 1] : { v: 3 }) as Reply; };
   return { got, ...run(brain) };
 }
 
 describe("a brain in the page", () => {
   it("gives back what the brain said, now or later", async () => {
-    const { send, heard } = run((message) => message.type === "start" ? { v: 2, say: "now" } : Promise.resolve({ v: 2, say: "later" }));
+    const { send, heard } = run((message) => message.type === "start" ? { v: 3, say: "now" } : Promise.resolve({ v: 3, say: "later" }));
     send(start);
     send(answer("a", null));
     await expect.poll(() => heard).toHaveLength(2);
-    expect(heard).toEqual(expect.arrayContaining([{ v: 2, say: "now" }, { v: 2, say: "later" }]));
+    expect(heard).toEqual(expect.arrayContaining([{ v: 3, say: "now" }, { v: 3, say: "later" }]));
   });
 
   it("gives an answer its bytes by the kind of the job it answers", async () => {
-    const { send, heard, got } = script({ v: 2, jobs: [ask("file", "file-read"), ask("setting", "setting-read"), ask("file", "setting-read")] });
+    const { send, heard, got } = script({ v: 3, jobs: [ask("file", "file-read"), ask("setting", "setting-read"), ask("file", "setting-read")] });
     send(start);
     await expect.poll(() => heard).toHaveLength(1);
     // Something else with the same id, such as a press on a part of the screen, isn't the answer.
-    send({ v: 2, type: "event", id: "file" } as unknown as Message);
+    send({ v: 3, type: "event", id: "file" } as unknown as Message);
     await expect.poll(() => heard).toHaveLength(2);
     send(answer("file", new Uint8Array([7])));
     send(answer("setting", 0));
@@ -46,7 +46,7 @@ describe("a brain in the page", () => {
   });
 
   it("forgets a job's kind once it's answered, so its id can be used again", async () => {
-    const { send, heard, got } = script({ v: 2, jobs: [ask("one", "setting-read")] }, { v: 2, jobs: [ask("one", "file-read")] });
+    const { send, heard, got } = script({ v: 3, jobs: [ask("one", "setting-read")] }, { v: 3, jobs: [ask("one", "file-read")] });
     send(start);
     await expect.poll(() => heard).toHaveLength(1);
     send(answer("one", 5));
@@ -56,7 +56,7 @@ describe("a brain in the page", () => {
     expect(got[2]).toEqual(answer("one", new Uint8Array([8])));
   });
 
-  it.each([null, { v: 2, jobs: 7 }, { v: 2, jobs: [null, 7, {}] }])("hands on a reply the host has to judge: %o", async (reply) => {
+  it.each([null, { v: 3, jobs: 7 }, { v: 3, jobs: [null, 7, {}] }])("hands on a reply the host has to judge: %o", async (reply) => {
     const { send, heard } = script(reply);
     send(start);
     await expect.poll(() => heard).toEqual([reply]);
@@ -74,16 +74,16 @@ describe("a brain in the page", () => {
     const { port, send, heard } = run(() => new Promise((resolve) => { reply = resolve; }));
     send(start);
     port.terminate();
-    reply({ v: 2 });
+    reply({ v: 3 });
     for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
     expect(heard).toEqual([]);
   });
 
   it("works on a copy, so it can't change what the host holds", async () => {
-    const { port, heard } = run((message) => { (message as { seed: Uint8Array }).seed.fill(0); return { v: 2 }; });
+    const { port, heard } = run((message) => { (message as { seed: Uint8Array }).seed.fill(0); return { v: 3 }; });
     const packet = packAppHost(start);
     port.postMessage(packet);
-    await expect.poll(() => heard).toEqual([{ v: 2 }]);
+    await expect.poll(() => heard).toEqual([{ v: 3 }]);
     expect(packet.bytes).toEqual([new Uint8Array([1, 2, 3])]);
   });
 });
@@ -100,8 +100,8 @@ describe("a brain in a Worker", () => {
 
   it("posts its reply", async () => {
     const posted = vi.spyOn(globalThis, "postMessage").mockImplementation(() => {});
-    serve(() => ({ v: 2, say: "hello" }))();
-    await expect.poll(() => posted.mock.calls).toEqual([[packAppHost({ v: 2, say: "hello" })]]);
+    serve(() => ({ v: 3, say: "hello" }))();
+    await expect.poll(() => posted.mock.calls).toEqual([[packAppHost({ v: 3, say: "hello" })]]);
   });
 
   it("throws what its brain threw where the page will hear of it", async () => {
