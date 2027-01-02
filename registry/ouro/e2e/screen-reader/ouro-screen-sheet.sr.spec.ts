@@ -14,19 +14,19 @@ test("OuroScreen's sheet closes with the screen reader's press and returns to it
   await expect(page.locator('[data-ouro="sheet-backdrop"]')).toHaveCount(0);
   await startReading(sr, page);
   const opener = page.getByRole("button", { name: "Choose a cookbook", exact: true });
-  const saysOpener = (phrase: string) => inOneSentence(phrase, nameAndRole("Choose a cookbook", "button"));
+  const saysTrigger = (phrase: string) => inOneSentence(phrase, nameAndRole("Choose a cookbook", "button"));
   const closeAndHearReturn = async (what: string) => {
     if (test.info().project.name === "nvda") {
       // Keep NVDA's own command capture outside another capture.
       await sr.clearSpokenPhraseLog();
       await sr.act({ capture: true });
       console.log(`[sr] ${what}: ${JSON.stringify(await sr.spokenPhraseLog())}`);
-      await expect.poll(async () => (await sr.spokenPhraseLog()).some(saysOpener), { message: what }).toBe(true);
+      await expect.poll(async () => (await sr.spokenPhraseLog()).some(saysTrigger), { message: what }).toBe(true);
     } else {
-      await heard(sr, () => sr.act({ capture: false }), saysOpener, what);
+      await heard(sr, () => sr.act({ capture: false }), saysTrigger, what);
     }
   };
-  await heard(sr, () => opener.focus(), saysOpener, '"Choose a cookbook", button');
+  await heard(sr, () => opener.focus(), saysTrigger, '"Choose a cookbook", button');
   await sr.act();
   await expect(dialog).toBeVisible();
   await heard(sr, () => close.focus(), (phrase) => inOneSentence(phrase, nameAndRole("Close", "button")), '"Close", button');
