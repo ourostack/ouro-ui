@@ -6,7 +6,9 @@
 //   node scripts/shard.mjs scripts <index>/<count>   the script test files of one shard, one per line
 //   node scripts/shard.mjs e2e <index>/<count> [<path>...]
 //                                                    the end-to-end spec files of one shard, of those
-//                                                    that are a <path> or under one when any is given
+//                                                    that are a <path> or under one when any is given;
+//                                                    a shard has the site's specs or the components',
+//                                                    so it starts one server (e2eShards)
 //   node scripts/shard.mjs install <index>/<count> <app>
 //                                                    the shipped Vitest test files of one install
 //                                                    shard, paths in the installed app <app>
@@ -266,6 +268,27 @@ export function sweepFiles(rootDir = root) {
   return existsSync(dir) ? treeFiles(dir).map((file) => `site/e2e/${file}`).filter((file) => SWEEP.test(file)).sort() : [];
 }
 
+/**
+ * What a shard waits for before its first spec (ms), by the server its specs need (scripts/playwright-servers.mjs):
+ * about 27 s for Storybook and 80 s to build the site, one after the other when it needs both (run 53258673132).
+ * Counted twice, because a spec's recorded time is shared by a shard's two workers and this wait is not.
+ */
+const serverWait = { components: 2 * 27_000, site: 2 * 80_000 };
+const isSiteSpec = (file) => file.startsWith("site/e2e/");
+
+/**
+ * The end-to-end shards of `files`: each has the site's specs or the components', so it starts one server and not both,
+ * with the shards divided between the two kinds so that the longest ends soonest, its server's start included. When a
+ * split that mixes them ends sooner, as with one shard or a handful of specs, that one.
+ */
+export function e2eShards(files, count, timings) {
+  const site = files.filter(isSiteSpec);
+  const components = files.filter((file) => !isSiteSpec(file));
+  const longest = (shards) => Math.max(...shards.map(({ keys, weight }) => weight + (keys.some(isSiteSpec) ? serverWait.site : 0) + (keys.some((key) => !isSiteSpec(key)) ? serverWait.components : 0)));
+  const apart = Array.from({ length: count - 1 }, (_, index) => [...balance(site, index + 1, timings), ...balance(components, count - index - 1, timings)]);
+  return [balance(files, count, timings), ...apart].reduce((best, shards) => (longest(shards) < longest(best) ? shards : best));
+}
+
 /** The test file a timing key names: a `vitest` key's path after its project, and any other kind's whole key. */
 const fileOf = (kind, key) => (kind === "vitest" ? key.slice(projectOf(key).length + 1) : key);
 
@@ -417,7 +440,8 @@ function main([command, ...args]) {
   }
   if (command === "e2e") {
     const files = args.length > 1 ? filesWithin(e2eFiles(), args.slice(1)) : e2eFiles();
-    console.log(shardKeys(files, parseShard(args[0]), readTimings("e2e")).join("\n"));
+    const { index, count } = parseShard(args[0]);
+    console.log(e2eShards(files, count, readTimings("e2e"))[index - 1].keys.join("\n"));
     return 0;
   }
   if (command === "sweeps") {
