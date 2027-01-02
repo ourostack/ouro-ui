@@ -18,11 +18,11 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Windows:** [ourostack/ouro-ui-windows v0.35.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.35.0")
 
-Component names: Web has 157 of 170, Apple has 39 of 170, Android has 34 of 170, Windows has 39 of 170.[^matrix]
+Component names: Web has 159 of 171, Apple has 39 of 171, Android has 34 of 171, Windows has 39 of 171.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 113 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 109 not built yet, 14 covered, 9 not needed; Android 114 not built yet, 14 covered, 9 not needed; Windows 114 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -185,11 +185,12 @@ Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; App
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
 | [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
 | [drawing-pad](https://ui.ouroboros.bot/docs/drawing-pad/) | `drawing-pad` | Not built yet | Not built yet | Not built yet |
+| [reaction-ring](https://ui.ouroboros.bot/docs/reaction-ring/) | `reaction-ring` | Not built yet | `OuroReactionRing` | Not built yet |
+| [reaction](https://ui.ouroboros.bot/docs/reaction/) | `reaction` | Not built yet | Not built yet | Not built yet |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
 | ideas-board | Not built yet | Not built yet | `OuroIdeasBoard` | Not built yet |
 | page | Not built yet | Not built yet | `OuroPage` | `OuroPage` |
-| reaction-ring | Not built yet | Not built yet | `OuroReactionRing` | Not built yet |
 | screen | Not built yet | Not built yet | `OuroScreen` | `OuroScreen` |
 | centered | Not built yet | Not built yet | Not built yet | `OuroCentered` |
 | ideas | Not built yet | Not built yet | Not built yet | `OuroIdeas` |

@@ -381,6 +381,20 @@ describe("OuroScreen's drawing pad", () => {
   });
 });
 
+describe("a reaction ring in a sheet", () => {
+  it("opens over the sheet and sends its press, and keeps the sheet open", async () => {
+    const told = vi.fn();
+    const ring = node("ring", "Screen.ReactionRing", { label: "React" }, [node("like", "Screen.Reaction", { label: "Like", emoji: "👍" })]);
+    await mount(<App open sheet={sheetNode({}, [ring])} told={told} />);
+    await settled();
+    expect(dialog()!.contains(named("React"))).toBe(true);
+    await userEvent.click(named("React"));
+    await userEvent.click(page.getByRole("button", { name: "Like", exact: true }));
+    await expect.poll(() => told.mock.calls.map(([{ id, event }]) => ({ id, event }))).toEqual([{ id: "like", event: "press" }]);
+    expect(isOpen()).toBe(true);
+  });
+});
+
 type Problem = { path: string; message: string };
 // Parsed here: one of its trees is nested deeper than Vite reads JSON.
 const core = JSON.parse(coreCases) as {
@@ -392,7 +406,7 @@ const core = JSON.parse(coreCases) as {
 // From its text, as some of the trees aren't well formed.
 const componentsIn = (tree: ComposedNode): string[] => [...JSON.stringify(tree).matchAll(/"component":"([^"]*)"/g)].map(([, name]) => name!);
 /** The parts these cases hold that OuroScreen draws by itself. */
-const drawn = new Set(["Screen.Page", "Screen.Sheet", "Screen.DrawingPad", "Screen.Button", "Screen.TextField", "Heading", "Text"]);
+const drawn = new Set(["Screen.Page", "Screen.Sheet", "Screen.DrawingPad", "Screen.ReactionRing", "Screen.Reaction", "Screen.Button", "Screen.TextField", "Heading", "Text"]);
 const isOurs = (tree: ComposedNode) => {
   const parts = componentsIn(tree);
   return parts.some((part) => part === "Screen.Sheet" || part === "Screen.DrawingPad") && parts.every((part) => drawn.has(part));
