@@ -1,0 +1,23 @@
+{
+  "about": "How many runs of five named a card nobody would miss, with the fresh reader's question before and after it asked what the app put in front of somebody, counted on January 2, 2027 with claude-opus-5.6. The screens are 31 pictures of an app for friends. The card is a real one from an earlier build of it, asking to let a company count how the app is used; that build is gone, so the card was drawn again, with its own words, over the top of the real feed. The control is the same 31 pictures without it. The reader was told only the app's name, its purpose and who holds the phone.",
+  "namedTheCard": {
+    "before": 0,
+    "after": 5
+  },
+  "otherLinesNamedPerRun": {
+    "about": "Everything else each run wouldn't miss. Before, these were a label that repeats its heading and a line that repeats its button, and once a small label. After, they were those, a card asking for ideas in every run, and in some runs a health card, a heading or a link.",
+    "withTheCard": {
+      "before": [2, 2, 2, 3, 2],
+      "after": [3, 3, 3, 4, 3]
+    },
+    "withoutTheCard": {
+      "before": [2, 2, 2, 2, 2],
+      "after": [3, 4, 4, 5, 5]
+    }
+  },
+  "triedAndLeftOut": {
+    "about": "Asking about every card, section, button and line one at a time, in place of the old question, named the card in none of three runs and lost the two lines that repeat.",
+    "namedTheCard": 0,
+    "runs": 3
+  }
+}

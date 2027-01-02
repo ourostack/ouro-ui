@@ -1,0 +1,1 @@
+- Improved: [In Ouro Feel's critic, the fresh reader also names a card, question or notice the app put in front of people that they wouldn't miss](feel/critic/critic.mts "verify:fileLine(feel/critic/critic.mts, /If it had never been there, would you miss it/)"), under "Wouldn't be missed" in its report, which was "Could be deleted".
