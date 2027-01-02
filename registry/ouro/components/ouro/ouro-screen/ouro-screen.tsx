@@ -450,7 +450,8 @@ const stage = ({ layers, current }: Shown) => JSON.stringify([layers.map(idOf), 
 /** What to draw once the host has given `drawing`. */
 function arrange(shown: Shown | null, drawing: Drawing, reduced: boolean): Shown {
   const { tree } = drawing;
-  const { pages } = screenPages(shown && isPage(shown.current) ? { pages: shown.layers.map(idOf), current: idOf(shown.current) } : undefined, tree, reduced);
+  // An app's own part can be the root too, and have a prop of its own called `fadesIn`.
+  const { pages } = screenPages(shown && isPage(shown.current) && tree.component === "Screen.Page" ? { pages: shown.layers.map(idOf), current: idOf(shown.current) } : undefined, tree, reduced);
   const drawn = shown?.layers.find((layer) => idOf(layer) === tree.id);
   // One that doesn't fade in takes over the parts the two have in common. With reduced motion a page that would fade still starts afresh.
   const before = drawn ?? (shown && !followsByFade(shown.current, tree) ? shown.current : undefined);
@@ -460,15 +461,14 @@ function arrange(shown: Shown | null, drawing: Drawing, reduced: boolean): Shown
 
 function fadeOf({ layers, current }: Shown, layer: Layer): PageFade | undefined {
   if (layers.length === 1) return undefined;
-  if (layer === current) return "full";
-  return layers.indexOf(layer) < layers.indexOf(current) ? "still" : "clear";
+  return layer === current ? "full" : "clear";
 }
 
 interface ScreenRootProps {
   className?: string | undefined;
   shown: Shown | null;
-  /** The fade between the pages in `stage` has ended. */
-  onFaded: (stage: string) => void;
+  /** The fade between the pages drawn has ended. */
+  onFaded: () => void;
   children: ReactNode;
 }
 
@@ -484,10 +484,12 @@ class ScreenRoot extends Component<ScreenRootProps> {
   }
 
   // React can move an element among its siblings without unmounting its slot, so read the places before it does.
-  override getSnapshotBeforeUpdate({ shown: previous }: ScreenRootProps): { place: ReturnType<typeof readPlace>; stands: ReturnType<typeof readPages> | null; covered: boolean } | null {
+  override getSnapshotBeforeUpdate({ shown: previous }: ScreenRootProps): { place: ReturnType<typeof readPlace>; stands: null } | { place: ReturnType<typeof readPlace>; stands: ReturnType<typeof readPages>; covered: boolean } | null {
     const { shown } = this.props;
+    // Stryker disable next-line ConditionalExpression: with the same pages there is nothing to put back; stopping here only saves the reading.
     if (!previous || !shown || previous === shown) return null;
     for (const { key, drawing, parts } of shown.layers) {
+      // Stryker disable next-line ConditionalExpression: another page's layout is never the same, so its places are only read more often than they have to be.
       const before = previous.layers.find((layer) => layer.key === key);
       // Stryker disable next-line ConditionalExpression: when nothing moves, reading the places only puts back what is there; not reading them saves the layout it forces.
       if (before && JSON.stringify(layout(before.drawing.tree)) !== JSON.stringify(layout(drawing.tree))) parts.kept.forEach((kept) => savePlace(parts, kept));
@@ -497,7 +499,7 @@ class ScreenRoot extends Component<ScreenRootProps> {
     const [from, to] = [previous.current.drawing.tree, shown.current.drawing.tree];
     // The end of a fade moves nothing, and putting a place back would stop a smooth scroll on its way.
     const place = from === to ? null : readPlace(pages.get(id)!, from, to);
-    return stage(previous) === stage(shown) ? { place, stands: null, covered: false } : { place, stands: readPages(pages, id), covered: [...document.querySelectorAll(overlays)].some((over) => !over.contains(pages.get(id)!)) };
+    return stage(previous) === stage(shown) ? { place, stands: null } : { place, stands: readPages(pages, id), covered: [...document.querySelectorAll(overlays)].some((over) => !over.contains(pages.get(id)!)) };
   }
 
   override componentDidUpdate({ shown: previous }: ScreenRootProps, _: unknown, before: ReturnType<ScreenRoot["getSnapshotBeforeUpdate"]>): void {
@@ -512,13 +514,15 @@ class ScreenRoot extends Component<ScreenRootProps> {
     if (isPage(shown.current) && idOf(previous!.current) !== tree.id) window.scrollTo({ top: before.stands.get(tree.id)?.scroll ?? 0, behavior: "instant" });
     if (followsByFade(previous!.current, tree)) this.toTitle = true;
     // What a page opened over the window would stay there, and in use, while the page fades. So both go at once.
-    if (before.covered && pages.size > 1) return this.props.onFaded(stage(shown));
+    if (before.covered && pages.size > 1) return this.props.onFaded();
     if (this.toTitle) focusTitle(pages.get(tree.id)!);
     this.toTitle = false;
+    // Stryker disable next-line UpdateOperator: any other number tells this fade from the last.
     const fade = ++this.fades;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: a page that is alone would only be drawn once more.
     if (pages.size > 1) void Promise.allSettled([...pages.values()].flatMap((page) => page.getAnimations()).map((animation) => animation.finished)).then(() => {
       // Another change cancels what ran, and waits for its own.
-      if (fade === this.fades) this.props.onFaded(stage(shown));
+      if (fade === this.fades) this.props.onFaded();
     });
   }
 
@@ -674,7 +678,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   }, [problems, tree, tell]);
 
   const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
-  const faded = useCallback((over: string) => setHeld((now) => stage(now!) === over ? alone(now!) : now),
+  const faded = useCallback(() => setHeld((now) => alone(now!)),
   // Stryker disable next-line ArrayDeclaration: any constant list makes this once.
   []);
   return <ScreenRoot className={className} shown={shown} onFaded={faded}>{shown?.layers.map((layer) => <ScreenDrawing key={layer.key} drawing={layer.drawing} fade={fadeOf(shown, layer)} send={send} parts={layer.parts} />)}</ScreenRoot>;

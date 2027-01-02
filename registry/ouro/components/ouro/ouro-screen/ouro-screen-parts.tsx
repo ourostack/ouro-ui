@@ -179,23 +179,21 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
       pulled = null;
       settling?.stop();
       // A page that leaves in the middle of a pull can come back while it fades.
-      if (shown > 0) show(0);
+      show(0);
       moved.removeAttribute("data-armed");
     };
   }, [on, page, symbol]);
 }
 
-/** What a page does in a fade: `full` is the current one and goes to full, `clear` is in front of it and goes to clear, and `still` is behind it and stays as it is. @internal */
-export type PageFade = "full" | "clear" | "still";
+/** What a page does in a fade: `full` is the current one and goes to full, and `clear` is another and goes to clear, unless it is behind the current one: `keepPages` holds that as it is. @internal */
+export type PageFade = "full" | "clear";
 
 // The platform has one time and curve for every fade. Only a page that wasn't drawn before starts from clear.
 const fadeClass = "transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-in-out)";
-// Out of the document's flow, so the document scrolls only the current page. It scrolls what it holds to where that stood.
-const leavingClass = "fixed top-0 h-dvh overflow-hidden";
 const fadeClasses: Record<PageFade, string> = {
   full: cn(fadeClass, "relative isolate starting:opacity-0"),
-  clear: cn(fadeClass, leavingClass, "opacity-0"),
-  still: leavingClass,
+  // Out of the document's flow, so the document scrolls only the current page. It scrolls what it holds to where that stood.
+  clear: cn(fadeClass, "fixed top-0 h-dvh overflow-hidden opacity-0"),
 };
 
 /** What {@link ScreenPage} takes. @internal */

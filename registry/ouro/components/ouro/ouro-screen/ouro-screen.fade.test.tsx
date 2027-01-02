@@ -28,8 +28,8 @@ function Asks({ node: { props } }: OuroScreenPartProps) {
   return props.portal === true ? createPortal(<div role="dialog" aria-label="Sure?" style={{ position: "fixed", inset: 0 }}><button>OK</button></div>, document.body) : <dialog ref={dialog} aria-label="Sure?"><button>OK</button></dialog>;
 }
 
-const catalog = screenCatalog({ "App.Asks": { description: "A dialog.", props: { portal: { description: "Drawn outside the screen.", type: { kind: "boolean", default: false } } } }, "App.Field": { description: "A field.", props: {} }, "App.Tall": { description: "Something tall.", props: {} } });
-const components = { "App.Asks": Asks, "App.Field": Field, "App.Tall": () => <div style={{ height: 3000 }} /> };
+const catalog = screenCatalog({ "App.Asks": { description: "A dialog.", props: { portal: { description: "Drawn outside the screen.", type: { kind: "boolean", default: false } } } }, "App.Field": { description: "A field.", props: {} }, "App.Own": { description: "A part that can be the root.", props: { fadesIn: { description: "Its own.", type: { kind: "boolean", default: false } } } }, "App.Tall": { description: "Something tall.", props: {} } });
+const components = { "App.Asks": Asks, "App.Field": Field, "App.Own": () => <p>Mine</p>, "App.Tall": () => <div style={{ height: 3000 }} /> };
 const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 const screen = (id: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = [node(`${id}-button`, "Screen.Button", { label: `Press ${id}` })]) => node(id, "Screen.Page", { title: id, fadesIn: true, ...props }, children);
 const tall = (id: string, props?: ComposedNode["props"]) => screen(id, props, [node(`${id}-tall`, "App.Tall")]);
@@ -224,6 +224,83 @@ describe("OuroScreen's fade between pages", () => {
     expect(document.activeElement).toBe(titleOf(pageOf("Two")));
   });
 
+  it("goes on through an update of the new page, also with that page's own dialog open, and leaves focus where a person put it", async () => {
+    await show(screen("One"));
+    await show(screen("Two"));
+    hold();
+    const button = pageOf("Two").querySelector("button")!;
+    button.focus();
+    await show(screen("Two", {}, [node("Two-button", "Screen.Button", { label: "New words" })]));
+    expect(pages()).toHaveLength(2);
+    expect(button.textContent).toBe("New words");
+    await end();
+    expect(document.activeElement).toBe(button);
+    await show(screen("Three"));
+    hold();
+    await show(screen("Three", {}, [node("asks", "App.Asks")]));
+    await show(screen("Three", { refreshing: true }, [node("asks", "App.Asks")]));
+    expect(pages()).toHaveLength(2);
+  });
+
+  it("ends at once when a person asks for reduced motion", async () => {
+    await show(screen("One"));
+    await show(screen("Two"));
+    hold();
+    await act(() => commands.emulateMedia({ reducedMotion: "reduce" }));
+    expect(pages()).toEqual([pageOf("Two")]);
+  });
+
+  it("gives the document the room of the current page's bar, also when the first one comes back", async () => {
+    const one = screen("One", { title: "One ".repeat(400) });
+    const room = () => document.documentElement.style.scrollPaddingTop;
+    const bar = (index: number) => `${pages()[index]!.querySelector<HTMLElement>("header")!.offsetHeight}px`;
+    await show(one);
+    await show(screen("Two"));
+    hold();
+    expect(bar(0)).not.toBe(bar(1));
+    await expect.poll(room).toBe(bar(1));
+    await show(one);
+    hold();
+    await expect.poll(room).toBe(bar(0));
+  });
+
+  it("does not scroll a page that comes back as focus goes to its title, also where the app keeps room at the top", async () => {
+    await show(tall("One"));
+    window.scrollTo(0, 700);
+    await show(tall("Two"));
+    hold();
+    const room = document.createElement("style");
+    room.textContent = "html { scroll-padding-top: 200px !important; }";
+    document.head.append(room);
+    try {
+      await show(tall("One"));
+      expect(document.activeElement).toBe(titleOf(pageOf("One")));
+      expect(window.scrollY).toBe(700);
+    } finally {
+      room.remove();
+    }
+  });
+
+  it("puts the refresh symbol away when a page leaves in the middle of a pull", async () => {
+    await show(screen("One", { refreshable: true }));
+    const target = pageOf("One").querySelector("main")!;
+    const send = (type: string, clientY: number) => target.dispatchEvent(new TouchEvent(type, { touches: [new Touch({ identifier: 1, target, clientX: 200, clientY })], bubbles: true, cancelable: true }));
+    send("touchstart", 300);
+    send("touchmove", 500);
+    const symbol = pageOf("One").querySelector<HTMLElement>('[data-slot="ouro-screen-page-pull"]')!;
+    expect([symbol.style.visibility, symbol.hasAttribute("data-armed")]).toEqual(["visible", true]);
+    await show(screen("Two"));
+    hold();
+    expect([symbol.isConnected, symbol.style.visibility, symbol.hasAttribute("data-armed")]).toEqual([true, "hidden", false]);
+  });
+
+  it("replaces a page at once with an app's own part, also one with a prop called fadesIn", async () => {
+    await show(screen("One"));
+    await show(node("own", "App.Own", { fadesIn: true }));
+    expect(pages()).toEqual([]);
+    expect(host!.textContent).toBe("Mine");
+  });
+
   it("lets a smooth scroll on the new page go on as the fade ends", async () => {
     await show(tall("One"));
     await show(tall("Two"));
@@ -243,8 +320,21 @@ describe("OuroScreen's fade between pages", () => {
       expect(pages()).toHaveLength(1);
       expect(pages()[0]).not.toBe(before);
       expect(document.activeElement).toBe(titleOf(pageOf(title)));
+      expect(titleOf(pageOf(title)).tabIndex).toBe(-1);
       expect(fades()).toEqual([]);
     }
+  });
+
+  it("hands a part that two pages share on to the next one in an ordinary change, and not in a fade", async () => {
+    const shared = [node("name", "App.Field")];
+    const field = () => pages().at(-1)!.querySelector("input")!;
+    await show(screen("One", {}, shared));
+    await userEvent.type(field(), "Kip");
+    await show(screen("Two", { fadesIn: false }, shared));
+    expect(field().value).toBe("Kip");
+    await show(screen("Three", {}, shared));
+    hold();
+    expect(field().value).toBe("");
   });
 
   it("leaves an ordinary change of page as it was: the new one starts at its top, and no focus moves", async () => {
