@@ -161,7 +161,8 @@
         "name": "OuroToast",
         "web": "toast"
       }
-    ]
+    ],
+    "pieces": []
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
@@ -308,6 +309,9 @@
         "name": "OuroUpdateSurface",
         "web": "update-surface"
       }
+    ],
+    "pieces": [
+      "turn"
     ],
     "claims": [
       "announce.urgency",
@@ -485,6 +489,9 @@
         "name": "OuroUpdateSurface",
         "web": "update-surface"
       }
+    ],
+    "pieces": [
+      "turn"
     ],
     "claims": [
       "announce.urgency",
