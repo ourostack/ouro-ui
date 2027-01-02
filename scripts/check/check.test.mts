@@ -173,12 +173,12 @@ describe("Ouro check", () => {
     // page's prose, which holds narrow-text off everywhere.
     const result = await check({ targets: [fixtures], out, sizes: two, themes: ["light"], axe, config: { measure: { "main p": "100 chars" } }, chromium, log: quiet });
     // http-error and not-ready are about the page, not its content, https about a site on the web, and dark-art compares
-    // a light run with a dark one, and decision and hard-corner run only where the config declares them: each has tests of its own.
+    // a light run with a dark one, text-size-unapplied needs the larger-text pass, and decision and hard-corner run only where the config declares them: each has tests of its own.
     // The wrap rules read where a font broke a page's lines, and the system font the other fixtures' words are set in breaks
     // them differently on a Mac and on CI's Linux: each wrap rule is held to its own pages, set in monospace. Near-miss reads the gaps the other rules' pages leave between their demo controls,
     // so it too is held to its own pages.
     const wrap = new Set(["early-break", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
-    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "no-duo-layout" && r !== "no-feel-look" && r !== "no-walk" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
+    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "no-duo-layout" && r !== "no-feel-look" && r !== "no-walk" && r !== "dark-art" && r !== "text-size-unapplied" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
       assert.ok(result.findings.some((f) => f.page === `/${rule}-fail.html` && f.rule === rule), `${rule} fires on its fail page`);
       const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));
       assert.deepEqual(pass, [], `nothing fires on the ${rule} pass page`);

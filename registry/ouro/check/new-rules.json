@@ -299,5 +299,9 @@
   {
     "rule": "early-break",
     "summary": "Text whose lines are made to end before they are full: text-wrap: pretty or balance, a no-break space between ordinary words, a phrase held on one line, or a <br> or a typed new line inside a sentence. The fix is to take it out and let the text flow."
+  },
+  {
+    "rule": "text-size-unapplied",
+    "summary": "Chromium's default font size did not double the page's root font size, or its normal-size baseline was unavailable. The larger-text visit still checks clipping and off-screen content."
   }
 ]
