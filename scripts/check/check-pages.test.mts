@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { chromium, type Page } from "playwright";
+import { chromium, type BrowserContext, type Page } from "playwright";
 import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
@@ -128,6 +128,283 @@ describe("Ouro check", () => {
     }
   });
 
+  // /stuck runs `script` while it is stuck; `recovers` lets it load once the check says it is running it again, and `hangs` never answers it then.
+  const checkStuck = async (name: string, script: string, recovers: boolean, { onRerun, hangs, head = "", ...options }: { head?: string; chromium?: typeof chromium; measured?: boolean; hangs?: boolean; paintSlice?: number; frozenAfter?: number; pageDeadline?: number; onRerun?: () => void } = {}) => {
+    const open: import("node:http").ServerResponse[] = [];
+    let stuck = true;
+    let hanging = false;
+    const server = createServer((request, response) => {
+      if (request.url === "/never" || hanging) {
+        open.push(response);
+        return;
+      }
+      response.setHeader("content-type", "text/html");
+      response.end(page(`<h1>Stuck</h1><img src="data:," alt="Gone" width="20" height="20">${stuck ? `<script>${script}</script>` : ""}`, stuck ? head : ""));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const lines: string[] = [];
+    try {
+      const result = await check({
+        targets: [`http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/stuck`],
+        out: dir(name),
+        sizes: [[390, 844]],
+        themes: ["light"],
+        axe: false,
+        measured: false,
+        // Long enough for the second visit to finish on a busy machine.
+        pageDeadline: recovers ? 15_000 : 5000,
+        // A busy machine would leave the page unjudged, which its own tests cover.
+        calibration: { baselineMs: 1_000_000, factor: 1 },
+        chromium,
+        ...options,
+        log: (line) => {
+          lines.push(line);
+          if (!line.includes("running it again in a new context")) return;
+          hanging = hangs === true;
+          if (!recovers) return;
+          stuck = false;
+          onRerun?.();
+        },
+      });
+      return { result, lines, reruns: lines.filter((line) => line.includes("running it again in a new context")).length, notReady: result.findings.filter((f) => f.rule === "not-ready"), others: result.findings.filter((f) => f.rule === "broken-image") };
+    } finally {
+      for (const response of open) response.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
+  // Blocks the page's main thread without using CPU, as a frozen browser does.
+  const blocked = `const r = new XMLHttpRequest(); r.open("GET", "/never", false); r.send();`;
+
+  test("runs a page out of time once more when its tab answers nothing and its own process uses no CPU", async () => {
+    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-idle", blocked, true);
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => /\/stuck: out of time in .+ \(eval=unanswered.*, its own process used 0\.0\d s of CPU in 0\.5 s\), with \d+ MB of memory free$/.test(l)), lines.join("\n"));
+    assert.deepEqual(notReady, []);
+    assert.equal(others.length, 1, "the second visit was judged");
+  });
+
+  test("fails a page out of time the first time when its own script loops, and logs the CPU it used", async () => {
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-loop", "for (;;);", false);
+    assert.equal(reruns, 0, lines.join("\n"));
+    assert.ok(lines.some((l) => /\/stuck: out of time in .+ \(eval=unanswered.*, its own process used \d\.\d\d s of CPU in 0\.5 s\)/.test(l)), lines.join("\n"));
+    assert.deepEqual(notReady.map((f) => [f.gated, f.timedOut]), [[true, true]]);
+  });
+
+  test("fails a page that is out of time and frozen on its second visit too", async () => {
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-twice", blocked, false);
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.deepEqual(notReady.map((f) => [f.detail.startsWith("did not finish its checks in 5 s, in "), f.gated, f.timedOut]), [[true, true, true]]);
+  });
+
+  // Chromium that answers `step`, a function Ouro check runs in the page, with `answer`, and never answers `never`. Each new context waits for `opens`: they count from 1, after the one that reads the config's selectors. `opened` is handed each one.
+  const neverAnswering = (step: string, answer: (arg: unknown, first: boolean, context: number, tab: Page) => Promise<unknown> | undefined, never?: string, opens: (context: number) => Promise<void> | void = () => {}, opened: (context: BrowserContext, nth: number) => Promise<unknown> | void = () => {}) =>
+    Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const newContext = launched.newContext.bind(launched);
+          let visits = 0;
+          let contexts = -1;
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const nth = ++contexts;
+            await opens(nth);
+            const context = await newContext(...args);
+            await opened(context, nth);
+            const newPage = context.newPage.bind(context);
+            context.newPage = async () => {
+              const tab = await newPage();
+              const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => (typeof fn !== "function" ? undefined : fn.name === never ? new Promise(() => {}) : fn.name === step ? answer(arg, visits++ === 0, nth, tab) : undefined) ?? evaluate(fn, arg)) as typeof tab.evaluate;
+              return tab;
+            };
+            return context;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+  const noFrames = "window.requestAnimationFrame = () => 0;";
+
+  test("runs a page out of time once more when its tab still answers but gets no frame, and drops what the first visit found", async () => {
+    // boxOf measures a finding for its picture once it's recorded, so the first visit has found the broken picture by then.
+    const stalled = neverAnswering("boxOf", (_arg, first) => (first ? new Promise(() => {}) : undefined));
+    const { lines, reruns, notReady, others } = await checkStuck("out-of-time-no-frame", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: stalled });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("out of time in boxOf (eval=no-frame")), lines.join("\n"));
+    assert.deepEqual(notReady, []);
+    assert.equal(others.length, 1, "the picture is found once, not once a visit");
+  });
+
+  test("closes the paint scan's own tabs before it runs a page again, so a late answer in one adds no finding", async () => {
+    let rerun = () => {};
+    const again = new Promise<void>((done) => (rerun = done));
+    let scans = 0;
+    const late = neverAnswering("findSquirclePaint", (arg) => {
+      const { slice } = arg as { slice?: number[] };
+      if (!slice) return Promise.resolve([{ detail: "2" }]);
+      // The first visit's two slices: one never answers, the other only once the page is being run again.
+      if (++scans > 2) return Promise.resolve([]);
+      return slice[0] === 0 ? new Promise(() => {}) : again.then(() => [{ ref: "", rule: "squircle-paint", element: "page", detail: "a late answer" }]);
+    });
+    const { lines, reruns, result } = await checkStuck("out-of-time-slices", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: late, paintSlice: 1, onRerun: () => rerun() });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.deepEqual(result.findings.filter((f) => f.rule === "squircle-paint"), []);
+  });
+
+  test("a visit that ran out of time opens no tab and adds no finding once its page is run again", async () => {
+    let rerun = () => {};
+    const again = new Promise<void>((done) => (rerun = done));
+    let scanned = false;
+    // The first visit's page and its two slices are contexts 1 to 3, and the third opens only once the page is being run again.
+    const late = neverAnswering("findSquirclePaint", (arg, _first, context) => {
+      if (!(arg as { slice?: number[] }).slice) return Promise.resolve([{ detail: "2" }]);
+      if (context === 2) return new Promise(() => {});
+      if (context !== 3) return Promise.resolve([]);
+      scanned = true;
+      return Promise.resolve([{ ref: "", rule: "squircle-paint", element: "page", detail: "a late answer" }]);
+    }, undefined, (context) => (context === 3 ? again : undefined));
+    const { lines, reruns, result } = await checkStuck("out-of-time-opening", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: late, paintSlice: 1, onRerun: () => rerun() });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.equal(scanned, false);
+    assert.deepEqual(result.findings.filter((f) => f.rule === "squircle-paint"), []);
+  });
+
+  test("keeps a frozen tab open while it is being read, though its visit gives up on it meanwhile", async () => {
+    // The first visit's slice (context 2) freezes on the step after its scan, which fails once the reading asks for its process: the visit then closes the tab.
+    const givesUp = neverAnswering("findSquirclePaint", (arg, _first, context, tab) => {
+      if (!(arg as { slice?: number[] }).slice) return Promise.resolve([{ detail: "2" }]);
+      if (context !== 2) return Promise.resolve([]);
+      const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+      let giveUp: (problem: Error) => void = () => {};
+      tab.evaluate = ((fn: unknown, given?: unknown) => {
+        if (fn === "1") giveUp(new Error("the step gave up"));
+        if (typeof fn !== "function" || fn.name !== "behindModal") return evaluate(fn, given);
+        evaluate(blocked).catch(() => {});
+        return new Promise((_done, fail) => (giveUp = fail));
+      }) as typeof tab.evaluate;
+      return Promise.resolve([]);
+    });
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-closing", "", true, { chromium: givesUp, paintSlice: 1 });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => /its own process used 0\.0\d s of CPU in 0\.5 s\)/.test(l)), lines.join("\n"));
+    assert.deepEqual(notReady, []);
+  });
+
+  test("a page that stops loading before its time is out is run again when it froze, and fails the first time when its script loops", async () => {
+    const impatient = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const newContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const context = await newContext(...args);
+            context.setDefaultNavigationTimeout(8000);
+            return context;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const froze = await checkStuck("stopped-loading-blocked", blocked, true, { chromium: impatient, pageDeadline: 60_000 });
+    assert.equal(froze.reruns, 1, froze.lines.join("\n"));
+    assert.deepEqual(froze.notReady, []);
+    const loops = await checkStuck("stopped-loading-loops", "for (;;);", false, { chromium: impatient, pageDeadline: 60_000 });
+    assert.equal(loops.reruns, 0, loops.lines.join("\n"));
+    assert.match(loops.notReady[0]!.detail, /^stopped in opening the page: page\.goto: Timeout/);
+  });
+
+  test("runs a page again when a tab of its paint scan froze while loading, though the scan closes that tab on its way out", async () => {
+    const slow = neverAnswering("findSquirclePaint", (arg) => Promise.resolve((arg as { slice?: number[] }).slice ? [] : [{ detail: "2" }]), undefined, undefined, (context, nth) => {
+      context.setDefaultNavigationTimeout(8000);
+      // The first visit's page is context 1, and context 2 is its first slice.
+      return nth === 2 ? context.addInitScript(`if (location.protocol === "http:") { ${blocked} }`) : undefined;
+    });
+    const { lines, reruns, notReady } = await checkStuck("slice-stopped-loading", "", true, { chromium: slow, paintSlice: 1, pageDeadline: 60_000 });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.deepEqual(notReady, []);
+  });
+
+  test("fails a page the first time when it draws nothing because its stylesheet never arrives", async () => {
+    const impatient = neverAnswering("", () => undefined, undefined, undefined, (context) => context.setDefaultNavigationTimeout(8000));
+    const { lines, reruns, notReady } = await checkStuck("stylesheet-never", "", false, { chromium: impatient, head: `<link rel="stylesheet" href="/never">`, pageDeadline: 60_000 });
+    assert.ok(lines.some((l) => /\(eval=no-frame.*, readyState=(loading|interactive)\)/.test(l)), lines.join("\n"));
+    assert.equal(reruns, 0, lines.join("\n"));
+    assert.equal(notReady.length, 1);
+  });
+
+  test("counts a page once when its first visit finishes while its freeze is being read", async () => {
+    let first = true;
+    const finishing = Object.create(chromium, {
+      launch: {
+        value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+          const launched = await launchBrowser(chromium, opts);
+          const newContext = launched.newContext.bind(launched);
+          launched.newContext = (async (...args: Parameters<typeof launched.newContext>) => {
+            const context = await newContext(...args);
+            const newPage = context.newPage.bind(context);
+            context.newPage = async () => {
+              const tab = await newPage();
+              let asked = () => {};
+              const reading = new Promise<void>((done) => (asked = done));
+              const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+              tab.evaluate = ((fn: unknown, arg?: unknown) => {
+                if (typeof fn === "string" && fn.includes("no-frame")) asked();
+                return evaluate(fn, arg);
+              }) as typeof tab.evaluate;
+              const screenshot = tab.screenshot.bind(tab);
+              tab.screenshot = async (shot) => {
+                const taken = await screenshot(shot);
+                if (shot?.type !== "jpeg" || !first) return taken;
+                first = false;
+                await reading;
+                return taken;
+              };
+              return tab;
+            };
+            return context;
+          }) as typeof launched.newContext;
+          return launched;
+        },
+      },
+    }) as typeof chromium;
+    const { lines, reruns, result } = await checkStuck("out-of-time-finishing", `setTimeout(() => { ${noFrames} }, 0);`, true, { chromium: finishing });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.equal(result.shots.length, 1);
+    assert.equal(lines.filter((l) => /^[✓✗] .+\/stuck/.test(l)).length, 1, lines.join("\n"));
+  });
+
+  test("reads the tab that is stuck when it isn't the page's own: a walk whose press blocks is run again, and one whose press loops fails", async () => {
+    const button = (press: string) => `if (matchMedia("(prefers-reduced-motion: no-preference)").matches) document.write('<button type="button" aria-expanded="false">Open</button>'), document.querySelector("button").onclick = () => { ${press} };`;
+    const blocks = await checkStuck("out-of-time-walk-blocked", button(blocked), true, { measured: true });
+    assert.equal(blocks.reruns, 1, blocks.lines.join("\n"));
+    assert.ok(blocks.lines.some((l) => /out of time in .+ \(eval=unanswered.*, its own process used 0\.0\d s/.test(l)), blocks.lines.join("\n"));
+    assert.deepEqual(blocks.notReady, []);
+    const loops = await checkStuck("out-of-time-walk-loops", button("for (;;);"), false, { measured: true, pageDeadline: 15_000 });
+    assert.equal(loops.reruns, 0, loops.lines.join("\n"));
+    assert.ok(loops.lines.some((l) => /out of time in .+ \(eval=unanswered/.test(l)), loops.lines.join("\n"));
+    assert.equal(loops.notReady.length, 1);
+  });
+
+  test("a page that hangs on its second visit is reported without the first visit's place in the paint scan", async () => {
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-marks", `setTimeout(() => { ${noFrames} }, 0);`, false, { chromium: neverAnswering("findSquirclePaint", (arg) => ((arg as { slice?: number[] }).slice ? new Promise(() => {}) : Promise.resolve([{ detail: "1" }]))), hangs: true });
+    assert.equal(reruns, 1, lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("slice 1 starts")), lines.join("\n"));
+    assert.deepEqual(notReady.map((f) => f.detail), ["did not finish its checks in 5 s, in opening the page"]);
+  });
+
+  test("asks the tab that replaced a frozen one, not the closed one, when a page runs out of time", async () => {
+    let scans = 0;
+    const replaced = neverAnswering("findSquirclePaint", (arg) => {
+      if (!(arg as { slice?: number[] }).slice) return Promise.resolve([{ detail: "1" }]);
+      return ++scans === 1 ? new Promise(() => {}) : Promise.resolve([]);
+    }, "findTextIssues");
+    const { lines, reruns, notReady } = await checkStuck("out-of-time-replaced", "", false, { chromium: replaced, frozenAfter: 1000, pageDeadline: 15_000 });
+    assert.equal(reruns, 0, lines.join("\n"));
+    assert.ok(lines.some((l) => l.includes("out of time in findTextIssues (eval=frame")), lines.join("\n"));
+    assert.equal(notReady.length, 1);
+  });
+
   test("an unjudged page still says what it had found before its time ran out", async () => {
     const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
     const lines: string[] = [];
@@ -150,6 +427,7 @@ describe("Ouro check", () => {
       assert.deepEqual(result.findings.filter((f) => f.rule === "not-ready"), []);
       assert.match(result.unjudged ?? "", /^runner slow \(calibration \d+ ms vs baseline 0\.0001 ms\)$/);
       assert.ok(lines.some((l) => l.startsWith("?") && l.includes("unjudged")), lines.join("\n"));
+      assert.ok(lines.some((l) => l.includes("/hang: out of time in opening the page (eval=frame")), lines.join("\n"));
     } finally {
       for (const response of open) response.destroy();
       server.closeAllConnections();

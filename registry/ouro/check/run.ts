@@ -1,6 +1,7 @@
-export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, renamedIds, needsAPerson, parseArgs, PAUSE_PAINT_ANIMATIONS, placeOf, readSchedulerTrace, RESUME_PAINT_ANIMATIONS, RULES, runScript, settle, SIZES, summary, transportIssues };
+export { blank, BUDGETS, cdpPaintCapture, inSweepOrder, goTo, caption, check, diagnoseFreeze, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, renamedIds, needsAPerson, diagnoseVisit, ownCpu, parseArgs, PAUSE_PAINT_ANIMATIONS, placeOf, readSchedulerTrace, RESUME_PAINT_ANIMATIONS, RULES, runScript, settle, SIZES, summary, transportIssues };
 export type { Budgets, CheckOptions, CheckResult, Finding, FreezeCdp, Gate, ImageEntry, MergeOptions, PaintCdp, Report };
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFile, copyFile, mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -8,7 +9,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { availableParallelism, freemem, tmpdir } from "node:os";
-import type { Browser, BrowserType, Page, Request } from "playwright";
+import type { Browser, BrowserContext, BrowserType, Page, Request } from "playwright";
 import { findCornerIssues, findFocusRingIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
@@ -562,11 +563,19 @@ const BUDGETS: Budgets = Object.freeze({ inp: 200, "layout-shift": 0.1, "first-c
 // the measuring window only, across every live reading in this process, so unrelated work (loading, screenshots)
 // still runs side by side.
 let motionQueue: Promise<unknown> = Promise.resolve();
-const measureMotion = <T,>(task: () => Promise<T>): Promise<T> => {
-  const run = motionQueue.then(task);
+/** Runs `task` once the readings before it are done. The next one waits for those and for it, or for it only until `ended`, when its visit is over: a press that hung would hold the others while its tab is read. A visit that is over starts no reading. */
+export const measureMotion = <T,>(task: () => Promise<T>, ended?: Promise<void>): Promise<T> => {
+  let over = false;
+  void ended?.then(() => (over = true));
+  const before = motionQueue;
+  const run = before.then(() => {
+    if (over) throw new Error("the visit is over");
+    return task();
+  });
   // allSettled's one callback runs whether run resolves or rejects, so the next measurement waits either way
   // without a second, rejection-only function that a passing suite would never call.
-  motionQueue = Promise.allSettled([run]).then(() => undefined);
+  const settled = Promise.allSettled([run]);
+  motionQueue = ended ? before.then(() => Promise.race([settled, ended])) : settled;
   return run;
 };
 const MAX_FORCED = 50;
@@ -802,6 +811,87 @@ async function readSchedulerTrace(cdp: FreezeCdp, limitMs: number): Promise<stri
   return match ? `${match[1]}(pending=${match[2]},ready=${match[3]})` : null;
 }
 
+/** Under this much CPU in half a second a process is waiting, not looping. */
+const IDLE_CPU_S = 0.05;
+
+/** What to give `ownCpu`: a tab, and a way to open a CDP session on it (Chromium only). */
+interface TracedTab {
+  evaluate(script: string): Promise<unknown>;
+  context(): { newCDPSession?: (tab: never) => Promise<unknown> };
+}
+
+/** Chromium takes one trace at a time, so stuck tabs are named one after another, with time of their own. */
+const traceTurns = turnsOf(1);
+
+/** The process that draws `tab`, which Chromium names at the start of a trace of that tab, whatever its script is doing. */
+async function rendererOf(tab: TracedTab): Promise<number | undefined> {
+  const cdp = (await race(Promise.resolve(tab.context().newCDPSession?.(tab as never)), 1000, null)) as FreezeCdp | null | undefined;
+  if (!cdp) return undefined;
+  try {
+    // A start waits 10 s for a process that doesn't answer, as a stuck tab's doesn't, and as long again behind a trace
+    // that was given up. Another diagnosis (diagnoseFreeze) can hold the one trace Chromium takes, and gives it up soon.
+    const start = () => cdp.send("Tracing.start", { categories: "-*,disabled-by-default-devtools.timeline", transferMode: "ReportEvents" });
+    const until = Date.now() + 30_000;
+    let tracing: boolean | "refused" = "refused";
+    while (tracing === "refused" && Date.now() < until) {
+      tracing = await race<boolean | "refused">(start().then(() => true, (problem: Error) => (/already been started/.test(problem.message) ? "refused" : false)), 25_000, false);
+      if (tracing === "refused") await new Promise((done) => setTimeout(done, 300));
+    }
+    if (tracing !== true) return undefined;
+    return await race(
+      new Promise<number | undefined>((resolve, reject) => {
+        cdp.on("Tracing.dataCollected", (payload) => {
+          for (const event of (payload as { value: { name: string; args?: { data?: { frames?: { isInPrimaryMainFrame?: boolean; processId?: number }[] } } }[] }).value) {
+            const own = event.name === "TracingStartedInBrowser" && event.args?.data?.frames?.find((frame) => frame.isInPrimaryMainFrame);
+            if (own) resolve(own.processId);
+          }
+        });
+        cdp.on("Tracing.tracingComplete", () => resolve(undefined));
+        cdp.send("Tracing.end").catch(reject);
+      }),
+      3000,
+      undefined,
+    );
+  } finally {
+    await race(cdp.detach(), 1000, undefined);
+  }
+}
+
+/**
+ * Whether the process that draws a tab is idle while the tab stays silent, and the words for the log. A doubt is not idle.
+ * @claim "Whether the process that draws a tab is idle" scripts/check/check-corners.test.mts verify:testExists(scripts/check/check-corners.test.mts::ownCpu reads the process Chromium names for the tab, and calls it idle only when it's known to be while the tab answers nothing)
+ */
+async function ownCpu(tab: TracedTab, browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<{ idle: boolean; answered: boolean; said: string }> {
+  // A script that ended since the tab was last asked is no freeze, however quiet its process is now.
+  let answered = false;
+  const answer = () => {
+    answered = true;
+  };
+  const unknown = () => ({ idle: false, answered, said: "its own process's CPU is unknown" });
+  tab.evaluate("1").then(answer, answer);
+  const id = await traceTurns(() => rendererOf(tab));
+  const cdp = id !== undefined && browser.newBrowserCDPSession ? await race<FreezeCdp | null>(browser.newBrowserCDPSession(), 1000, null) : null;
+  if (!cdp) return unknown();
+  const cpu = async () => {
+    const info = (await race(cdp.send("SystemInfo.getProcessInfo"), 1000, null)) as { processInfo?: ProcessSample[] } | null;
+    return info?.processInfo?.find((p) => p.id === id)?.cpuTime;
+  };
+  try {
+    const before = await cpu();
+    await new Promise((done) => setTimeout(done, 500));
+    const after = await cpu();
+    if (before === undefined || after === undefined) return unknown();
+    const used = after - before;
+    return { idle: !answered && used < IDLE_CPU_S, answered, said: `its own process used ${used.toFixed(2)} s of CPU in 0.5 s${answered ? ", and it answered again" : ""}` };
+  } finally {
+    await race(cdp.detach(), 1000, undefined);
+  }
+}
+
+/** Asks a page whether it draws a frame within `ms`. */
+const ASK_FRAME = (ms: number) =>
+  `new Promise((done) => { const t = setTimeout(() => done("no-frame"), ${ms}); requestAnimationFrame(() => { clearTimeout(t); done("frame"); }); })`;
+
 /** Reads whether a frozen tab still answers script and animation frames, plus its browser's renderer CPU delta and Chromium compositor scheduler state over `sampleMs`. */
 async function diagnoseFreeze(
   tab: Pick<Page, "evaluate">,
@@ -810,9 +900,7 @@ async function diagnoseFreeze(
 ): Promise<string> {
   const parts: string[] = [];
   const frameState = await race(
-    tab.evaluate(
-      `new Promise((done) => { const t = setTimeout(() => done("no-frame"), ${sampleMs}); requestAnimationFrame(() => { clearTimeout(t); done("frame"); }); })`,
-    ) as Promise<string>,
+    tab.evaluate(ASK_FRAME(sampleMs)) as Promise<string>,
     sampleMs + 500,
     "unanswered",
   );
@@ -846,7 +934,7 @@ async function diagnoseFreeze(
       if (busy.length) parts.push(`cpu=[${busy.join(",")}]`);
     }
     if (tracing) {
-      const trace = await readSchedulerTrace(cdp, 2000);
+      const trace = await race(readSchedulerTrace(cdp, 2000), 4000, null);
       if (trace) parts.push(`scheduler=${trace}`);
     }
   } finally {
@@ -854,6 +942,43 @@ async function diagnoseFreeze(
   }
   return parts.join(", ");
 }
+
+/**
+ * Diagnoses a visit that ran out of time from its open tabs and their last steps. It is waiting on a tab that
+ * is stuck, if one is, or else on the one it last asked. It froze when every stuck tab gets no frame, or is silent
+ * while its process is idle: a script of ours that hangs loops, and uses CPU (#5691). A tab still loading when it is
+ * first asked draws none while it waits for a stylesheet, so it did not freeze, and says nothing about the others.
+ * @claim "It froze when every stuck tab gets no frame" scripts/check/check-pages.test.mts verify:testExists(scripts/check/check-pages.test.mts::Ouro check > reads the tab that is stuck when it isn't the page's own: a walk whose press blocks is run again, and one whose press loops fails)
+ */
+async function diagnoseVisit(tabs: Map<TracedTab, string>, browser: { newBrowserCDPSession?: () => Promise<FreezeCdp> }): Promise<{ froze: boolean; said: string; step?: string }> {
+  const ask = (tab: TracedTab, script: string) => (tab.evaluate(script) as Promise<string>).catch(() => "gone");
+  const answers = await Promise.all([...tabs].map(async ([tab, step]) => ({ tab, step, state: ask(tab, "document.readyState"), answer: await race(ask(tab, ASK_FRAME(500)), 1000, "unanswered") })));
+  const stuck = answers.filter(({ answer }) => answer === "no-frame" || answer === "unanswered");
+  const asked = stuck.length ? stuck : answers.slice(-1);
+  const read = await Promise.all(
+    asked.map(async ({ tab, step, state }) => {
+      const said = await diagnoseFreeze(tab as Pick<Page, "evaluate">, browser);
+      if (said.startsWith("eval=no-frame")) {
+        // A tab that was busy when first asked has answered by now, with the frame it didn't get.
+        const readyState = await race(state, 1000, "unanswered");
+        const loaded = readyState === "complete";
+        return { froze: loaded, alive: false, loading: !loaded, said: `${said}, readyState=${readyState}`, step };
+      }
+      if (!said.startsWith("eval=unanswered")) return { froze: false, alive: said.startsWith("eval=frame"), loading: false, said, step };
+      const used = await ownCpu(tab, browser);
+      return { froze: used.idle, alive: used.answered, loading: false, said: `${said}, ${used.said}`, step };
+    }),
+  );
+  // One that answers after all was only busy, and says nothing about the tab that still doesn't.
+  const held = read.filter(({ alive }) => !alive);
+  return held.find(({ froze, loading }) => !froze && !loading) ?? held.find(({ froze }) => froze) ?? held[0] ?? read[0] ?? { froze: false, said: "no tab was open" };
+}
+
+/** Reads a visit's tabs, or hands back the reading under way: a visit's tabs can stop loading side by side, and a trace takes one tab at a time. */
+export const shareReading = <T,>(visit: { reading?: Promise<T> | undefined }, read: () => Promise<T>): Promise<T> =>
+  (visit.reading ??= read().finally(() => {
+    visit.reading = undefined;
+  }));
 
 /** What a tab's scan settles with when it was silent for `limit` ms. */
 export class RendererFroze extends Error {}
@@ -1429,9 +1554,72 @@ async function check(options: CheckOptions): Promise<CheckResult> {
 
   // The tabs somebody clicked, tapped or pressed a key in, as the browser itself reports it (listenForPresses).
   const pressedIn = new WeakSet<Page>();
+  // The visit being made: every context it opened (a slice of the paint scan, a press and a walk each have their own),
+  // and what each tab still open was last asked to do, the last one asked at the end. Once it is over (`end` settles
+  // `ended`), it adds nothing, and closes none of its tabs until the reading of them is done.
+  interface Attempt {
+    contexts: Set<BrowserContext>;
+    tabs: Map<Page, string>;
+    over: boolean;
+    ended: Promise<void>;
+    end: () => void;
+    reading?: ReturnType<typeof diagnoseVisit> | undefined;
+  }
+  const attempts = new AsyncLocalStorage<Attempt>();
+  // What the tabs were doing when a page gave up loading, at Playwright's own limit, by the error it threw.
+  const loadingReads = new WeakMap<object, ReturnType<typeof diagnoseVisit>>();
+  const readTabs = (attempt: Attempt) => shareReading(attempt, () => diagnoseVisit(new Map(attempt.tabs), cdpBrowser));
+  const isOver = () => attempts.getStore()?.over === true;
+  const track = (attempt: Attempt, context: BrowserContext) => {
+    attempt.contexts.add(context);
+    const newPage = context.newPage.bind(context);
+    context.newPage = async () => {
+      const page = await newPage();
+      const step = (name: string) => {
+        attempt.tabs.delete(page);
+        attempt.tabs.set(page, name);
+      };
+      step("opening the page");
+      stepOf.set(page, step);
+      const evaluate = page.evaluate.bind(page) as (fn: unknown, arg?: unknown) => Promise<unknown>;
+      (page as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
+        if (!diagnosing.has(page) && attempt.tabs.has(page)) step(typeof fn === "function" ? `${fn.name}` : "a script");
+        return evaluate(fn, arg);
+      };
+      const goto = page.goto.bind(page);
+      // Read here, because a tab with a context of its own is closed on the error's way out.
+      page.goto = async (url, options) => {
+        try {
+          return await goto(url, options);
+        } catch (problem) {
+          if (!attempt.over && /^page\.goto: Timeout/.test((problem as Error).message)) loadingReads.set(problem as object, readTabs(attempt));
+          throw problem;
+        }
+      };
+      const close = page.close.bind(page);
+      page.close = async (options) => {
+        while (attempt.reading) await attempt.reading;
+        attempt.tabs.delete(page);
+        return close(options);
+      };
+      return page;
+    };
+    const close = context.close.bind(context);
+    context.close = async (options) => {
+      while (attempt.reading) await attempt.reading;
+      for (const page of attempt.tabs.keys()) if (page.context() === context) attempt.tabs.delete(page);
+      return close(options);
+    };
+  };
   // Pages are checked with reduced motion, so a screenshot holds still; the walk moves as most people see a page.
   const contextFor = async (width: number, height: number, theme: string, motion: "reduce" | "no-preference" = "reduce") => {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dprAt(width), colorScheme: theme as "light" | "dark", reducedMotion: motion });
+    const attempt = attempts.getStore();
+    if (attempt?.over) {
+      await context.close();
+      throw new Error("the visit is over");
+    }
+    if (attempt) track(attempt, context);
     await context.addInitScript(listenForReady, ["ouro:ready", ...readyEvents]);
     await context.exposeBinding("__ouroPress", ({ page }) => void pressedIn.add(page));
     await context.addInitScript(listenForPresses);
@@ -1473,6 +1661,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const cdpBrowser = browser as unknown as { newBrowserCDPSession?: () => Promise<FreezeCdp> };
   // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40. keepCloseUps names the ones that stay.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
+    if (isOver()) return;
     const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
     const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail, element, width), knownAs: knownKey({ rule, element, detail, width }), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
@@ -1488,6 +1677,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await page.evaluate(outline, { ref, on: true });
     const file = `findings/.${++photographs}.png`;
     f.box = await shoot(page, join(out, raw(file)), box, cdpBrowser);
+    if (isOver()) return;
     f.closeUp = file;
     pictured.add(key);
     await page.evaluate(outline, { ref, on: false });
@@ -1595,7 +1785,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             await page.mouse.click(point.x, point.y);
             await page.waitForTimeout(400);
             return (await page.evaluate(readMotion)).longestFrameMs;
-          });
+          }, attempts.getStore()?.ended);
           faults.push(...toggleMoved(place, await page.evaluate(togglePlace, ref)), ...(await page.evaluate(toggleStill)), ...(await page.evaluate(findOffPivot)));
           if (longestFrameMs > TRANSITION_LIMITS.frameMs && longestFrameMs <= budgets.inp) faults.push({ rule: "dropped-frames", element: "the page", detail: `its longest frame took ${longestFrameMs} ms after the press (keep to ${TRANSITION_LIMITS.frameMs} ms; a press slower than the ${budgets.inp} ms input budget is the inp rule's)`, value: longestFrameMs, budget: TRANSITION_LIMITS.frameMs, unit: "ms" });
         }
@@ -1781,7 +1971,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
           await settle();
           return page.evaluate(readMotion);
-        }));
+        }, attempts.getStore()?.ended));
       }
       return runs;
       };
@@ -2096,7 +2286,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const ref = report.pages.find((p) => p.site === target.site && p.page === target.page);
         if (ref) ref.asks = await page.evaluate(listPersonSignals);
       }
-      visit.allowances.push(...(await page.evaluate(listAllowances, ALIASES)));
+      const allowed = await page.evaluate(listAllowances, ALIASES);
+      if (!isOver()) visit.allowances.push(...allowed);
     }
     for (const issue of issues) await record(page, target, issue, width, height, theme);
     const file = `${target.name}-${width}x${height}-${theme}.jpg`;
@@ -2153,6 +2344,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!stopped(target, failed) && !pressedIn.has(page)) await page.waitForTimeout(Math.max(0, stay - (Date.now() - (loadedAt as number))));
       await openedSince();
     }
+    if (isOver()) return;
     const count = issues.length + pressed + walked + paintFound;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
     for (const line of findingLines(foundAt(target, width, height, theme))) log(line);
@@ -2224,38 +2416,53 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             const visitTag = `${target.site}\u0000${target.page}\u0000${width}x${height}\u0000${theme}`;
             // When a screenshot stalls with eval=no-frame (Chromium's compositor deadlocked while script still runs,
             // #3785 / #5601), discard the partial visit, close the deadlocked context and run the visit once more in a
-            // fresh context; any live-frame stall (eval=frame), hung script (eval=unanswered) or second freeze fails.
+            // fresh context; any live-frame stall (eval=frame), looping script or second freeze fails.
+            // A visit that runs out of time logs the same diagnosis, and runs again when it froze (diagnoseVisit).
             for (let attempt = 1; ; attempt++) {
-              const context = await contextFor(width, height, theme);
+              let end = () => {};
+              const ended = new Promise<void>((done) => (end = done));
+              const current: Attempt = { contexts: new Set(), tabs: new Map(), over: false, ended, end };
+              const context = await attempts.run(current, () => contextFor(width, height, theme));
+              const closeAll = () => Promise.allSettled([...current.contexts].map((one) => one.close()));
               let timer: NodeJS.Timeout | undefined;
               const hung = Symbol("hung");
               const clock = pageClock();
               const deadline = pageDeadlineOf(clock, pageDeadline, hung, (handle) => (timer = handle));
               try {
-                const tab = await context.newPage();
-                // What the page was last asked to do, so a page that hangs or throws is named with its step.
-                let doing = "opening the page";
-                stepOf.set(tab, (step) => {
-                  doing = step;
-                });
-                const evaluate = tab.evaluate.bind(tab) as (fn: unknown, arg?: unknown) => Promise<unknown>;
-                (tab as { evaluate: unknown }).evaluate = (fn: unknown, arg?: unknown) => {
-                  if (!diagnosing.has(tab)) doing = typeof fn === "function" ? `${fn.name}` : "a script";
-                  return evaluate(fn, arg);
-                };
-                const work = checkPage(tab, target, width, height, theme, clock);
+                const first = await context.newPage();
+                const work = attempts.run(current, () => checkPage(first, target, width, height, theme, clock));
                 void Promise.allSettled([work]);
                 // A step that throws (a screenshot that timed out, a page whose context died) fails that page as
                 // not-ready and goes on to the rest of the shard instead of aborting without a report (#5613).
                 let stopped: string | undefined;
                 let froze = false;
+                let loading: ReturnType<typeof diagnoseVisit> | undefined;
                 const outcome = await Promise.race([work, deadline]).catch((problem: unknown) => {
                   if (problem instanceof ConfigError) throw problem;
                   froze = compositorFrozen.has(problem as object);
                   stopped = (problem as Error).message.split("\n")[0];
+                  loading = loadingReads.get(problem as object);
                   return hung;
                 });
+                // What the page was last asked to do, so a page that hangs or throws is named with its step.
+                let step = [...current.tabs.values()].at(-1) ?? "opening the page";
+                let why = stopped;
+                if (outcome === hung) {
+                  current.over = true;
+                  current.end();
+                }
+                if (outcome === hung && (!stopped || loading)) {
+                  const found = await (loading ?? readTabs(current));
+                  froze = found.froze;
+                  step = found.step ?? step;
+                  why ??= `no answer in ${pageDeadline / 1000} s`;
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: out of time in ${step} (${found.said}), with ${memoryFree()}`);
+                }
+                const marked = `${pageOf(target)} ${width}×${height} ${theme} slice `;
                 if (froze && attempt === 1) {
+                  // A visit out of time is still going, and closing its contexts ends it.
+                  await closeAll();
+                  await race(work, 5000, undefined);
                   for (let i = findings.length - 1; i >= 0; i--) {
                     const f = findings[i]!;
                     if (`${f.site}\u0000${f.page}\u0000${f.width}x${f.height}\u0000${f.theme}` === visitTag) {
@@ -2265,7 +2472,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   visit.met.clear();
                   visit.pictured.clear();
                   visit.allowances = [];
-                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${doing} (${stopped}); running it again in a new context`);
+                  for (const key of paintMarks.keys()) if (key.startsWith(marked)) paintMarks.delete(key);
+                  log(`  ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: compositor froze in ${step} (${why}); running it again in a new context`);
                   continue;
                 }
                 const slowness = outcome === hung ? await runnerSlowness() : null;
@@ -2274,19 +2482,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
                   log(`? ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}: unjudged, ${slowness}`);
                   for (const line of findingLines(foundAt(target, width, height, theme))) log(line);
                 } else if (outcome === hung) {
-                  const prefix = `${pageOf(target)} ${width}×${height} ${theme} slice `;
-                  const where = [...paintMarks].filter(([key]) => key.startsWith(prefix)).map(([key, at]) => `${key.slice(prefix.length - 6)}: ${at}`);
+                  const where = [...paintMarks].filter(([key]) => key.startsWith(marked)).map(([key, at]) => `${key.slice(marked.length - 6)}: ${at}`);
                   const detail = stopped
-                    ? `stopped in ${doing}: ${stopped}`
-                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${doing}${where.length ? ` (${where.join("; ")})` : ""}`;
+                    ? `stopped in ${step}: ${stopped}`
+                    : `did not finish its checks in ${pageDeadline / 1000} s, in ${step}${where.length ? ` (${where.join("; ")})` : ""}`;
                   findings.push({ site: target.site, page: target.page, width, height, theme, rule: "not-ready", element: "the page", detail, gated: isGated(config, target.page, "not-ready", detail), ...(stopped ? {} : { timedOut: true as const }), dpr: dprAt(width) });
                   tell(log, foundAt(target, width, height, theme));
                 }
                 break;
               } finally {
                 clearTimeout(timer);
-                // Closing the context ends whatever the page was awaiting, so the abandoned check settles.
-                await Promise.allSettled([context.close()]);
+                // Closing its contexts ends whatever the page was awaiting, so the abandoned check settles.
+                await closeAll();
               }
             }
           } finally {

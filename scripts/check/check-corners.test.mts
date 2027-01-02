@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { cdpPaintCapture, check, diagnoseFreeze, handoff, readSchedulerTrace, RendererFroze, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
+import { cdpPaintCapture, check, diagnoseFreeze, diagnoseVisit, handoff, measureMotion, ownCpu, readSchedulerTrace, RendererFroze, shareReading, summary, watchFreeze, type FreezeCdp, type Gate, type PaintCdp } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -2230,6 +2230,157 @@ test("a page painted in one scan is watched too: its frozen tab is run again, th
   assert.equal(froze.length, 1);
   assert.match(froze[0]!.detail, /renderer froze on surface \d+ of \d+ \(.+\) \(eval=unanswered/);
   assert.equal(lines.filter((line) => /froze at .+ \(eval=unanswered.+; running it again in a new tab/.test(line)).length, 1);
+});
+
+test("ownCpu reads the process Chromium names for the tab, and calls it idle only when it's known to be while the tab answers nothing", async () => {
+  type Sample = Record<number, number> | null;
+  const read = async (before: Sample, after: Sample, { names = 1 as number | null, busyTries = 0, answers = false } = {}) => {
+    const samples = [before, after];
+    const listeners = new Map<string, (payload: unknown) => void>();
+    const page = {
+      on: (event: string, listener: (payload: unknown) => void) => void listeners.set(event, listener),
+      off: () => {},
+      detach: async () => {},
+      send: async (method: string) => {
+        if (method === "Tracing.start" && busyTries-- > 0) throw new Error("Tracing has already been started (possibly in another tab).");
+        if (method !== "Tracing.end") return;
+        const frames = names === null ? [] : [{ processId: 2 }, { isInPrimaryMainFrame: true, processId: names }];
+        listeners.get("Tracing.dataCollected")!({ value: [{ name: "other" }, { name: "TracingStartedInBrowser", args: { data: { frames } } }] });
+        listeners.get("Tracing.tracingComplete")!({});
+      },
+    };
+    const cdp = {
+      detach: async () => {},
+      send: async () => {
+        const cpu = samples.shift();
+        return cpu ? { processInfo: Object.entries(cpu).map(([id, cpuTime]) => ({ type: "renderer", id: Number(id), cpuTime })) } : {};
+      },
+    } as unknown as FreezeCdp;
+    const tab = { evaluate: () => (answers ? Promise.resolve(1) : new Promise(() => {})), context: () => ({ newCDPSession: async () => page }) };
+    return ownCpu(tab, { newBrowserCDPSession: async () => cdp });
+  };
+  const unknown = { idle: false, answered: false, said: "its own process's CPU is unknown" };
+  const idle = { idle: true, answered: false, said: "its own process used 0.01 s of CPU in 0.5 s" };
+  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1.01, 2: 3.5 }), idle, "another tab's process is busy");
+  assert.deepEqual(await read({ 1: 1, 2: 3 }, { 1: 1.5, 2: 3 }), { idle: false, answered: false, said: "its own process used 0.50 s of CPU in 0.5 s" }, "another tab's process is idle");
+  assert.deepEqual(await read({ 1: 1 }, { 1: 1.01 }, { busyTries: 2 }), idle, "another diagnosis held the trace");
+  assert.deepEqual(await read({ 1: 1 }, { 1: 1.01 }, { answers: true }), { idle: false, answered: true, said: `${idle.said}, and it answered again` }, "its script ended after it was found silent");
+  assert.deepEqual(await read(null, { 1: 1 }), unknown);
+  assert.deepEqual(await read({ 1: 1 }, null), unknown);
+  assert.deepEqual(await read({ 1: 1 }, { 2: 1 }), unknown, "its process went");
+  assert.deepEqual(await read({ 1: 1 }, { 1: 1 }, { names: null }), unknown, "Chromium named no process");
+  assert.deepEqual(await ownCpu({ evaluate: async () => 1, context: () => ({}) }, {}), { ...unknown, answered: true }, "it answered, whatever its process does");
+});
+
+test("diagnoseVisit names stuck tabs one after another, and a tab that was only busy doesn't speak for a frozen one", async () => {
+  let tracing = false;
+  let refused = 0;
+  let pids = 0;
+  const cdp = { on: () => {}, off: () => {}, detach: async () => {}, send: async (method: string) => (method === "SystemInfo.getProcessInfo" ? { processInfo: Array.from({ length: 20 }, (_, id) => ({ type: "renderer", id, cpuTime: 1 })) } : {}) } as unknown as FreezeCdp;
+  const never = new Promise<never>(() => {});
+  const tab = (answers: (unknown | undefined)[], state?: string) => {
+    const pid = pids++;
+    return {
+      evaluate: (script: string) => (script === "document.readyState" ? Promise.resolve(state ?? never) : answers.length ? Promise.resolve(answers.shift()).then((said) => said ?? never) : never),
+      context: () => ({
+        newCDPSession: async () => {
+          const listeners = new Map<string, (payload: unknown) => void>();
+          return {
+            on: (event: string, listener: (payload: unknown) => void) => void listeners.set(event, listener),
+            off: () => {},
+            detach: async () => {},
+            send: async (method: string) => {
+              if (method === "Tracing.start") {
+                if (tracing) {
+                  refused++;
+                  throw new Error("Tracing has already been started (possibly in another tab).");
+                }
+                tracing = true;
+                await new Promise((done) => setTimeout(done, 50));
+              } else if (method === "Tracing.end") {
+                tracing = false;
+                listeners.get("Tracing.dataCollected")!({ value: [{ name: "TracingStartedInBrowser", args: { data: { frames: [{ isInPrimaryMainFrame: true, processId: pid }] } } }] });
+              }
+            },
+          };
+        },
+      }),
+    };
+  };
+  const browser = { newBrowserCDPSession: async () => cdp };
+  const many = await diagnoseVisit(new Map(Array.from({ length: 7 }, (_, n) => [tab([]), `step ${n}`])), browser);
+  assert.equal(many.froze, true, many.said);
+  assert.equal(refused, 0);
+  // Silent when first asked, then drawing: one is asked twice, and the other still answers nothing.
+  const busy = await diagnoseVisit(new Map([[tab([undefined, "frame"]), "busy"], [tab([]), "frozen"]]), browser);
+  assert.deepEqual([busy.froze, busy.step], [true, "frozen"], busy.said);
+  const alone = await diagnoseVisit(new Map([[tab([undefined, "frame"]), "busy"]]), browser);
+  assert.deepEqual([alone.froze, alone.step], [false, "busy"], alone.said);
+  for (const [state, froze] of [["complete", true], ["loading", false]] as const) {
+    const drawn = await diagnoseVisit(new Map([[tab(["no-frame", "no-frame"], state), "blank"]]), browser);
+    assert.equal(drawn.froze, froze, drawn.said);
+  }
+  const beside = await diagnoseVisit(new Map([[tab(["no-frame", "no-frame"], "loading"), "loading"], [tab([]), "frozen"]]), browser);
+  assert.deepEqual([beside.froze, beside.step], [true, "frozen"], beside.said);
+});
+
+test("diagnoseVisit goes by whether a tab had loaded when it was first asked, not by what arrives while it is read", async () => {
+  let state = "loading";
+  const late = { evaluate: async (script: string) => (script === "document.readyState" ? state : ((state = "complete"), "no-frame")), context: () => ({}) };
+  const read = await diagnoseVisit(new Map([[late, "opening the page"]]), {});
+  assert.deepEqual([read.froze, read.said], [false, "eval=no-frame, readyState=loading"]);
+  const busy = new Promise((done) => setTimeout(done, 1200));
+  const slow = { evaluate: async (script: string) => (await busy, script === "document.readyState" ? "complete" : "no-frame"), context: () => ({}) };
+  const blank = await diagnoseVisit(new Map([[slow, "measure"]]), {});
+  assert.deepEqual([blank.froze, blank.said], [true, "eval=no-frame, readyState=complete"], "busy when first asked, then blank");
+});
+
+test("shareReading hands everyone who asks during a reading that one, and reads again once it is done", async () => {
+  const visit: { reading?: Promise<number> } = {};
+  let reads = 0;
+  const read = async () => ++reads;
+  assert.deepEqual(await Promise.all([shareReading(visit, read), shareReading(visit, read)]), [1, 1]);
+  assert.equal(await shareReading(visit, read), 2);
+});
+
+test("measureMotion gives the next reading its turn once a hung one's visit is over", async () => {
+  let end = () => {};
+  const ended = new Promise<void>((done) => (end = done));
+  const read: string[] = [];
+  void measureMotion(() => new Promise(() => {}), ended);
+  const next = measureMotion(async () => void read.push("next"));
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(read, []);
+  end();
+  await next;
+  assert.deepEqual(read, ["next"]);
+});
+
+test("measureMotion keeps readings apart when a visit ends while its own reading waits, and never starts that one", async () => {
+  let end = () => {};
+  const ended = new Promise<void>((done) => (end = done));
+  let finish = () => {};
+  const read: string[] = [];
+  const running = measureMotion(() => new Promise<void>((done) => (finish = done)).then(() => void read.push("running")));
+  const waiting = measureMotion(async () => void read.push("waiting"), ended).catch((problem: Error) => problem.message);
+  const next = measureMotion(async () => void read.push("next"));
+  end();
+  await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual(read, []);
+  finish();
+  await Promise.all([running, next]);
+  assert.deepEqual(read, ["running", "next"]);
+  assert.equal(await waiting, "the visit is over");
+});
+
+test("diagnoseFreeze gives up on a trace the browser never hands over", async () => {
+  const cdp = {
+    on: (_event: string, listener: (payload: unknown) => void) => void setTimeout(() => listener({ stream: "s" }), 0),
+    off: () => {},
+    detach: async () => {},
+    send: (method: string) => (method === "IO.read" ? new Promise(() => {}) : Promise.resolve({})),
+  } as unknown as FreezeCdp;
+  assert.equal(await diagnoseFreeze({ evaluate: async () => "frame" } as never, { newBrowserCDPSession: async () => cdp }, 20), "eval=frame");
 });
 
 test("diagnoseFreeze reports eval state, renderer CPU delta, and Chromium compositor scheduler state without throwing", async () => {
