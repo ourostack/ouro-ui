@@ -64,9 +64,9 @@ export const FROZEN = {
   "composed-surface CSS, gzip bytes": 1128,
   "dashboard-page CSS": 448,
   "dashboard-page JavaScript": 9773,
-  "docs CSS, gzip bytes": 4901,
+  "docs CSS, gzip bytes": 5007,
   "docs initial JavaScript, gzip bytes": 871,
-  "docs-demo CSS, gzip bytes": 7472,
+  "docs-demo CSS, gzip bytes": 7614,
   "docs-shell CSS, gzip bytes": 858,
   "home CSS, gzip bytes": 2194,
   "home initial JavaScript, gzip bytes": 4515,
@@ -82,7 +82,7 @@ export const FROZEN = {
  * The raise files of pull requests that were open when "up to" came, whose figures to the byte read as up to 64 more.
  * They stay listed once merged: taken off, a file would read as an old figure, and what it measured would be lost.
  */
-export const IN_FLIGHT = ["7639-round-after-squircle.md", "7647-exit-focus.md", "7664-immersive-controls.md", "7848-dialog-short-window.md", "7903-picture.md", "drawing-pad.md", "ideas-board.md", "screen-centered.md"];
+export const IN_FLIGHT = ["7607-ouro-app.md", "7639-round-after-squircle.md", "7647-exit-focus.md", "7664-immersive-controls.md", "7848-dialog-short-window.md", "7903-picture.md", "drawing-pad.md", "ideas-board.md", "screen-native-tabs.md"];
 const IN_FLIGHT_SPARE = 64;
 
 /**

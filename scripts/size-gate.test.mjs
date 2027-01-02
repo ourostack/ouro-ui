@@ -458,13 +458,13 @@ test("lowering a ceiling under its page fails, though the page didn't grow", () 
 });
 
 test("a figure to the byte keeps the room it had before up to, and a new one gives none and is told how to write it", () => {
-  const raises = (bytes) => parseRaises([["old.md", `ceiling-raise: ${page} +4901 then`], ["new.md", `ceiling-raise: ${page} +${bytes} now`]]);
-  assert.deepEqual(raises(300)[page], { fixed: 4_901, extra: 300, upTo: {} });
-  const base = { [page]: { ...sized(START.bytes)[page], settled: START.constant + 4_901, raises: {} } };
-  const was = { [page]: { ...base[page], plain: START.constant + 4_901 } };
-  const [failure] = judgeSizes(sized(START.constant + 4_902), { mode: "pull", base: { [page]: { ...was[page], bytes: START.constant + 4_700 } }, raises: raises(300), own: true }).failures;
-  assert.match(failure, /past its ceiling of 74007 .*\. \+300 of its ceiling's constant, or of a raise in ceiling-raises\/ that doesn't say "up to", gives no room: write it as `up to \+<bytes>`$/);
-  const swapped = parseRaises([["new.md", `ceiling-raise: ${page} +4901 now`]]);
+  const raises = (bytes) => parseRaises([["old.md", `ceiling-raise: ${page} +5007 then`], ["new.md", `ceiling-raise: ${page} +${bytes} now`]]);
+  assert.deepEqual(raises(300)[page], { fixed: 5_007, extra: 300, upTo: {} });
+  const base = { [page]: { ...sized(START.bytes)[page], settled: START.constant + 5_007, raises: {} } };
+  const was = { [page]: { ...base[page], plain: START.constant + 5_007 } };
+  const [failure] = judgeSizes(sized(START.constant + 5_008), { mode: "pull", base: { [page]: { ...was[page], bytes: START.constant + 4_806 } }, raises: raises(300), own: true }).failures;
+  assert.match(failure, /past its ceiling of 74113 .*\. \+300 of its ceiling's constant, or of a raise in ceiling-raises\/ that doesn't say "up to", gives no room: write it as `up to \+<bytes>`$/);
+  const swapped = parseRaises([["new.md", `ceiling-raise: ${page} +5007 now`]]);
   assert.equal(settle({ ...sized(START.bytes)[page] }, settle(sized(START.bytes)[page], was[page]).row, swapped[page]).row.settled, START.constant, "nor does one in the place of an old one that was taken out");
   const files = readdirSync("ceiling-raises").filter((file) => file.endsWith(".md")).map((file) => [file, readFileSync(join("ceiling-raises", file), "utf8")]);
   for (const [name, { extra }] of Object.entries(parseRaises(files))) assert.equal(extra, 0, `${name}: write a new raise as "up to +<bytes>"`);
