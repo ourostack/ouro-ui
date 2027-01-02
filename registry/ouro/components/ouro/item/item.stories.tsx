@@ -263,7 +263,7 @@ export const WithContent: Story = {
               <Badge tone="success">First visit</Badge>
             </div>
           }
-          actions={<ReactionRing label="React" reactions={[{ id: "fire", label: "Fire", emoji: "🔥" }]} />}
+          actions={<Button variant="soft" size="sm">React</Button>}
         />
         <Item
           title="Leo"
