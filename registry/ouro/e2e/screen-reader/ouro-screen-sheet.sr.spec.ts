@@ -15,17 +15,28 @@ test("OuroScreen's sheet closes with the screen reader's press and returns to it
   await startReading(sr, page);
   const opener = page.getByRole("button", { name: "Choose a cookbook", exact: true });
   const saysOpener = (phrase: string) => inOneSentence(phrase, nameAndRole("Choose a cookbook", "button"));
+  const closeAndHearReturn = async (what: string) => {
+    if (test.info().project.name === "nvda") {
+      // Keep NVDA's own command capture outside another capture.
+      await sr.clearSpokenPhraseLog();
+      await sr.act({ capture: true });
+      console.log(`[sr] ${what}: ${JSON.stringify(await sr.spokenPhraseLog())}`);
+      await expect.poll(async () => (await sr.spokenPhraseLog()).some(saysOpener), { message: what }).toBe(true);
+    } else {
+      await heard(sr, () => sr.act({ capture: false }), saysOpener, what);
+    }
+  };
   await heard(sr, () => opener.focus(), saysOpener, '"Choose a cookbook", button');
   await sr.act();
   await expect(dialog).toBeVisible();
   await heard(sr, () => close.focus(), (phrase) => inOneSentence(phrase, nameAndRole("Close", "button")), '"Close", button');
-  await heard(sr, () => sr.act({ capture: false }), saysOpener, '"Choose a cookbook", button, as focus returns');
+  await closeAndHearReturn('"Choose a cookbook", button, as focus returns');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
   await sr.act();
   await expect(dialog).toBeVisible();
   await heard(sr, () => close.focus(), (phrase) => inOneSentence(phrase, nameAndRole("Close", "button")), '"Close", button');
-  await heard(sr, () => sr.act({ capture: false }), saysOpener, '"Choose a cookbook", button, as focus returns again');
+  await closeAndHearReturn('"Choose a cookbook", button, as focus returns again');
   await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
 });
