@@ -524,7 +524,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     live.current.raw = raw;
     const { catalog } = live.current.drawing!;
     for (const item of waiting.current) {
-      item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && !!screenEventProblems(catalog, withVisibleTab(raw, live.current.visibleTab), item.message, item.drawn).length;
+      item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && !!screenEventProblems(catalog, latestForEvent(raw, item.message, live.current.visibleTab), item.message, item.drawn).length;
     }
   },
   // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
@@ -539,7 +539,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       const { drawing: newest, raw, onEvent: handle } = live.current;
       if (gone.current || item.refused) return;
       try {
-        if (screenEventProblems(newest!.catalog, withVisibleTab(raw!, live.current.visibleTab), message, drawn).length) return;
+        if (screenEventProblems(newest!.catalog, latestForEvent(raw!, message, live.current.visibleTab), message, drawn).length) return;
         const next = await handle(message);
         if (gone.current) return;
         const found = answerProblems(live.current.drawing!, next);
@@ -660,7 +660,16 @@ function withVisibleTab(tree: ComposedNode, tab: string | null): ComposedNode {
   return { ...tree, props: { ...tree.props, current: tab } };
 }
 
-const drawnInTab = (drawing: Drawing, tab: string): Drawing => ({ ...drawing, tree: withVisibleTab(drawing.tree, tab) });
+// A select must not hide a cover by validating against the page it would reveal.
+const latestForEvent = (tree: ComposedNode, event: ScreenEventMessage, tab: string | null): ComposedNode =>
+  event.id === tree.id ? tree : withVisibleTab(tree, tab);
+
+// A moved part, including a covering sheet, is no longer drawn in its former page.
+const drawnInTab = (drawing: Drawing, tab: string, owners: ReadonlyMap<string, string>): Drawing => ({
+  ...drawing,
+  tree: withVisibleTab({ ...drawing.tree, children: drawing.tree.children.map((child) => child.id === tab
+    ? { ...child, children: child.children.map((page) => pageWithoutMovedNodes(page, tab, owners)) } : child) }, tab),
+});
 
 function pageWithoutMovedNodes(node: ComposedNode, tab: string, owners: ReadonlyMap<string, string>): ComposedNode {
   return { ...node, children: node.children.filter((child) => !owners.has(child.id) || owners.get(child.id) === tab).map((child) => pageWithoutMovedNodes(child, tab, owners)) };
@@ -710,12 +719,16 @@ function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
       window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
+    const origin = drawnInTab(pages.get(current)?.drawing ?? chosen?.origin ?? drawing, current, owners);
+    const message: ScreenEventMessage = { id: tree.id, event: "select", value: { tab }, origin: pressOrigin(event) };
+    // Cached tab names can be older. Check the visible target here, and the requested name against the latest root.
+    if (screenEventProblems(origin.catalog, origin.tree, message, origin.tree).some((problem) => problem.path === "/id")) return;
+    if (screenEventProblems(drawing.catalog, drawing.tree, message, origin.tree).length) return;
     const own = ++revision.current;
-    const origin = drawnInTab(pages.get(current)?.drawing ?? chosen?.origin ?? drawing, current);
     pending.current = own;
     showTab(tab);
     setChosen({ tab, origin });
-    void send({ id: tree.id, event: "select", value: { tab }, origin: pressOrigin(event) }, origin).then(() => {
+    void send(message, origin).then(() => {
       if (pending.current !== own) return;
       pending.current = null;
       setChosen(null);
@@ -727,7 +740,7 @@ function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
     for (const tab of tree.children) {
       const page = pages.get(tab.id);
       if (!page || (owners.has(page.node.id) && owners.get(page.node.id) !== tab.id)) continue;
-      const heldPen: Pen = { drawing: drawnInTab(page.drawing, tab.id), send, screen, parts, showTab, active: tab.id === current, tab: tab.id, owners };
+      const heldPen: Pen = { drawing: drawnInTab(page.drawing, tab.id, owners), send, screen, parts, showTab, active: tab.id === current, tab: tab.id, owners };
       for (const node of appNodes(page.node)) {
         if (!owners.has(node.id) || owners.get(node.id) === tab.id) found.set(node.id, { node, pen: heldPen });
       }
@@ -739,7 +752,7 @@ function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
       const cached = pages.get(tab.id);
       const page = cached && (!owners.has(cached.node.id) || owners.get(cached.node.id) === tab.id) ? cached : undefined;
       return <TabPageHost key={tab.id} tab={tab.id} active={tab.id === current} page={page && pageWithoutMovedNodes(page.node, tab.id, owners)}>
-        {page ? draw(page.node, { ...pen, drawing: drawnInTab(page.drawing, tab.id), active: tab.id === current, tab: tab.id, owners }) : tab.id === current && <EmptyTab label={(tree.props.loadingLabel ?? "Loading") as string} />}
+        {page ? draw(page.node, { ...pen, drawing: drawnInTab(page.drawing, tab.id, owners), active: tab.id === current, tab: tab.id, owners }) : tab.id === current && <EmptyTab label={(tree.props.loadingLabel ?? "Loading") as string} />}
       </TabPageHost>;
     })}
     <nav aria-label={tree.props.label as string} hidden={keyboard} data-slot="ouro-screen-tab-nav" className="box-border h-(--ouro-tab-room)">
