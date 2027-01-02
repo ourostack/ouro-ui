@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T02:52:01.147Z",
+  "generatedAt": "2027-01-02T03:02:57.289Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -243,7 +243,7 @@
     },
     {
       "repo": "ourostack/housesitter",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "app/project.yml",
@@ -268,7 +268,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 2147,
+        "url": "https://github.com/ourostack/housesitter/pull/2147"
+      }
     },
     {
       "repo": "ourostack/ouro-current-fixture-android",
