@@ -5,9 +5,10 @@
 //   node scripts/ouro-census/manifest.mts --check   (exit 1 when dist-manifest.json is out of date)
 //   node scripts/ouro-census/manifest.mts --write
 import { createHash } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { CENSUS_VERSION, CHECKER_FILES, checkerHash } from "./checker.mts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -46,7 +47,7 @@ export async function runManifest(flag: string | undefined, dir = HERE): Promise
   return { code: 2, message: "usage: node scripts/ouro-census/manifest.mts --check | --write" };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const { code, message } = await runManifest(process.argv[2]);
   if (message) process.stderr.write(`${message}\n`);
   process.exitCode = code;

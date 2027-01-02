@@ -28,6 +28,10 @@ const scripts = {
   "registry/ouro/lib/ouro/claims-check.mjs": ["no-such-command"],
   "registry/ouro/source-rules/source-rules.mjs": ["--no-such-flag"],
   "scripts/live-sites.mjs": ["no-such-command"],
+  "scripts/ouro-census/base.mts": [],
+  "scripts/ouro-census/census.mts": ["--no-such-flag"],
+  "scripts/ouro-census/child.mts": ["no-such-config.json"],
+  "scripts/ouro-census/manifest.mts": ["--no-such-flag"],
 };
 
 const scratch = scratchDir("ouro-linked-folder-");
@@ -56,11 +60,11 @@ for (const [file, args] of Object.entries(scripts)) {
 
 test("every shipped script that runs itself is started through a linked folder here", () => {
   const read = (file) => readFileSync(join(root, file), "utf8");
-  const shipped = ["registry", ".github/actions"].flatMap((folder) => treeFiles(join(root, folder)).map((file) => `${folder}/${file}`));
+  const shipped = ["registry", ".github/actions", "scripts/ouro-census"].flatMap((folder) => treeFiles(join(root, folder)).map((file) => `${folder}/${file}`));
   // An action also runs scripts from outside its folder, in the job of whoever uses it.
   const called = shipped.filter((file) => /\/action\.ya?ml$/.test(file)).flatMap((file) => [...read(file).matchAll(/\$GITHUB_ACTION_PATH\/(?:\.\.\/)+([\w./-]+)/g)].map(([, script]) => script));
   const found = [...new Set([...shipped, ...called])]
-    .filter((file) => /\.[mc]?[jt]s$/.test(file) && !/(^|\/)fixtures\/|\.test\./.test(file))
+    .filter((file) => /\.[mc]?[jt]s$/.test(file) && !/(^|\/)fixtures\/|\.(?:node-)?test\./.test(file))
     .filter((file) => read(file).includes("process.argv[1]"));
   assert.deepEqual(found.sort(), Object.keys(scripts).sort());
 });

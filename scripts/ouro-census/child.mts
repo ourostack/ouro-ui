@@ -4,8 +4,9 @@
 // goes to stderr, so stdout carries only the result. A product's own walkers (the config's `walkers`) load here too,
 // under the same guard, and may return doors of the kinds they declare only. A second argument, when the census has
 // one, is a JSON list of the approvals resolvers the config dropped, as `{ "source": <index>, "specs": string[] }`.
+import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import type { DroppedApprovals } from "./baseline.mts";
 import type { ApprovalDrop, Door, Gap, ProductWalker, Walker, WalkerOptions } from "./types.mts";
@@ -84,6 +85,6 @@ export async function runChild(configPath: string, builtIn: Readonly<Record<stri
   process.stdout.write(`${JSON.stringify({ doors, errors, unwalked, excluded, approvalDrops })}\n`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   await runChild(process.argv[2]!, BUILT_IN, process.argv[3] ? JSON.parse(process.argv[3]) : []);
 }
