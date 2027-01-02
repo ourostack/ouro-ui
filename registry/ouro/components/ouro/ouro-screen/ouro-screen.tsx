@@ -1,12 +1,13 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type JSX, type MouseEvent, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
+import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
 import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
@@ -16,11 +17,13 @@ import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
+import { TextField, type TextFieldProps } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { screenEventProblems, screenTreeProblems, type ComposedNode, type ScreenCatalog, type ScreenEventMessage, type TreeProblem } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -91,7 +94,7 @@ const tones: Record<string, "primary" | "success" | "warning" | "destructive"> =
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.Page", "Screen.ReactionRing", "Screen.Reaction"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.ReactionRing", "Screen.Reaction"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -143,6 +146,33 @@ interface Parts {
   focus: HTMLElement | null;
   selection: Selected | null;
   button: string | null;
+  caret: [number | null, number | null] | null;
+  /** Which of a code's boxes had focus. */
+  box: number;
+  typing: Map<string, Typing>;
+}
+
+/** What a person typed in one field, kept while the tree has that field, wherever the tree puts it. */
+interface Typing {
+  id: string;
+  /** An id may move on to another kind of part, which isn't this field. */
+  component: string;
+  text: string;
+  /** Goes up as the person types, from the one the first tree gave. */
+  edit: number;
+  /** The edit last sent to the app. */
+  sent: number;
+  /** The edit the app last took. */
+  heard: number;
+  composing: boolean;
+  focused: boolean;
+  /** Which of a code's boxes last had focus. */
+  box: number;
+  /** The last tree that held the field, which its last change is checked against. */
+  tree: ComposedNode;
+  /** The input, or what holds a code's boxes. */
+  element: HTMLElement;
+  pause: ReturnType<typeof setTimeout> | undefined;
 }
 
 const layout = (node: ComposedNode | undefined): unknown => node && [node.id, node.component, node.children.map(layout)];
@@ -151,7 +181,7 @@ const nothingFocused = () => !document.activeElement || document.activeElement =
 
 function forgetAfterCommit(parts: Parts): void {
   queueMicrotask(() => {
-    parts.focus = parts.selection = parts.button = null;
+    parts.focus = parts.selection = parts.button = parts.caret = null;
     parts.around.clear();
     parts.saved.clear();
     for (const [parent, undo] of parts.own.parents) {
@@ -509,6 +539,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   const gone = useRef<boolean>(undefined);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [commit, setCommit] = useState<{ reached: () => void } | null>(null);
+  const unreached = useRef<{ reached: () => void } | null>(null);
   const tell = useCallback((found: TreeProblem[]) => {
     told.current = JSON.stringify(found);
     live.current.onProblems(found);
@@ -520,6 +551,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     live.current.raw = raw;
     const { catalog } = live.current.drawing!;
     for (const item of waiting.current) {
+      if (item.typed) continue;
       item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && !!screenEventProblems(catalog, raw, item.message, item.drawn).length;
     }
   },
@@ -533,10 +565,16 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       // Stryker disable next-line CallExpression: a later tree would only be checked against an event that has gone.
       waiting.current.delete(item);
       const { drawing: newest, raw, onEvent: handle } = live.current;
-      if (gone.current || item.refused) return;
+      // What a person typed counts even after its field, or the whole screen, has gone.
+      const { typed } = item;
+      if ((gone.current && !typed) || item.refused) return;
       try {
-        if (screenEventProblems(newest!.catalog, raw!, message, drawn).length) return;
+        const field = typed && !gone.current && fieldIn(raw!, typed);
+        // A field that is still here says what the app has. An app that started again may have lost what it took before.
+        if (typed && (field ? editOf(field) : typed.heard) === message.value!.edit) return;
+        if (screenEventProblems(newest!.catalog, typed && !field ? drawn : raw!, message, drawn).length) return;
         const next = await handle(message);
+        if (typed) typed.heard = message.value!.edit as number;
         if (gone.current) return;
         const found = answerProblems(live.current.drawing!, next);
         if (found.length) return tell(found);
@@ -544,7 +582,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
         // An earlier tree, or the one the handler started from: the app has gone on to another, or is about to publish it again.
         if ((published.current.has(next) || same(next, raw!)) && !same(next, publishedNow!)) {
           // It may publish it in a transition of any length, or never. The next press does not wait to find out.
-          return await new Promise<void>((reached) => setCommit({ reached }));
+          return await new Promise<void>((reached) => setCommit(unreached.current = { reached }));
         }
         told.current = null;
         setAnswered({ answer: next, over: publishedNow! });
@@ -573,22 +611,72 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     renew(drawing.tree);
     tell(found);
   });
+  // Stryker disable next-line UnaryOperator: `box` is read only once a control has lost focus, which sets it.
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null, parents: new Map() }, focus: null, selection: null, button: null, caret: null, box: -1, typing: new Map() }));
+  const sendTyped = useCallback((field: Typing) => {
+    const { id, text, edit, tree: drawn } = field;
+    clearTimeout(field.pause);
+    field.sent = edit;
+    enqueue({ message: { id, event: "change", value: { text, edit } }, drawn, refused: false, typed: field });
+  },
+  // Stryker disable next-line ArrayDeclaration: enqueue stays the same for good.
+  [enqueue]);
+  /** Queues what the fields say, before the app hears anything else. One the app still has by its turn is not sent again. */
+  const sendAllTyped = useCallback(() => {
+    for (const field of parts.typing.values()) {
+      // Another tab may have changed what's in a field nobody has typed in here.
+      if (!field.edit) continue;
+      if (field.composing) finishWord(field);
+      sendTyped(field);
+    }
+  },
+  // Stryker disable next-line ArrayDeclaration: both stay the same for good.
+  [sendTyped, parts]);
+  const sendUnsent = useCallback((left: (field: Typing) => boolean) => {
+    for (const [key, field] of parts.typing) {
+      if (!left(field)) continue;
+      if (field.sent !== field.edit) sendTyped(field);
+      parts.typing.delete(key);
+    }
+  },
+  // Stryker disable next-line ArrayDeclaration: both stay the same for good.
+  [sendTyped, parts]);
+  useLayoutEffect(() => {
+    // With a field to look for, something has been drawn.
+    sendUnsent((field) => !fieldIn(drawing!.tree, field));
+  }, [drawing, sendUnsent]);
+  useEffect(() => {
+    // The page may never run again after this.
+    const hidden = () => { if (document.visibilityState === "hidden") sendAllTyped(); };
+    document.addEventListener("visibilitychange", hidden);
+    // Stryker disable next-line ArrowFunction,StringLiteral: a listener left behind sends only typing that would go anyway, once; this frees its memory.
+    return () => document.removeEventListener("visibilitychange", hidden);
+  },
+  // Stryker disable next-line ArrayDeclaration: it stays the same for good.
+  [sendAllTyped]);
   // An insertion effect, because the others also clean up when a Suspense boundary only hides the screen.
   useInsertionEffect(() => {
     gone.current = false;
-    return () => { gone.current = true; };
+    return () => {
+      sendUnsent(() => true);
+      gone.current = true;
+      // The tree it waits for never comes now, and the last words are behind it.
+      unreached.current?.reached();
+    };
   },
-  // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
-  []);
+  // Stryker disable next-line ArrayDeclaration: it stays the same for good.
+  [sendUnsent]);
   useEffect(() => {
     // By what they say, not by tree: an app that draws again when it is told may build an equal tree each time.
     if (!problems.length) told.current = null;
     else if (told.current !== JSON.stringify(problems)) tell(problems);
   }, [problems, tree, tell]);
 
-  const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null, parents: new Map() }, focus: null, selection: null, button: null }));
-  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
+  const send = (message: ScreenEventMessage, drawn: Drawing) => {
+    sendAllTyped();
+    return enqueue({ message, drawn: drawn.tree, refused: false });
+  };
+  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} sendTyped={sendTyped} parts={parts} />}</ScreenRoot>;
 }
 
 /** `tree` is the one the app publishes now, and `raw` the good one, published or answered, that events are checked against. */
@@ -599,11 +687,18 @@ interface Live extends Pick<OuroScreenProps, "onEvent" | "onProblems" | "onError
 }
 
 /** An event whose turn has not come, with the tree the person acted on. */
-interface Waiting { message: ScreenEventMessage; drawn: ComposedNode; refused: boolean }
+interface Waiting { message: ScreenEventMessage; drawn: ComposedNode; refused: boolean; typed?: Typing }
 
 const same = (one: ComposedNode, other: ComposedNode) => JSON.stringify(one) === JSON.stringify(other);
 
-const holds = (node: ComposedNode, id: string): boolean => node.id === id || node.children.some((child) => holds(child, id));
+const find = (node: ComposedNode, id: string): ComposedNode | undefined => node.id === id ? node : node.children.reduce<ComposedNode | undefined>((found, child) => found ?? find(child, id), undefined);
+
+const fieldIn = (tree: ComposedNode, { id, component }: Typing): ComposedNode | undefined => {
+  const node = find(tree, id);
+  return node?.component === component ? node : undefined;
+};
+
+const holds = (node: ComposedNode, id: string): boolean => find(node, id) !== undefined;
 
 /** Whether a node with this id is `exact`, or inside something that is. */
 const inExact = (catalog: ScreenCatalog, node: ComposedNode, id: string): boolean =>
@@ -625,10 +720,10 @@ type Send = (event: ScreenEventMessage, drawn: Drawing) => Promise<void>;
 // node id. Each part's element is moved into its slot before any part's layout effects run. React never adds, moves or
 // removes that element itself: it only handles the hidden div it started in. A portal for each part would
 // keep the state too, but React would then tell handlers around the screen of one click once for every part around it.
-function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send; parts: Parts }): ReactNode {
+function ScreenDrawing({ drawing, send, sendTyped, parts }: Omit<Pen, "screen">): ReactNode {
   const screen = useId();
   const live = useLive();
-  const pen: Pen = { drawing, send, screen, parts };
+  const pen: Pen = { drawing, send, sendTyped, screen, parts };
   const drawn = keptNodes(drawing.tree);
   return <>
     {draw(drawing.tree, pen)}
@@ -639,7 +734,7 @@ function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send;
   </>;
 }
 
-interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts }
+interface Pen { drawing: Drawing; send: Send; sendTyped: (field: Typing) => void; screen: string; parts: Parts }
 
 // Stryker disable next-line ArrowFunction: React takes no cleanup as well as one that does nothing.
 const neverChanges = () => () => {};
@@ -786,15 +881,19 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
   return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
 }
 
-/** Keeps focus by id: a button the tree moves is a new element, and one it removes hands focus to the control now in its place. */
+/** Keeps focus by id: a control the tree moves is a new element, and one it removes hands focus to the control now in its place. */
 function useKeptFocus(id: string, parts: Parts): (element: HTMLElement | null) => () => void {
   return useCallback((element) => {
     // React calls a ref that returns a cleanup only with the element.
-    const button = element!;
-    if (parts.button === id && nothingFocused()) button.focus({ preventScroll: true });
+    const control = element!;
+    if (parts.button === id && nothingFocused()) {
+      focusOn(control, parts.box);
+      // The id may have moved on to a control with no caret.
+      if (parts.caret && document.activeElement === control && caretInField()) (control as HTMLInputElement).setSelectionRange(...parts.caret);
+    }
     return () => {
-      if (document.activeElement === button) loseButton(parts, id);
-      keepFocusNear(button);
+      if (control.contains(document.activeElement)) loseControl(parts, id, control);
+      keepFocusNear(control);
     };
   },
   // Stryker disable next-line ArrayDeclaration: the id is this element's key, and a screen keeps its parts for good.
@@ -815,9 +914,165 @@ function ScreenReaction({ node: { id, props: p }, label, pen }: { node: Composed
   return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
 }
 
-function loseButton(parts: Parts, id: string): void {
+const boxesIn = (control: HTMLElement) => [...control.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
+
+/** A code takes focus in one of its boxes: the one that had it, or the first empty one when the code is shorter now. */
+function focusOn(control: HTMLElement, box: number): void {
+  const boxes = boxesIn(control);
+  const end = boxes.findIndex(({ value }) => value === "");
+  const last = end === -1 ? boxes.length - 1 : end;
+  (boxes[box === -1 ? last : Math.min(box, last)] ?? control).focus({ preventScroll: true });
+}
+
+function loseControl(parts: Parts, id: string, control: HTMLElement): void {
   parts.button = id;
+  parts.box = boxesIn(control).indexOf(document.activeElement as HTMLInputElement);
+  // An email field has no caret to read, so its is null.
+  if (control instanceof HTMLInputElement && control.selectionStart !== null) parts.caret = [control.selectionStart, control.selectionEnd];
   forgetAfterCommit(parts);
+}
+
+/** How long typing rests before the app hears of it, in milliseconds. */
+const typingPause = 400;
+
+const textOf = (node: ComposedNode) => (node.props.text ?? "") as string;
+const editOf = (node: ComposedNode) => Number(node.props.edit ?? 0);
+
+/** What a field shows: the tree's text when it answers the last edit, and otherwise what the person typed. */
+const shownIn = (field: Typing | undefined, node: ComposedNode) => !field || (!field.composing && editOf(node) === field.edit) ? textOf(node) : field.text;
+
+/** Losing focus is what makes a browser finish a half-composed word. */
+function finishWord(field: Typing): void {
+  field.element.blur();
+  field.element.focus({ preventScroll: true });
+  field.composing = false;
+}
+
+/** Shows typing at once and numbers the edits, so the app can answer late without undoing what was typed since. */
+function useTyped<Control extends HTMLElement>(node: ComposedNode, { drawing, sendTyped, parts }: Pen, { valueIn, full }: {
+  /** What the control says in the page. */
+  valueIn: (control: Control) => string;
+  /** Whether the field is full, so the app hears it at once. */
+  full?: (text: string) => boolean;
+}) {
+  const { id } = node;
+  const { typing } = parts;
+  const key = `${node.component} ${id}`;
+  const live = useLive();
+  const [fromServer] = useState(!live);
+  // Stryker disable next-line ArithmeticOperator: any other number draws again.
+  const [, redraw] = useReducer((times: number) => times + 1, 0);
+  const control = useRef<Control>(null);
+  const ref = useMergedRef(useKeptFocus(id, parts), control);
+  const rest = (field: Typing) => {
+    clearTimeout(field.pause);
+    if (!field.composing && field.sent !== field.edit) field.pause = setTimeout(() => sendTyped(field), typingPause);
+  };
+  const type = (text: string) => {
+    const field = typing.get(key)!;
+    field.text = text;
+    field.edit += 1;
+    if (full?.(text)) sendTyped(field);
+    else rest(field);
+    redraw();
+  };
+  const compose = (composing: boolean, became?: string) => {
+    const field = typing.get(key)!;
+    // Firefox says what the word became only after it ends, and drawing the old text first would lose it.
+    const text = became ?? field.text;
+    if (text !== field.text) type(text);
+    field.composing = composing;
+    rest(field);
+    // A tree that came while the word was half composed is looked at again.
+    redraw();
+  };
+  useLayoutEffect(() => {
+    const element = control.current!;
+    const field = typing.get(key);
+    if (!field) {
+      typing.set(key, { id, component: node.component, text: textOf(node), edit: editOf(node), sent: editOf(node), heard: editOf(node), composing: false, focused: element.contains(document.activeElement), box: boxesIn(element).indexOf(document.activeElement as HTMLInputElement), tree: drawing.tree, element, pause: undefined });
+      // Typed in the server's HTML before the page started.
+      if (fromServer && valueIn(element) !== textOf(node)) type(valueIn(element));
+      return;
+    }
+    // The tree moved the field while a word was half composed, which ended it without an event.
+    if (field.element !== element && field.composing) compose(false);
+    Object.assign(field, { text: shownIn(field, node), tree: drawing.tree, element });
+    // A browser takes focus from a field that is disabled without saying so. It comes back with the field.
+    if (field.focused && nothingFocused()) focusOn(element, field.box);
+  });
+  return {
+    ref,
+    value: shownIn(typing.get(key), node),
+    type,
+    compose,
+    onFocus: ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
+      const field = typing.get(key);
+      if (field) Object.assign(field, { focused: true, box: boxesIn(currentTarget).indexOf(target as HTMLInputElement) });
+    },
+    onBlur: ({ target }: { target: EventTarget }) => { if (!(target as HTMLInputElement).disabled) typing.get(key)!.focused = false; },
+  };
+}
+
+function ScreenTextField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { ref, value, type, compose, onFocus, onBlur } = useTyped<HTMLInputElement>(node, pen, { valueIn: (input) => input.value });
+  return <TextField
+    ref={ref}
+    data-ouro-screen-node={id}
+    aria-label={label}
+    label={p.label as string}
+    hideLabel={p.hideLabel === true}
+    description={p.description as string | undefined}
+    error={p.error as string | undefined}
+    placeholder={p.placeholder as string | undefined}
+    type={p.type as TextFieldProps["type"]}
+    variant={p.variant as TextFieldProps["variant"]}
+    size={p.size as TextFieldProps["size"]}
+    required={p.required === true}
+    clearable={p.clearable === true}
+    disabled={p.disabled === true}
+    value={value}
+    onChange={(event) => type(event.currentTarget.value)}
+    onCompositionStart={() => compose(true)}
+    onCompositionEnd={(event) => compose(false, event.currentTarget.value)}
+    onFocus={onFocus}
+    onBlur={onBlur}
+    onKeyDown={(event) => {
+      // Safari ends the word before the Return that chose it, and marks that Return with 229.
+      if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      // A form around the screen is not what Return is for.
+      event.preventDefault();
+      if (!event.repeat) pen.send({ id, event: "submit" }, pen.drawing);
+    }}
+  />;
+}
+
+const isFullCode = (text: string) => text.length === 6;
+/**
+ * A phone may put the whole code in the first box. The commas `join` adds go with everything else that is no digit.
+ * @claim "The commas `join` adds go with everything else that is no digit." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen's code field > keeps a code put in the server's page before it started: %s)
+ */
+const codeIn = (boxes: HTMLElement) => boxesIn(boxes).map((box) => box.value).join().replace(/\D/g, "").slice(0, 6);
+
+function ScreenOtpField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { ref, value, type, onFocus, onBlur } = useTyped<HTMLDivElement>(node, pen, { valueIn: codeIn, full: isFullCode });
+  return <div ref={ref} data-slot="ouro-screen-otp-field" data-ouro-screen-node={id} role={label === undefined ? undefined : "group"} aria-label={label} onFocus={onFocus} onBlur={onBlur}
+    // A form around the screen is not what Return is for.
+    onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
+  >
+    <OtpField
+      label={p.label as string}
+      hideLabel={p.hideLabel === true}
+      description={p.description as string | undefined}
+      error={p.error as string | undefined}
+      required={p.required === true}
+      disabled={p.disabled === true}
+      value={value}
+      onValueChange={type}
+    />
+  </div>;
 }
 
 /** A row: its media and actions are the children those props name, and the rest are its content, in the tree's order. */
@@ -898,6 +1153,10 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <Alert key={key} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
+    case "Screen.TextField":
+      return <ScreenTextField key={key} node={node} label={label} pen={pen} />;
+    case "Screen.OtpField":
+      return <ScreenOtpField key={key} node={node} label={label} pen={pen} />;
     case "Screen.Item":
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
     case "Screen.Page":
