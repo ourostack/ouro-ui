@@ -186,7 +186,7 @@ const readSelection = (): Selected => {
 };
 
 /** Reads where the person is in a part, while it is still in the page. */
-function savePlace(parts: Parts, { host, scrolls }: Kept, clear = true): void {
+function savePlace(parts: Parts, { host, scrolls }: Kept): void {
   if (host.contains(document.activeElement)) parts.focus = document.activeElement as HTMLElement;
   const selected = readSelection();
   if (!caretInField() && (host.contains(selected[0]) || host.contains(selected[2]))) parts.selection ??= selected;
@@ -194,7 +194,6 @@ function savePlace(parts: Parts, { host, scrolls }: Kept, clear = true): void {
   for (let around = host.parentElement; around; around = around.parentElement) {
     if (!parts.around.has(around)) parts.around.set(around, { left: around.scrollLeft, top: around.scrollTop });
   }
-  if (clear) forgetAfterCommit(parts);
 }
 
 /** Notes offsets as they change, in a part and in the parts inside it: a scroll event does not bubble, but it can be captured. */
@@ -253,7 +252,7 @@ function readBeforeMove(parts: Parts, parent: Element): void {
       return;
     }
     for (const kept of parts.kept.values()) {
-      if (node.contains(kept.host)) savePlace(parts, kept, false);
+      if (node.contains(kept.host)) savePlace(parts, kept);
     }
   };
   watched.readers.add(read);

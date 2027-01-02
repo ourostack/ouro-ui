@@ -1,4 +1,4 @@
-import { Suspense, createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { StrictMode, Suspense, createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -1963,6 +1963,8 @@ describe("OuroScreen's places in less common moves", () => {
   });
 
   it("keeps the newest places through a partial insert-before reorder", async () => {
+    const append = document.body.appendChild;
+    const insert = document.body.insertBefore;
     let order!: (ids: string[]) => void;
     function Ordered({ children }: OuroScreenPartProps) {
       const [ids, setIds] = useState(["one", "two", "three"]);
@@ -1971,6 +1973,8 @@ describe("OuroScreen's places in less common moves", () => {
       return <div>{ids.map((id) => <article key={id}>{items.find((child) => child.key === id)}</article>)}</div>;
     }
     const { host } = await mount(<OuroScreen {...partProps(sorted(["one", "two", "three"]))} components={{ ...partComponents, "App.Panel": Ordered }} />);
+    expect(document.body.appendChild).toBe(append);
+    expect(document.body.insertBefore).toBe(insert);
     const lists = ["one", "two", "three"].map((id) => find(host, `[data-scroller="${id}"]`));
     const text = find(host, '[data-note="two"] [data-slot="ouro-screen-text"]').firstChild!;
     await act(async () => {
@@ -1984,6 +1988,59 @@ describe("OuroScreen's places in less common moves", () => {
     expect(document.getSelection()!.anchorNode).toBe(text);
   });
 
+  it("keeps immediate places after StrictMode restarts the screen's effects", async () => {
+    const { control, components } = sorting();
+    const { host } = await mount(<StrictMode><OuroScreen {...partProps(sorted(["one", "two"]))} components={components} /></StrictMode>);
+    const list = find(host, '[data-scroller="one"]');
+    await act(async () => {
+      list.scrollTo({ top: 150, behavior: "instant" });
+      control.sort({ reversed: true });
+    });
+    expect([...host.querySelectorAll("[data-note]")].map((note) => note.getAttribute("data-note"))).toEqual(["two", "one"]);
+    expect(list.scrollTop).toBe(150);
+  });
+
+  it("reads a fresh place after a detached child returns and moves again", async () => {
+    const { components } = sorting();
+    const { host } = await mount(<OuroScreen {...partProps(sorted(["one", "two"]))} components={components} />);
+    const list = find(host, '[data-scroller="one"]');
+    await scrolled(list, { top: 30 });
+    const article = list.closest("article")!;
+    const parent = article.parentElement!;
+    await act(async () => {
+      article.remove();
+      parent.appendChild(article);
+      list.scrollTo({ top: 150, behavior: "instant" });
+      parent.insertBefore(article, parent.firstElementChild);
+    });
+    expect(list.scrollTop).toBe(150);
+    expect([...host.querySelectorAll("[data-note]")].map((note) => note.getAttribute("data-note"))).toEqual(["one", "two"]);
+  });
+
+  it("restores an ancestor clamped by an app's two-step DOM move", async () => {
+    const around = document.createElement("div");
+    Object.assign(around.style, { height: "80px", overflow: "auto", overflowAnchor: "none" });
+    const layer = document.createElement("div");
+    around.append(layer);
+    document.body.append(around);
+    hosts.push(around);
+    layer.appendChild = function <T extends Node>(this: Element, child: T): T {
+      if (child.parentNode === this) {
+        this.removeChild(child);
+        // Lay out the shorter content before putting the child back.
+        void around.scrollTop;
+      }
+      return Node.prototype.appendChild.call(this, child) as T;
+    };
+    const Portal = ({ children }: OuroScreenPartProps) => createPortal((children as ReactElement[]).map((child) => <article key={child.key}>{child}</article>), layer);
+    const Sized = ({ node: { id } }: OuroScreenPartProps) => <div data-note={id} style={{ height: id === "one" ? 600 : 20 }} />;
+    await mount(<OuroScreen {...partProps(sorted(["one", "two"]))} components={{ ...partComponents, "App.Panel": Portal, "App.Note": Sized }} />);
+    await scrolled(around, { top: 200 });
+    await act(async () => layer.appendChild(find(around, '[data-note="one"]').closest("article")!));
+    expect([...around.querySelectorAll("[data-note]")].map((note) => note.getAttribute("data-note"))).toEqual(["two", "one"]);
+    expect(around.scrollTop).toBe(200);
+  });
+
   it("keeps an ancestor's layout-effect scroll choice after a parent's own reorder", async () => {
     const { control, components } = sorting(() => { find(document.body, "[data-around]").scrollTop = 50; });
     const { host } = await mount(<div data-around style={{ height: 80, overflow: "auto", overflowAnchor: "none" }}>
@@ -1992,6 +2049,31 @@ describe("OuroScreen's places in less common moves", () => {
     const around = find(host, "[data-around]");
     await scrolled(around, { top: 200 });
     await act(async () => control.sort({ reversed: true }));
+    expect(around.scrollTop).toBe(50);
+  });
+
+  it.each(["appendChild", "insertBefore"] as const)("keeps an ancestor's immediate choice after an %s move and a later reorder", async (method) => {
+    const { components } = sorting();
+    const draw = () => <div data-around style={{ height: 80, overflow: "auto", overflowAnchor: "none" }}>
+      <OuroScreen {...partProps(sorted(["one", "two", "three"]))} components={components} />
+    </div>;
+    const { host, root } = await mount(draw());
+    const around = find(host, "[data-around]");
+    await scrolled(around, { top: 200 });
+    const list = find(host, `[data-scroller="${method === "appendChild" ? "one" : "three"}"]`);
+    const article = list.closest("article")!;
+    const parent = article.parentElement!;
+    await act(async () => {
+      if (method === "appendChild") parent.appendChild(article);
+      else parent.insertBefore(article, parent.firstElementChild);
+      around.scrollTo({ top: 50, behavior: "instant" });
+      flushSync(() => root.render(draw()));
+      expect(around.scrollTop).toBe(50);
+      const next = find(host, `[data-scroller="${method === "appendChild" ? "two" : "one"}"]`).closest("article")!;
+      parent.appendChild(next);
+      flushSync(() => root.render(draw()));
+    });
+    expect([...host.querySelectorAll("[data-note]")].map((note) => note.getAttribute("data-note"))).toEqual(method === "appendChild" ? ["three", "one", "two"] : ["three", "two", "one"]);
     expect(around.scrollTop).toBe(50);
   });
 
@@ -2008,6 +2090,23 @@ describe("OuroScreen's places in less common moves", () => {
     expect(list.scrollTop).toBe(150);
     expect(document.getSelection()!.toString()).toBe("ords o");
     expect(document.getSelection()!.anchorNode).toBe(text);
+  });
+
+  it("caches the immediate place for a native child reorder after its whole parent moves", async () => {
+    const { components } = sorting();
+    const draw = (side: "left" | "right") => <OuroScreen {...partProps(noteIn(side, "Stack", sorted(["one", "two"])))} components={components} />;
+    const { host, root } = await mount(draw("left"));
+    const list = find(host, '[data-scroller="one"]');
+    await scrolled(list, { top: 30 });
+    await act(async () => {
+      list.scrollTo({ top: 150, behavior: "instant" });
+      flushSync(() => root.render(draw("right")));
+      expect(list.scrollTop).toBe(150);
+      const article = list.closest("article")!;
+      article.parentElement!.append(article);
+    });
+    expect([...host.querySelectorAll("[data-note]")].map((note) => note.getAttribute("data-note"))).toEqual(["two", "one"]);
+    expect(list.scrollTop).toBe(150);
   });
 
   it.each(["hidden", "style", "class"] as const)("restores a list its own %s state hides and shows without moving the tree", async (how) => {
@@ -2092,6 +2191,20 @@ describe("OuroScreen's places in less common moves", () => {
     expect(list.scrollTop).toBe(300);
   });
 
+  it("moves an initially hidden list before it has a recorded place", async () => {
+    const List = ({ node: { props: { label } } }: OuroScreenPartProps) => <div data-list hidden={label === "hidden"} style={{ height: 40, overflow: "auto" }}><div style={{ height: 600 }} /></div>;
+    const draw = (side: "left" | "right", label: string) => <OuroScreen {...partProps(noteIn(side, "Stack", node("note", "App.Note", { label })))} components={{ ...partComponents, "App.Note": List }} />;
+    const { host, root } = await mount(draw("left", "hidden"));
+    const list = find(host, "[data-list]");
+    await act(async () => root.render(draw("right", "hidden")));
+    await act(async () => root.render(draw("left", "shown")));
+    expect(list.getClientRects().length).toBeGreaterThan(0);
+    expect(list.scrollTop).toBe(0);
+    await scrolled(list, { top: 150 });
+    await act(async () => root.render(draw("right", "shown")));
+    expect(list.scrollTop).toBe(150);
+  });
+
   it.each([true, false])("keeps a deeply nested list's chosen place after a move, with an effect: %s", async (chooses) => {
     const Choosing = (given: OuroScreenPartProps) => {
       const list = useRef<HTMLDivElement>(null);
@@ -2164,11 +2277,17 @@ describe("OuroScreen's places in less common moves", () => {
     const { host, root } = await mount(draw("left", "shown"));
     const list = find(host, "[data-list]");
     list.scrollTo({ top: 150 });
-    await act(async () => root.render(draw("right", "hidden")));
-    // The scroll's own event comes with the next frame.
-    await frame();
-    await frame();
-    await act(async () => root.render(draw("left", "hidden")));
+    const restoring = vi.spyOn(list, "scrollTo");
+    try {
+      await act(async () => root.render(draw("right", "hidden")));
+      // The scroll's own event comes with the next frame.
+      await frame();
+      await frame();
+      await act(async () => root.render(draw("left", "hidden")));
+      expect(restoring).not.toHaveBeenCalled();
+    } finally {
+      restoring.mockRestore();
+    }
     await act(async () => root.render(draw("left", "shown")));
     await expect.poll(() => list.scrollTop).toBe(150);
   });
@@ -2272,6 +2391,58 @@ describe("OuroScreen's places in less common moves", () => {
       flushSync(() => root.render(draw("left", 600)));
     });
     expect(box.scrollTop).toBe(300);
+  });
+
+  it.each(["unchanged", "start", "chosen"] as const)("keeps an %s clamped place through a parent reorder before content returns", async (place) => {
+    const { control, components } = sorting();
+    const draw = (inside: boolean, extent: number) => {
+      const one = node("one", "App.Note", { label: String(extent) });
+      const tree = node("root", "Stack", {}, [
+        node("before", "Stack", {}, inside ? [] : [one]),
+        part("panel", "App.Panel", [...(inside ? [one] : []), node("two", "App.Note", { label: "600" })]),
+      ]);
+      return <OuroScreen {...partProps(tree)} components={{ ...components, "App.Note": Box }} />;
+    };
+    const { host, root } = await mount(draw(false, 600));
+    const box = find(host, '[data-box="one"]');
+    await scrolled(box, { top: 300 });
+    await act(async () => {
+      flushSync(() => root.render(draw(true, 100)));
+      expect(box.scrollTop).toBe(60);
+      flushSync(() => control.sort({ reversed: true }));
+      box.scrollTo({ top: place === "unchanged" ? 60 : place === "start" ? 0 : 30, behavior: "instant" });
+      flushSync(() => root.render(draw(true, 600)));
+      if (place === "chosen") {
+        expect(box.scrollTop).toBe(30);
+        box.scrollTo({ top: 60, behavior: "instant" });
+        flushSync(() => root.render(draw(true, 600)));
+      }
+    });
+    expect(box.scrollTop).toBe(place === "unchanged" ? 300 : place === "start" ? 0 : 60);
+  });
+
+  it.each([
+    ["vertical", "ltr"],
+    ["horizontal", "ltr"],
+    ["horizontal", "rtl"],
+  ] as const)("keeps a %s place in %s across repeated browser clamps while content returns", async (axis, direction) => {
+    const List = ({ node: { props: { label } } }: OuroScreenPartProps) => <div data-list dir={direction} style={{ height: 40, width: 40, overflow: "auto", overflowAnchor: "none" }}>
+      <div style={{ height: Number(label), width: Number(label) }} />
+    </div>;
+    const draw = (side: "left" | "right", extent: number) => <OuroScreen {...partProps(noteIn(side, "Stack", node("note", "App.Note", { label: String(extent) })))} components={{ ...partComponents, "App.Note": List }} />;
+    const { host, root } = await mount(draw("left", 600));
+    const list = find(host, "[data-list]");
+    const sign = direction === "rtl" ? -1 : 1;
+    const read = () => axis === "vertical" ? list.scrollTop : list.scrollLeft;
+    await scrolled(list, axis === "vertical" ? { top: 300 } : { left: sign * 300 });
+    await act(async () => {
+      flushSync(() => root.render(draw("right", 100)));
+      expect(read()).toBe(sign * 60);
+      flushSync(() => root.render(draw("right", 80)));
+      expect(read()).toBe(sign * 40);
+      flushSync(() => root.render(draw("right", 600)));
+    });
+    expect(read()).toBe(sign * 300);
   });
 
   it.each([
