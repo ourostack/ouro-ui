@@ -422,7 +422,7 @@ test("a checkout that stalls three times is followed by the commit's tarball, in
   assert.equal(ci.match(/^ {6}- (?:&checkout-tarball|\*checkout-tarball)$/gm).length, checkoutJobs.length - withoutTarball.length);
 });
 
-test("install shards run the prepared app's tests without reading the commit by SHA", () => {
+test("install shards run the prepared app's tests without reading the commit by SHA, and a full run's without the root's packages", () => {
   const work = realpathSync(scratchDir("ouro-install-shard-checkout-"));
   const scripts = join(work, "scripts");
   const app = join(work, "app");
@@ -438,10 +438,8 @@ test("install shards run the prepared app's tests without reading the commit by 
   for (const file of ["install-test.sh", "shard.mjs", "story-costs.mjs", "quarantined-files.mjs", "script-tests.mjs", "tree.mjs", "test-impact.mjs", "ci-paths.mjs", "ts71.mts"]) {
     copyFileSync(join(root, "scripts", file), join(scripts, file));
   }
-  symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
   writeFileSync(join(work, ".gitignore"), "");
   writeFileSync(join(work, ".github/quarantine.json"), "[]");
-  writeFileSync(join(work, "registry.json"), JSON.stringify({ items: [{ type: "registry:ui", name: "message" }] }));
   writeFileSync(join(work, "registry/ouro/components/ouro/message/component.json"), JSON.stringify({ components: ["message"] }));
   writeFileSync(join(work, "registry/ouro/e2e/ouro/message.spec.ts"), "");
   writeFileSync(join(app, "src/components/ouro/message/message.test.tsx"), "");
@@ -450,8 +448,12 @@ test("install shards run the prepared app's tests without reading the commit by 
   writeFileSync(join(bin, "npx"), '#!/usr/bin/env bash\nprintf "npx %s\\n" "$*" >> "$CALLS"\n', { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: calls, TMPDIR: work, CI: "", OURO_REUSE_APP: "1", OURO_SHARD: "1/1", OURO_SYSTEM_PACKAGES: "image" };
   for (const key of ["OURO_BASE_ONLY", "OURO_CHECK_ONLY", "OURO_COMPONENTS", "OURO_DELTA", "OURO_PREPARE_ONLY", "OURO_QUARANTINE_FILE"]) delete env[key];
-  for (const variant of ["shadcn", "ouro"]) {
-    for (const reduced of [false, true]) {
+  const install = ciJobs()["install-shard"];
+  assert.match(install, /name: Restore the prepared app\n[\s\S]*^ {6}- if: steps\.app2\.outcome == 'failure' \|\| env\.FULL != 'true'\n {8}run: pnpm i --frozen-lockfile\n {6}- name: Install test\n/m);
+  for (const reduced of [false, true]) {
+    // Only a reduced run's shard, which chooses its tests by the components' imports, has run pnpm i.
+    if (reduced) symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
+    for (const variant of ["shadcn", "ouro"]) {
       writeFileSync(calls, "");
       const options = reduced ? { ...env, OURO_COMPONENTS: "message" } : env;
       const result = spawnSync("bash", [join(scripts, "install-test.sh"), variant, app, "absent-commit"], { env: options, encoding: "utf8" });
@@ -1058,8 +1060,8 @@ test("install-github runs no install at the root: the harness installs the relea
   const job = ciJobs()["install-github"];
   assert.doesNotMatch(job, /^ {8}run: pnpm i\b/m);
   assert.match(job, /^ {6}- run: scripts\/install-test\.sh github /m);
-  // The harness reads this commit's generated registry.json for every variant but github.
-  assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^if \[ "\$variant" != github \]; then\n(?: {2}#.*\n)* {2}items=\(/m);
+  // The harness reads this commit's generated registry.json for every variant but github, when it installs the app itself.
+  assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^if \[ "\$variant" != github \] && \[ -z "\$\{OURO_REUSE_APP:-\}" \]; then\n(?: {2}#.*\n)* {2}items=\(/m);
 });
 
 const latestRelease = () => JSON.parse(readFileSync(join(root, "package.json"), "utf8")).ouro.latestRelease;
@@ -1922,6 +1924,14 @@ test("Pages writes the other kits' newest releases into the parity matrix before
   assert.match(pages, /if \[ "\$code" = 2 \]; then\n\s+echo "The other kits' newest releases could not be read[^\n]*>> "\$GITHUB_STEP_SUMMARY"\n\s+elif \[ "\$code" != 0 \]; then\n\s+exit "\$code"\n\s+fi\n/);
 });
 
+test("Part needs runs every day, writes issues only from the default branch, and checks out every file its script reads", () => {
+  const text = workflow("part-needs.yml");
+  assert.match(text, /schedule:\n {4}- cron: "\d*[1-9] \d+ \* \* \*"/);
+  assert.match(text, /MODE: \$\{\{ \(github\.event_name == 'schedule' \|\| github\.ref_name == github\.event\.repository\.default_branch\) && '--file' \|\| '--say' \}\}/);
+  assert.match(text, /pull-requests: read/, "or a part an open pull request draws gets a second issue");
+  for (const path of ["/scripts", "/.gitignore", "/registry/ouro/components/ouro/*/component.json", "/test/*.test.ts"]) assert.ok(text.includes(`            ${path}\n`), path);
+});
+
 test("Pages fills in what to build next from the newest adoption ledger, before the site builds", () => {
   const pages = workflow("pages.yml");
   const ledger = pages.indexOf("node scripts/adoption/take-newest.mjs");
@@ -2727,7 +2737,7 @@ test("every job that reads the plan runs whatever happened to it, and runs every
 
 /** The values of a matrix key in a job's block, or undefined. */
 const matrixValues = (block, key) =>
-  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))?(?: && !startsWith\\(github\\.head_ref, 'release/'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")))?.[1]
+  (block.match(new RegExp(`^ {8}${key}: \\[([^\\]]*)\\]$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.full != 'false' && '\\[([^\\]]*)\\]' \\|\\| needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\((?:needs\\.plan\\.outputs\\.\\w+ \\|\\| )?\\(?github\\.event_name == 'pull_request'(?: \\|\\| github\\.event_name == 'merge_group'\\))?(?: && !startsWith\\(github\\.head_ref, 'release/'\\))? && '\\[([^\\]]*)\\]' \\|\\| '\\[[^\\]]*\\]'\\) \\}\\}$`, "m")) ?? block.match(new RegExp(`^ {8}${key}: \\$\\{\\{ fromJSON\\(needs\\.plan\\.outputs\\.\\w+ \\|\\| '\\[([^\\]]*)\\]'\\) \\}\\}$`, "m")))?.[1]
     .split(",")
     .map((value) => value.trim().replace(/^"(.*)"$/, "$1"));
 
@@ -2745,7 +2755,7 @@ function checkNames(block, id) {
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
   const excluded = [...(block.split(/^ {8}exclude:\n/m)[1] ?? "").matchAll(/^ {10}- (\w+): (\S+)\n {12}(\w+): (\S+)$/gm)].map(([, k1, v1, k2, v2]) => ({ [k1]: v1, [k2]: v2 }));
   combinations = combinations.filter((combination) => !excluded.some((exclusion) => Object.entries(exclusion).every(([key, value]) => combination[key] === value)));
-  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }}", "22").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
+  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }}", "22").replace("${{ needs.plan.outputs.full != 'false' && 13 || needs.plan.outputs.install_shard_count || 13 }}", "13").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
 }
 
 /** The condition of every job a push whose tree already passed skips (the plan's `tested`, scripts/ci-proof.mjs). */
@@ -2990,10 +3000,25 @@ test("a pull request's fan-out waits on the yield job, so a merge group starved 
   const jobs = ciJobs();
   assert.match(jobs.yield, /^ {4}if: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
   // The runs measured on 2026-12-06: a full run's ~250 jobs, nearly all in these.
-  for (const id of ["browser", "subsets", "quarantined-files", "site-build", "e2e-shard", "sweep-shard", "latency-shard", "themes-shard", "conformance-shard", ...installPreps]) {
+  for (const id of ["browser", "subsets", "quarantined-files", "e2e-shard", "sweep-shard", "latency-shard", "themes-shard", "conformance-shard", ...installPreps]) {
     assert.match(jobs[id], /^ {4}needs: \[plan, yield\]$/m, `${id} waits on the yield job`);
     assert.match(jobs[id], /^ {4}if: \$\{\{ !cancelled\(\) && /m, `${id} runs when the yield job is skipped`);
   }
+});
+
+test("a pull request's page sizes are judged on the built site beside the yield job, before its shards take runners, and the e2e shard still judges them", () => {
+  const jobs = ciJobs();
+  const build = jobs["site-build"];
+  // One job in front of the ~230 that wait: a raise a few bytes off used to be read out of an e2e shard after they had run (#8009).
+  assert.match(build, /^ {4}needs: \[plan\]$/m);
+  assert.match(build, /^ {4}permissions:\n {6}contents: read\n {6}actions: read/m);
+  const judge = build.split(/\n(?= {6}(?:- |#))/).find((step) => step.includes("size-early.mjs"));
+  assert.match(judge, /^ {8}if: github\.event_name == 'pull_request' && needs\.plan\.outputs\.heavy != 'skip'$/m, "a change that skips the e2e shards skips this");
+  assert.match(judge, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/size-early\.mjs$/m);
+  assert.doesNotMatch(judge, /continue-on-error/);
+  const order = ["run: pnpm site:build", "size-early.mjs", "Brand audit of the built site"].map((text) => build.indexOf(text));
+  assert.deepEqual(order, order.toSorted((a, b) => a - b));
+  assert.match(jobs["e2e-shard"], /run: node scripts\/size-gate\.mjs base closure page-css shell-css/);
 });
 
 test("the design shards check the dist the site-build job builds from the same tree, named by that tree, and never build the site themselves", () => {
@@ -3050,7 +3075,7 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
   assert.match(block, /^ {4}name: design \(\$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\)$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.design_matrix\) \}\}$/m);
   // The check itself, through the repository's action, on the build, with the waivers file and no way to pass a finding.
-  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}pages: \$\{\{ needs\.plan\.outputs\.design_pages \}\}\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n/);
+  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}pages: \$\{\{ needs\.plan\.outputs\.design_pages \}\}\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n {10}artifact: design-check\n {10}install-browser: "false"\n {10}args: --large-text$/);
   assert.doesNotMatch(block, /continue-on-error/);
   assert.doesNotMatch(block, /pnpm site:build/);
   // The plan decides whether its runners start at all (scripts/ci-relevance.mjs screens): without a
@@ -3194,8 +3219,11 @@ test("the themes shards pass as not affected when a pull request changes no comp
   const later = block.slice(block.indexOf("name: Is any story affected?")).split(/\n {6}- /).slice(1);
   for (const step of later) assert.match(step, /^if: steps\.affected\.outputs\.run == 'true'$/m, step);
   const scan = stepScript(block, "Theme scans");
-  assert.match(runStep(scan, { FULL: "true", SHARD: "2" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=unset/);
-  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "2" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=checkbox$/m);
+  assert.match(runStep(scan, { FULL: "true", SHARD: "2", SHARDS: "6" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=unset/);
+  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "2", SHARDS: "6" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=checkbox$/m);
+  // A push the plan narrowed runs fewer shards, which divide the stories by their own count.
+  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "1", SHARDS: "1" }).calls, /CALL pnpm test:themes --shard=1\/1\nOURO_STORIES=checkbox$/m);
+  assert.match(block, /^ {10}SHARDS: \$\{\{ strategy\.job-total \}\}$/m);
 });
 
 test("the conformance shards run only the checks' proofs on the first shard when a pull request changes no component, and check only the selected stories, every nth per shard", () => {
@@ -3335,7 +3363,7 @@ test("ci-budget reads the sweep timings only when the sweeps ran, so a run that 
   const block = ciJobs()["ci-budget"];
   const steps = block.split("\n      - ").filter((step) => /timings-sweeps-|scripts\/waivers\.mjs \.tmp/.test(step));
   assert.equal(steps.length, 2);
-  for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' \}\}/);
+  for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' && needs\.plan\.outputs\.sweep_engine == '' \}\}/);
 });
 
 test("ci-budget skips the upload before checkout and keeps this attempt's timings even when the budget fails", () => {
@@ -3417,7 +3445,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   const block = jobs["e2e-shard"];
   const count = shardCount(block);
   assert.match(block, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  assert.match(block, /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10\]' \|\| '\[1,2,3\]'\)/);
+  assert.match(block, /fromJSON\(needs\.plan\.outputs\.e2e_shards \|\| \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13\]' \|\| '\[1,2,3\]'\)/);
   const script = stepScript(block, "End-to-end specs");
   // A full run: the spec files the shard's measured share holds (the stand-in for node prints two).
   const full = runStep(script, { FULL: "true", SHARD: "1/3" });
@@ -3425,8 +3453,8 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   assert.match(block, /^ {6}OURO_E2E_TIMINGS: \.tmp\/timings\/e2e-\$\{\{ matrix\.shard \}\}of\$\{\{ strategy\.job-total \}\}\.json$/m);
   assert.match(block, /^ {10}name: timings-e2e-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/timings\/\n/m);
   // Between them, the shards run every spec file once.
-  const { e2eFiles, readTimings, shardKeys } = await import("./shard.mjs");
-  const shares = Array.from({ length: count }, (_, index) => shardKeys(e2eFiles(), { index: index + 1, count }, readTimings("e2e")));
+  const { e2eFiles, e2eShards, readTimings } = await import("./shard.mjs");
+  const shares = e2eShards(e2eFiles(), count, readTimings("e2e")).map(({ keys }) => keys);
   assert.deepEqual(shares.flat().sort(), e2eFiles());
   assert.ok(shares.every((share) => share.length > 0));
   // A reduced run: the same split by measured time, of the selected components' specs and the site's.
@@ -3461,13 +3489,13 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   assert.ok(jobs["sweep-shard"].indexOf("Sweeps retake scope") < jobs["sweep-shard"].indexOf("name: Sweep specs"));
   // The e2e gate runs the comparison itself, so no job waits for a runner between the last sweeps shard and the verdict.
   // The sweeps run in shards of their own, so between the e2e and sweep shards every spec runs once.
-  const { sweepFiles } = await import("./shard.mjs");
+  const { shardKeys, sweepFiles } = await import("./shard.mjs");
   const sweeps = Array.from({ length: 14 }, (_, index) => shardKeys(sweepFiles(), { index: index + 1, count: 14 }, readTimings("e2e")));
   assert.deepEqual(sweeps.flat().sort(), sweepFiles());
   assert.ok(sweeps.every((share) => share.length > 0));
   assert.match(jobs["sweep-shard"], /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
   assert.deepEqual(matrixValues(jobs["sweep-shard"], "shard"), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"]);
-  assert.match(jobs["sweep-shard"], /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
+  assert.match(jobs["sweep-shard"], /fromJSON\(needs\.plan\.outputs\.sweep_shards \|\| \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
 });
 
 test("an install shard's Install test step ends a hang in 12 minutes (25 when it builds the app itself), after a watchdog names what was running and its report is uploaded", () => {
@@ -3602,11 +3630,11 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const jobs = ciJobs();
   const block = jobs["install-shard"];
   const count = shardCount(block);
-  assert.equal(count, 10);
+  assert.equal(count, 13);
   // A reduced run lists only the shards it has tests for, so no job boots to run nothing and the gate counts those markers.
-  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && '\[1,2,3,4,5,6,7,8,9,10\]' \|\| needs\.plan\.outputs\.install_shards \|\| '\[1,2,3,4,5,6,7,8,9,10\]'\) \}\}$/m);
-  assert.match(block, /^ {4}name: install \(\$\{\{ matrix\.variant \}\}, \$\{\{ matrix\.preset \}\}, \$\{\{ matrix\.shard \}\}\/\${{ needs\.plan\.outputs\.full != 'false' && 10 \|\| needs\.plan\.outputs\.install_shard_count \|\| 10 }}\)$/m);
-  assert.match(block, /^ {6}OURO_SHARD: \$\{\{ matrix\.shard \}\}\/\${{ needs\.plan\.outputs\.full != 'false' && 10 \|\| needs\.plan\.outputs\.install_shard_count \|\| 10 }}$/m);
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && '\[1,2,3,4,5,6,7,8,9,10,11,12,13\]' \|\| needs\.plan\.outputs\.install_shards \|\| '\[1,2,3,4,5,6,7,8,9,10,11,12,13\]'\) \}\}$/m);
+  assert.match(block, /^ {4}name: install \(\$\{\{ matrix\.variant \}\}, \$\{\{ matrix\.preset \}\}, \$\{\{ matrix\.shard \}\}\/\${{ needs\.plan\.outputs\.full != 'false' && 13 \|\| needs\.plan\.outputs\.install_shard_count \|\| 13 }}\)$/m);
+  assert.match(block, /^ {6}OURO_SHARD: \$\{\{ matrix\.shard \}\}\/\${{ needs\.plan\.outputs\.full != 'false' && 13 \|\| needs\.plan\.outputs\.install_shard_count \|\| 13 }}$/m);
   assert.match(jobs.plan, /^ {6}install_shards: \$\{\{ steps\.plan\.outputs\.install_shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}install_shard_count: \$\{\{ steps\.plan\.outputs\.install_shard_count \}\}$/m);
   const script = stepScript(block, "Install test");
@@ -3628,7 +3656,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   assert.match(scriptWithShow({ FULL: "false", COMPONENTS: "dialog,sheet", VARIANT: "ouro", REF: "abc" }).stdout, /^components=\[dialog,sheet\] ouro /m);
   // The variant's check: its marker for every shard.
   const gate = jobs["install-gate"];
-  assert.match(gate, /^ {10}SHARD_COUNT: \${{ needs\.plan\.outputs\.full != 'false' && 10 \|\| needs\.plan\.outputs\.install_shard_count \|\| 10 }}$/m);
+  assert.match(gate, /^ {10}SHARD_COUNT: \${{ needs\.plan\.outputs\.full != 'false' && 13 \|\| needs\.plan\.outputs\.install_shard_count \|\| 13 }}$/m);
   assert.deepEqual(checkNames(gate, "install-gate"), ["install (shadcn, nova)", "install (shadcn, vega)", "install (ouro, nova)"]);
   assert.match(gate, /download-newest\.mjs" --flat "install-passed-\$VARIANT-\$PRESET-" "\$RUNNER_TEMP\/passed"/);
   const counting = stepScript(gate, "Every shard passed");
@@ -3690,7 +3718,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
       assert.equal(judge({ [key]: result }), `CALL node scripts/quarantine.mjs judge 5 ${id}\n`);
     }
   }
-  // shadcn/vega runs install-prep + single install-checks on PRs and merge_group (skipping duplicate Node-only AX shard 2 and 10 duplicate Vitest/Playwright shards),
+  // shadcn/vega runs install-prep + single install-checks on PRs and merge_group (skipping duplicate Node-only AX shard 2 and 13 duplicate Vitest/Playwright shards),
   // while keeping full vega shards on release/*, main pushes, workflow_dispatch and scheduled-install.yml.
   assert.match(block, /preset: \$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && !startsWith\(github\.head_ref, 'release\/'\) && '\["nova"\]' \|\| '\["nova","vega"\]'\) \}\}/);
   assert.deepEqual(installChecks.flatMap((id) => checkNames(jobs[id], id)).sort(), [
@@ -3722,7 +3750,7 @@ test("install-gate's judge forgives its own failing install-shard job when the q
   // A retry reads the failed run's workflow, not today's: older event-dependent shard counts
   // must still match against that workflow.
   const historical = ciYml.replace(
-    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }})",
+    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ needs.plan.outputs.full != 'false' && 13 || needs.plan.outputs.install_shard_count || 13 }})",
     "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && 6 || 3 }})",
   );
   assert.notEqual(historical, ciYml);
@@ -4679,9 +4707,9 @@ test("a pull request that changes nothing the browser tests read skips the brows
 
 test("the plan names the design shards' pages and count: every page in a full run's shards off a pull request into main and on a change to ci.yml, a subset only from scripts/design-pages.mjs", () => {
   const jobs = ciJobs();
-  assert.match(jobs.plan, /^ {6}design_pages: \$\{\{ steps\.design-pages\.outputs\.pages \}\}$/m);
-  assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
-  assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_pages: \$\{\{ steps\.push\.outputs\.design_pages \|\| steps\.design-pages\.outputs\.pages \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.push\.outputs\.design_shards \|\| steps\.design-pages\.outputs\.shards \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.push\.outputs\.design_matrix \|\| steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
   assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 28\n *else\n +node scripts\/design-pages\.mjs --full 6/);
   assert.match(decide, /git diff --name-only "\$BASE" HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 28/);

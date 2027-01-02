@@ -31,12 +31,41 @@ export const RELEASE_TAG = /#v\d+\.\d+\.\d+/g;
 /** Stands in for a release tag, so a pin to a new release measures the same as the one before it. */
 export const RELEASE_PLACEHOLDER = "#v0.0.0";
 
-/** The hashes of every file the site's build wrote to `site/dist/assets`. */
-export function distHashes(): string[] {
-  return assetHashes(readdirSync(resolve("site/dist/assets")));
+/** The hashes of every file the site's build wrote to its `assets` folder. */
+export function distHashes(dist = "site/dist"): string[] {
+  return assetHashes(readdirSync(resolve(dist, "assets")));
 }
 
-/** A file in `site/dist`, measured with stableGzip. */
-export function distGzip(file: string, hashes: readonly string[]): number {
-  return stableGzip(readFileSync(resolve("site/dist", file), "utf8"), hashes);
+/** A file in the site's build, measured with stableGzip. */
+export function distGzip(file: string, hashes: readonly string[], dist = "site/dist"): number {
+  return stableGzip(readFileSync(resolve(dist, file), "utf8"), hashes);
+}
+
+/** A module in the build's manifest (`.vite/manifest.json`). */
+export interface BuildEntry {
+  file: string;
+  src?: string;
+  isEntry?: boolean;
+  imports?: string[];
+  dynamicImports?: string[];
+}
+
+/**
+ * The JavaScript a page needs before it is interactive: the client entry's static closure and its
+ * page module's (site/src/app.tsx loads the module after the first paint, then hydrates).
+ */
+export function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "docs"): string[] {
+  const entry = Object.entries(manifest).find(([key, value]) => key === "index.html" && value.isEntry);
+  if (!entry) throw new Error("No production client entry in the build manifest");
+  const files = new Set<string>();
+  const visit = (key: string) => {
+    const item = manifest[key];
+    if (!item) throw new Error(`Missing build manifest dependency: ${key}`);
+    if (files.has(item.file)) return;
+    files.add(item.file);
+    for (const dependency of item.imports ?? []) visit(dependency);
+  };
+  visit(entry[0]);
+  visit(`src/pages/${kind}.tsx`);
+  return [...files].sort();
 }

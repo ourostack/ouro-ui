@@ -42,9 +42,9 @@ export default function WindowsHome(): JSX.Element {
               They're WinUI controls, so they sit in your own XAML beside anything you write yourself.
             </p>
             <p className="apple-fine">
-              {claim("Release 0.35.0, on nuget.org.", {
-                source: [{ spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0" }, { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md" }],
-                verify: [{ equals: "site/src/platforms/kits.json#windows.release", is: "0.35.0" }, { fileLine: "site/src/platforms/kits.json", pattern: "from v0\\.12\\.1 on, so there is nothing to sign in to" }],
+              {claim("Release 0.36.0, on nuget.org.", {
+                source: [{ spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0" }, { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65eb72f5a57c6aa97486e12ea8c4d9b4ab3ccc40/README.md" }],
+                verify: [{ equals: "site/src/platforms/kits.json#windows.release", is: "0.36.0" }, { fileLine: "site/src/platforms/kits.json", pattern: "from v0\\.12\\.1 on, so there is nothing to sign in to" }],
               })}
             </p>
           </div>
@@ -131,10 +131,10 @@ export default function WindowsHome(): JSX.Element {
       <Container className="apple-soon">
         <p className="site-eyebrow">Where it stands</p>
         <p className="apple-soon-line">
-          {claim("Ouro UI for Windows 0.35.0 has core's components, both agent doors and agent cards drawn natively.", {
+          {claim("Ouro UI for Windows 0.36.0 has core's components, both agent doors and agent cards drawn natively.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" },
             verify: [
-              { equals: "site/src/platforms/kits.json#windows.release", is: "0.35.0" },
+              { equals: "site/src/platforms/kits.json#windows.release", is: "0.36.0" },
               { fileLine: "docs/platforms/parity.md", pattern: "`OuroComposedSurface`" },
             ],
           })}{" "}
