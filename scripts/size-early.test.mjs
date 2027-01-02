@@ -7,7 +7,7 @@ import { targets } from "./ceiling-fold.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { judgeEarly, measureSite, readScriptCeilings } from "./size-early.mjs";
 
-const spec = readFileSync(new URL("../site/e2e/catalog.spec.ts", import.meta.url), "utf8");
+const spec = readFileSync(join(import.meta.dirname, "../site/e2e/catalog.spec.ts"), "utf8");
 
 // What CI measured on 2 January 2027 (runs 53280818778 for #7803 and 53282884333 for #7873), each over the same commit's
 // report: main's bytes, the ceiling main had with its raises, and the pull request's own raise (#8009).
