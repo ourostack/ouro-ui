@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T10:32:48.550Z",
+  "generatedAt": "2027-01-02T11:01:33.063Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -75,7 +75,7 @@
     },
     {
       "repo": "ourostack/apple-distribution-kit",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -93,7 +93,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1105,
+        "url": "https://github.com/ourostack/apple-distribution-kit/pull/1105"
+      }
     },
     {
       "repo": "ourostack/desk",
@@ -134,20 +137,17 @@
     },
     {
       "repo": "ourostack/drift",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1510",
+          "current": "v1.3.1515",
           "latest": "v1.3.1515",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 45,
-        "url": "https://github.com/ourostack/drift/pull/45"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/drift-remote",
