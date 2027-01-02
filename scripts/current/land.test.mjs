@@ -150,6 +150,7 @@ test("an update somebody holds is left alone: a draft, one a review team or a pa
     "taken out of the queue": (pr) => (pr.turnedOff = { reason: "manual", createdAt: "2026-12-31T00:01:00Z", actor: { login: "mona" } }),
     "turned on": (pr) => (pr.auto_merge = { merge_method: "squash", enabled_by: { login: "mona" } }),
     waiting: (pr) => (pr.comments = [said("**Waiting on** a look at the colours, because they moved", { id: 7 }), said("No longer waiting: that was another hold <!-- ouro-hold-ended: 6 -->", { id: 8 })]),
+    "waiting, in the newer words": (pr) => (pr.comments = [said("Waiting for #7 to merge, because this needs it\n\nIt has passed its checks.\n\nLook again by: 2020-01-02T00:00Z\nWho looks: its owner", { id: 7 }), said("No longer waiting: CI passed\n\n```\n<!-- ouro-hold-ended: 7 -->\n```", { id: 8 })]),
     "another base": (pr) => (pr.base = "release"),
     review: () => {},
   };
@@ -165,7 +166,8 @@ test("an update somebody holds is left alone: a draft, one a review team or a pa
 
 test("a Waiting on comment stops holding an update once it is ended, and one from somebody without write access never does", async () => {
   const wait = said("Waiting on the colours, because they moved", { id: 7 });
-  for (const comments of [[wait, said("No longer waiting: they are right\n\n<!-- ouro-hold-ended: 7 -->")], [wait, said("No longer waiting on the colours")], [said("Waiting on me", { as: "NONE" })], [said("I am waiting on nothing")]]) {
+  const release = said("Waiting for a release: the next one of o/other, with its colours\n\nLook again by: 2020-01-02T00:00Z", { id: 7 });
+  for (const comments of [[release, said("No longer waiting for the release: it is out\n\n```\n<!-- ouro-hold-ended: 6 -->\n```\n<!-- ouro-hold-ended: 7 -->")], [said("Waiting for #7\n\nLook again by: 2020-01-02T00:00Z\n\n<!-- ouro-claim: a -->")], [said("Waiting for CI")], [said("Waiting for CI\n\n```\nLook again by: 2020-01-02T00:00Z\n```")], [wait, said("No longer waiting: they are right\n\n<!-- ouro-hold-ended: 7 -->")], [wait, said("No longer waiting on the colours")], [said("Waiting on me", { as: "NONE" })], [said("I am waiting on nothing")]]) {
     const { pr, look } = await opened({ state: "CLEAN" });
     pr.comments = comments;
     await look();

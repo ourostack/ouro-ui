@@ -50,7 +50,7 @@ function nextControl(trigger: HTMLButtonElement): HTMLElement | undefined {
   return controls[index + 1] ?? controls[index - 1];
 }
 
-/** The person's own reaction, else the first they can press, else the close button, which is always there. */
+/** The person's own reaction, else the first they can press, else the close button, drawn on the disc and the panel alike. */
 function firstControl(popup: HTMLElement): HTMLButtonElement {
   return (popup.querySelector<HTMLButtonElement>('[data-reaction-mine] button:not(:disabled)') ??
     popup.querySelector<HTMLButtonElement>("[data-reaction-id] button:not(:disabled)") ??
