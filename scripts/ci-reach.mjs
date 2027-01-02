@@ -44,10 +44,10 @@ export function plannedJobs(source) {
   return jobs.filter(({ id, text }) => id === "plan" || [...text.matchAll(/needs\.plan\.outputs\.(\w+)/g)].some(([, output]) => !unplanned.has(output)));
 }
 
-/** A file's text without its whole-line comments and, in JSON, its `$comment`s and its recorded pages (strings of many lines). */
+/** A file's text without the comments its lines begin with and, in JSON, its `$comment`s and its recorded pages (strings of many lines). */
 function code(path, text) {
   if (path.endsWith(".json")) return text.replace(/^\s*"(?:\$comment|\/\/)":.*$/gm, "").replace(/"(?:[^"\\\n]|\\.)*?\\n(?:[^"\\\n]|\\.)*"/g, '""');
-  return text.replace(/\.(?:ya?ml|sh)$/.test(path) || !/\.\w+$/.test(path) ? /^\s*#.*$/gm : /^\s*(?:\/\/|\/?\*).*$/gm, "");
+  return text.replace(/\.(?:ya?ml|sh)$/.test(path) || !/\.\w+$/.test(path) ? /^\s*#.*$/gm : /^\s*(?:\/\/.*|\*\/|\/?\*(?:(?!\*\/).)*(?:\*\/)?)/gm, "");
 }
 
 /** What may start a job the plan narrows: the files one of its planners says a narrowed job may read, and each target's own readers. */
@@ -123,6 +123,12 @@ export function mention(path, from, text, known = new Set()) {
     if (/^\/?$/.test(cut) && !/^\*\*\/./.test(rest)) continue;
     const pattern = new RegExp(`^${escape(rest).replaceAll("\\*\\*/", "(?:.*/)?").replaceAll("\\*\\*", ".*").replaceAll("\\*", "[^/]*").replace(/\\\{([^}]*)\\\}/g, (_, names) => `(?:${names.replaceAll(",", "|")})`)}$`);
     if (placesOf(cut, from).some((place) => (place === "." || path.startsWith(`${place}/`)) && pattern.test(place === "." ? path : path.slice(place.length + 1)))) return whole;
+  }
+  // A name worked out in part: `scripts/part-${kind}.mjs`, "scripts/part-" + kind, scripts/part-$KIND.mjs or scripts/{links,changes}.mjs.
+  for (const [whole, folders, start] of text.matchAll(/(?<![\w.@$}/-])((?:[\w.@${}*-]*\/)*)([\w.-]*)(?:\$[\w{]|["'`]\s*\+|\{[^{}\n]*,)/g)) {
+    // With nothing before the variable it is the whole folder, which the rules below read.
+    if (!base.startsWith(start) || (start === "" && !/\/\{/.test(whole))) continue;
+    if (folders === "" ? start.includes("-") && near(home, from, text) : placesOf(folders, from).includes(home)) return whole;
   }
   for (let folder = home; folder !== "."; folder = posix.dirname(folder)) {
     const name = posix.basename(folder);

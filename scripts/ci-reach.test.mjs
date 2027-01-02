@@ -42,6 +42,11 @@ test("any name a file could load a script by counts, and a plain word, another f
     ["package.json", '"lint": "eslint scripts"'],
     ["test/a.test.ts", 'new URL("../scripts/" + name, import.meta.url)'],
     ["scripts/a.mjs", "await import(`./${name}.mjs`);"],
+    ["test/a.test.ts", "await import(`../scripts/part-${kind}.mjs`);"],
+    ["test/a.test.ts", 'await import("../scripts/part-" + kind + ".mjs");'],
+    ["test/a.test.ts", 'join(root, "scripts", `part-${kind}.mjs`)'],
+    [".github/workflows/ci.yml", "node scripts/part-$KIND.mjs"],
+    [".github/workflows/ci.yml", "for file in scripts/{links,part-needs}.mjs; do"],
   ]) assert.ok(mention(path, from, text, new Set(["registry/"])), `${from}: ${text}`);
   for (const [from, text, known = []] of [
     ["test/a.test.ts", 'testExists: "scripts/part-needs.test.mjs::a test"'],
@@ -79,7 +84,9 @@ test("a script is reached through others at any depth, also when it was removed,
     "scripts/tests-only.mjs": "",
     "scripts/alone.mjs": "",
     "scripts/alone.test.mjs": 'import "./alone.mjs";',
-    "test/shared.ts": "// scripts/alone.mjs says more.\n",
+    "scripts/beside-one.mjs": "",
+    "scripts/beside-two.mjs": "",
+    "test/shared.ts": '// scripts/alone.mjs says more.\n/* scripts/alone.mjs */\n/**\n * scripts/alone.mjs\n */\nawait import(\n  /* @vite-ignore */ "../scripts/beside-one.mjs",\n);\n/** @type {any} */ const two = require("../scripts/beside-two.mjs");\n',
     "docs/guide.md": "Run node scripts/alone.mjs.",
   };
   for (const [path, text] of Object.entries(files)) {
@@ -93,6 +100,7 @@ test("a script is reached through others at any depth, also when it was removed,
   assert.match(chain("scripts/gone-now.mjs"), /ci\.yml's browser job/);
   assert.match(chain("scripts/planner.mjs"), /ci\.yml's plan job/);
   assert.equal(chain("scripts/alone.mjs"), null);
+  for (const path of ["scripts/beside-one.mjs", "scripts/beside-two.mjs"]) assert.match(chain(path), /test\/shared\.ts/, "code after a comment on its line still counts");
   assert.equal(chain("scripts/tests-only.mjs"), null, "the script tests' job reads no plan, so it runs the same");
   assert.match(chain("scripts/a b.mjs"), /a character/);
   assert.deepEqual(reach(["scripts/alone.mjs", "scripts/planner.mjs", "scripts/tests-only.mjs"], scratch).length, 2, "one shared script settles it");
