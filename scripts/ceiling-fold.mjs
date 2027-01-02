@@ -35,7 +35,7 @@ export function badRaise(text) {
 }
 
 /** Evaluates an integer literal or `+` / `*` arithmetic expression (underscores allowed), with `*` binding tighter than `+`. */
-function evaluateExpr(expr) {
+export function evaluateExpr(expr) {
   return expr
     .split("+")
     .reduce((sum, term) => sum + term.split("*").reduce((prod, factor) => prod * Number(factor.replace(/[_\s]/g, "")), 1), 0);
