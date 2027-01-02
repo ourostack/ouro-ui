@@ -149,7 +149,7 @@ test("motion sweep abandons a stalled story and measures the next in both engine
   }
 });
 
-test("with two workers a story's motion passes run side by side under one deadline, and only a pass it cuts off is unmeasured", { timeout: 180_000 }, async () => {
+test("with two workers a story's motion passes run side by side, and only a pass the deadline cuts off is unmeasured", { timeout: 180_000 }, async () => {
   const out = scratchDir("feel-motion-split-");
   // The deadline includes launching two browsers, and the normal pass has to finish inside it: 8 seconds was too short on a busy runner.
   const seconds = 20;
