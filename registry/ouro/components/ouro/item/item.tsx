@@ -332,7 +332,7 @@ const linkRoot =
 // foreground, as muted text on a muted surface does, since the stock pair is under 4.5:1.
 const choosableRoot = "rounded-ouro-lg px-3";
 const selectedRoot = "bg-accent text-accent-foreground [&_[data-ouro-text]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
-// A row in a colour of the app's own (ouro-fill, ouro-base.css). The one shown rests at the pressed shade. In a swiped row, the
+// A row in a colour of the app's own (the fill utility, ouro-base.css). The one shown rests at the pressed shade. In a swiped row, the
 // actions button sits over its end, so it keeps that button's room.
 const filledRoot =
   "not-forced-colors:ouro-fill not-forced-colors:[@media(hover:hover)]:pointer-fine:has-[>[data-slot=item-body]_[data-stretched-link]:hover:not(:active)]:[--ouro-fill-row:var(--ouro-fill-hover)] " +

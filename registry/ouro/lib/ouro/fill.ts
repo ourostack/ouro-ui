@@ -46,7 +46,7 @@ function fillColors(fill: string, moreContrast = false): FillColors | undefined 
 }
 
 /**
- * The variables the `ouro-fill` utility (ouro-base.css) reads, for an element's `style`, or `undefined` when `fill`
+ * The variables the fill utility (ouro-base.css) reads, for an element's `style`, or `undefined` when `fill`
  * isn't `#rrggbb`. It holds the shades for more contrast too, and the stylesheet picks, so the server's HTML is right.
  *
  * @internal
