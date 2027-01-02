@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T06:36:21.950Z",
+  "generatedAt": "2027-01-02T07:01:53.469Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -299,7 +299,7 @@
     },
     {
       "repo": "ourostack/ouro-current-fixture-windows",
-      "state": "pr",
+      "state": "skipped",
       "pins": [
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
