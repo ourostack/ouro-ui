@@ -33,5 +33,15 @@
     "motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=right]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
     "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=left]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
     "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction"
+  },
+  "registry/ouro/components/ouro/ouro-screen/ouro-screen-parts.tsx": {
+    "pl-[max(1rem,env(safe-area-inset-left,0px))]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "pr-[max(1rem,env(safe-area-inset-right,0px))]": "keeps the page clear of the screen's right-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:pl-[max(1rem,env(safe-area-inset-left,0px))]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:pr-[max(1rem,env(safe-area-inset-right,0px))]": "keeps the page clear of the screen's right-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:ml-[env(safe-area-inset-left,0px)]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:mr-[env(safe-area-inset-right,0px)]": "keeps the page clear of the screen's right-hand cut-out, which is physical",
+    "pl-[max(0.25rem,env(safe-area-inset-left,0px))]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "pr-[max(0.25rem,env(safe-area-inset-right,0px))]": "keeps the page clear of the screen's right-hand cut-out, which is physical"
   }
 }

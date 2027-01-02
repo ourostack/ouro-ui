@@ -18,6 +18,8 @@ import { entryProblems, expandInstallAliases, expiredWarning, failedPull, failed
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
+import { howToTime } from "./shard.mjs";
+import { WINDOW, dispatchTitle } from "./sr-revert.mjs";
 import { treeFiles } from "./tree.mjs";
 
 // The workflows publish the registry and push to the repository, so what they run must not
@@ -836,7 +838,7 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
   assert.doesNotMatch(workflow("ci.yml"), /uses: \.\/\.github\/actions\/playwright-browsers|\bplaywright\s+install\b/);
   // The script tests that drive a browser run in the image; the others need none.
   assert.doesNotMatch(jobs.scripts, /container:|playwright-browsers/);
-  assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4\]$/m);
+  assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4, 5, 6\]$/m);
   assert.match(jobs["scripts-browser"], /\$\(node scripts\/shard\.mjs scripts-browser "\$SHARD"\)/);
   assert.match(jobs.ci, /needs: \[plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]/);
   assert.match(jobs.ci, /"design=\$DESIGN"/);
@@ -1685,7 +1687,7 @@ test("Time tests, which the shard check names for a test with no time, runs by h
   assert.match(times, /^ {10}FILES: \$\{\{ inputs\.files \}\}\n {8}run: node scripts\/shard\.mjs time "\$FILES"$/m);
   assert.equal(times.split("inputs.files").length, 2);
   assert.match(times, /if: steps\.time\.outcome == 'success'\n {8}uses: [^\n]+\n {8}with:\n {10}name: timings\n {10}path: \.tmp\/timings\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error/);
-  assert.match(readFileSync(join(root, "scripts/shard.test.mjs"), "utf8"), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
+  assert.match(howToTime(["test/new.test.tsx"]), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
 });
 
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {
@@ -2743,7 +2745,7 @@ function checkNames(block, id) {
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
   const excluded = [...(block.split(/^ {8}exclude:\n/m)[1] ?? "").matchAll(/^ {10}- (\w+): (\S+)\n {12}(\w+): (\S+)$/gm)].map(([, k1, v1, k2, v2]) => ({ [k1]: v1, [k2]: v2 }));
   combinations = combinations.filter((combination) => !excluded.some((exclusion) => Object.entries(exclusion).every(([key, value]) => combination[key] === value)));
-  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}", "18").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
+  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }}", "22").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
 }
 
 /** The condition of every job a push whose tree already passed skips (the plan's `tested`, scripts/ci-proof.mjs). */
@@ -2911,9 +2913,9 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.doesNotMatch(reduced.calls, /CALL pnpm/);
   assert.doesNotMatch(block, /Coverage of installed subsets/);
   const sub = ciJobs().subsets;
-  assert.equal(shardCount(sub), 5);
-  assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/5\)$/m);
-  assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/5$/m);
+  assert.equal(shardCount(sub), 2);
+  assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/2\)$/m);
+  assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/2$/m);
   const coverageStep = stepScript(sub, "Coverage of installed subsets");
   assert.match(sub, /JOB_ID: \$\{\{ job\.check_run_id \}\}/);
   assert.match(sub, /^ {6}actions: read/m);
@@ -2921,8 +2923,8 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.match(coverageStep, /unset GH_TOKEN\nscripts\/watchdog\.sh/);
   assert.match(coverageStep, /scripts\/watchdog\.sh "\$seconds" "\$RUNNER_TEMP\/watchdog\/report\.txt" node scripts\/subset-coverage\.mjs/);
   const subsets = coverageStep.replace(/^.*subset-watchdog-budget\.mjs.*\n/m, "").replace(/scripts\/watchdog\.sh "\$seconds" \S+ /, "");
-  assert.match(runStep(subsets, { FULL: "true", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/5$/m);
-  assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/5$/m);
+  assert.match(runStep(subsets, { FULL: "true", SHARD: "2/2" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/2$/m);
+  assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/2" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/2$/m);
   // Its coverage and timings go up for the ci job and the next split.
   assert.match(block, /^ {10}name: coverage-browser-\$\{\{ matrix\.shard \}\}\n {10}path: coverage\/coverage-final\.json\n/m);
   assert.match(block, /^ {10}name: timings-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/timings\/\n/m);
@@ -3214,9 +3216,9 @@ test("the conformance shards run only the checks' proofs on the first shard when
   assert.match(block, /^ {8}name: The checks prove they can fail\n {8}run: pnpm conformance -t "can fail"$/m);
   // The shard is the matrix entry over the matrix's size, and the job's name says the same count.
   assert.match(block, /^ {10}OURO_CONFORMANCE_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  // Four shards where a pull request or the merge queue checks every story, two on main; on a reduced pull request, the plan's
+  // Five shards where a pull request or the merge queue checks every story, two on main; on a reduced pull request, the plan's
   // count (one for a few stories, three for most: scripts/test-impact.mjs conformanceShards), else one.
-  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
   assert.match(ciJobs().plan, /^ {6}conformance_shards: \$\{\{ steps\.plan\.outputs\.conformance_shards \}\}$/m);
   assert.match(block, /^ {4}name: conformance \(\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}\)$/m);
 });
@@ -4107,6 +4109,30 @@ test("screen-reader.yml runs the lane on every push to main, nightly, and on dis
   assert.match(callerJobs().lane, /^ {6}specs: all$/m);
 });
 
+test("main's pushes take turns on the screen-reader lane, so they never hold a Mac each, and no other run takes a push's turn (#7891)", () => {
+  const block = screenReader().split("\nconcurrency:\n")[1].split(/\n(?=\S)/)[0];
+  assert.match(block, /^ {2}cancel-in-progress: false$/m, "a run that has started finishes");
+  assert.doesNotMatch(block, /^ {2}queue:/m, "only the newest push waits, and its run covers the ones it replaces");
+  const expression = block.match(/^ {2}group: \$\{\{ (.+) \}\}$/m)[1].replace(/'/g, "`");
+  const format = (text, ...values) => text.replace(/\{(\d)\}/g, (_, index) => values[index]);
+  const group = (event_name, more = {}) => runInNewContext(expression, { format, inputs: { source_sha: more.source }, github: { event_name, ref: "refs/heads/main", sha: "tip", run_id: 1, run_attempt: 1, ...more } });
+  assert.equal(group("push", { sha: "a", run_id: 1 }), group("push", { sha: "b", run_id: 2 }), "two pushes share one group");
+  const others = [group("push"), group("push", { run_attempt: 2 }), group("push", { run_attempt: 2, run_id: 2 }), group("schedule"), group("workflow_dispatch", { source: "tip" }), group("workflow_dispatch", { source: "a" })];
+  assert.equal(new Set(others).size, others.length, "a rerun, the nightly run and a dispatch each have their own");
+});
+
+test("a dispatched run of the lane names the commit it tests, and on main hands its result to screen-reader-revert.yml", () => {
+  const text = screenReader();
+  const name = text.match(/^run-name: \$\{\{ (.+) \}\}$/m)[1].replace(/'/g, "`");
+  const named = (event_name) => runInNewContext(name, { format: (value, sha) => value.replace("{0}", sha), inputs: { source_sha: sha }, github: { event_name } });
+  assert.equal(named("workflow_dispatch"), dispatchTitle(sha));
+  assert.equal(named("push"), "", "a push keeps GitHub's own name");
+  const { decide } = callerJobs();
+  assert.match(decide, /^ {4}needs: \[lane\]\n {4}if: always\(\) && github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'$/m);
+  assert.deepEqual(permissionsOf(decide), { actions: "write" });
+  assert.match(decide, /gh workflow run screen-reader-revert\.yml --ref main -f run="\$GITHUB_RUN_ID"/);
+});
+
 test("screen-reader-lane.yml is only a workflow_call, with the three inputs every caller passes and no trigger of its own", () => {
   const on = workflow("screen-reader-lane.yml").split("\non:\n")[1].split(/\n(?=\S)/)[0];
   assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["workflow_call"]);
@@ -4202,6 +4228,8 @@ test("the screen-reader lane's report upload is tried twice and never decides th
   assert.match(lane, /^ {10}overwrite: true$/m);
   assert.match(lane, /- id: upload-again\n {8}if: always\(\) && steps\.upload\.outcome == 'failure'\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}continue-on-error: true\n {8}with: \*sr-report\n/);
   assert.match(lane, /if: always\(\) && steps\.upload-again\.outcome == 'failure'\n {8}run: echo "::warning title=Screen-reader report not uploaded::/);
+  // A rerun replaces that report, so what screen-reader-revert.yml compares has a name for each attempt.
+  assert.match(lane, /- if: always\(\) && steps\.classify\.outcome != 'skipped' && !inputs\.strict\n {8}uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}continue-on-error: true\n {8}with:\n {10}name: sr-attempt-\$\{\{ matrix\.project \}\}-\$\{\{ matrix\.os \}\}-\$\{\{ github\.run_attempt \}\}\n/);
 });
 
 test("the screen-reader lane gates on VoiceOver on macos-26 and NVDA on windows-2025, with VoiceOver on macos-15 advisory nightly, at the commit it was given", () => {
@@ -4235,7 +4263,10 @@ for (const [name, env, ok] of [
   ["the nightly run of main", { SOURCE_SHA: sha, EVENT: "schedule", DISPATCHED_SHA: sha, RUNNER_KIND: "github-hosted", HEAD: sha }, true],
   ["a short SHA", { SOURCE_SHA: "abc1234", EVENT: "workflow_dispatch", DISPATCHED_SHA: "abc1234", RUNNER_KIND: "github-hosted", HEAD: "abc1234" }, false],
   ["an upper-case SHA", { SOURCE_SHA: "A".repeat(40), EVENT: "workflow_dispatch", DISPATCHED_SHA: "A".repeat(40), RUNNER_KIND: "github-hosted", HEAD: "A".repeat(40) }, false],
-  ["a SHA that is not the dispatched branch's tip", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha }, false],
+  ["an earlier commit in the dispatched branch's history", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "ahead" }, true],
+  ["a SHA the dispatched branch's history does not have, such as a fork's", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "diverged" }, false],
+  ["a SHA past the dispatched branch's tip", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "behind" }, false],
+  ["a dispatched SHA whose place in history GitHub does not tell", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: "b".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha, COMPARED: "" }, false],
   ["a checkout of another commit", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: sha, RUNNER_KIND: "github-hosted", HEAD: "c".repeat(40) }, false],
   ["a self-hosted runner", { SOURCE_SHA: sha, EVENT: "workflow_dispatch", DISPATCHED_SHA: sha, RUNNER_KIND: "self-hosted", HEAD: sha }, false],
   ["a pull request from this repository on a hosted runner", { SOURCE_SHA: sha, EVENT: "pull_request", HEAD_REPO: "o/r", DISPATCHED_SHA: "c".repeat(40), RUNNER_KIND: "github-hosted", HEAD: sha }, true],
@@ -4246,7 +4277,7 @@ for (const [name, env, ok] of [
 ]) {
   test(`the screen-reader lane's guard ${ok ? "lets through" : "stops"} ${name}`, () => {
     const guard = stepScript(srJobs().lane, "Check the commit and the runner");
-    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `git() { echo "$HEAD"; }\n${guard}`], { encoding: "utf8", env: sandboxEnv({ REPO: "o/r", SPECS: "all", ...env, PROJECT: "voiceover" }) });
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `git() { echo "$HEAD"; }\ngh() { [ "$2" = "repos/o/r/compare/$SOURCE_SHA...$DISPATCHED_SHA" ] && [ -n "$COMPARED" ] && echo "$COMPARED"; }\n${guard}`], { encoding: "utf8", env: sandboxEnv({ REPO: "o/r", SPECS: "all", COMPARED: "", ...env, PROJECT: "voiceover" }) });
     assert.equal(result.status === 0, ok, result.stdout + result.stderr);
     if (!ok) assert.match(result.stdout, /::error::/);
   });
@@ -4331,69 +4362,37 @@ test("the screen-reader lane runs after the tag, and a commit that breaks it twi
   const text = workflow("screen-reader-revert.yml");
   const on = text.split("\non:\n")[1].split(/\n(?=\S)/)[0];
   assert.match(on, /^ {2}workflow_run:\n {4}workflows: \[Screen reader\]\n {4}types: \[completed\]\n {4}branches: \[main\]$/m);
-  assert.doesNotMatch(on, /pull_request|workflow_dispatch|schedule/);
+  assert.match(on, /^ {2}workflow_dispatch:\n {4}inputs:\n {6}run:\n/m, "a dispatched run of the lane starts it with its own id");
+  assert.doesNotMatch(on, /pull_request|schedule/);
   assert.match(text, /^permissions: \{\}$/m);
-  assert.match(text, /if: github\.event\.workflow_run\.event == 'push' && github\.event\.workflow_run\.conclusion == 'failure' && github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
-  assert.doesNotMatch(text, /actions\/checkout/, "it runs no code from the repository");
-  const decide = stepScript(text, "Did this commit break the lane?");
-  assert.ok(decide.indexOf("gh run rerun") < decide.indexOf("SR_CLASS=accessibility"), "the first failure is retried before the verdict decides whether to revert");
-  assert.match(decide, /if \[ "\$ATTEMPT" = 1 \]; then\n\s+gh run rerun "\$RUN_ID" --failed\n/, "a first failure reruns the failed jobs once");
-  assert.match(decide, /gh run list --workflow screen-reader\.yml --commit "\$parent" --event push/, "only the first red commit is reverted");
-  assert.match(decide, /--label red-main-fix --search "Revert in:title #\$pr"/, "one open revert is enough");
+  assert.match(text, /^concurrency:\n {2}group: screen-reader-revert\n {2}cancel-in-progress: false\n {2}queue: max$/m, "decisions take turns, and none is dropped");
+  const jobs = jobsOf(text);
+  const asks = jobs.decide.match(/^ {4}if: (.+)$/m)[1].replace(/'/g, "`");
+  const decides = (event_name, run = {}) => Boolean(runInNewContext(asks, { github: { event_name, repository: "o/r", event: { workflow_run: { event: "push", conclusion: "failure", run_attempt: 1, head_repository: { full_name: "o/r" }, ...run } } } }));
+  assert.ok(decides("workflow_dispatch"));
+  assert.ok(decides("workflow_run"));
+  assert.ok(decides("workflow_run", { conclusion: "success", run_attempt: 2 }), "a retry that passes lets the commits after it be judged");
+  assert.ok(!decides("workflow_run", { conclusion: "success" }));
+  assert.ok(!decides("workflow_run", { conclusion: "cancelled" }), "a push whose turn a newer one took");
+  assert.ok(!decides("workflow_run", { event: "schedule" }));
+  assert.ok(!decides("workflow_run", { head_repository: { full_name: "someone/fork" } }));
+  assert.match(jobs.decide, /^ {10}ref: main\n {10}fetch-depth: (\d+)/m, "it runs main's script, over main's history");
+  assert.equal(Number(jobs.decide.match(/fetch-depth: (\d+)/)[1]), WINDOW);
+  assert.match(jobs.decide, /^ {8}run: node scripts\/sr-revert\.mjs$/m);
+  assert.doesNotMatch(jobs.decide, /secrets\./, "the job that runs the repository's code never holds the app's key");
+  assert.doesNotMatch(jobs.revert, /actions\/checkout|node scripts/, "the job that holds it runs no code from the repository");
+  assert.match(jobs.revert, /^ {4}needs: \[decide\]\n {4}if: needs\.decide\.outputs\.pr != ''$/m);
   const revert = stepScript(text, "Revert the pull request, and merge the revert on green");
   assert.match(revert, /revertPullRequest\(input: \{ pullRequestId: \$id, body: \$body \}\)/);
+  assert.match(jobs.decide, /^ {6}step: \$\{\{ steps\.decide\.outputs\.step \}\}$/m);
+  assert.match(jobs.revert, /^ {10}STEP: \$\{\{ needs\.decide\.outputs\.step \}\}$/m);
   assert.match(revert, /gh pr edit "\$revert" --add-label red-main-fix\n/);
   assert.match(revert, /gh pr merge "\$revert" --auto --merge\n/);
   assert.doesNotMatch(text, /@(?![0-9a-f]{40}\b)[a-z]|--reviewer|--assignee|gh pr comment|gh issue comment/i, "it mentions and asks no one (an action pinned by its commit hash is not a mention)");
   assert.match(text, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/, "the Ouro Current app opens the revert, so its checks run");
 });
 
-test("the main screen-reader retry runs once for infrastructure without hiding a concurrent accessibility finding", () => {
-  const dir = scratchDir("ouro-sr-revert-");
-  const bin = join(dir, "bin");
-  const sr = join(dir, "sr");
-  mkdirSync(bin);
-  mkdirSync(sr);
-  const calls = join(dir, "calls");
-  writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash
-echo "$*" >> "$CALLS"
-case "$*" in
-  "run rerun "*) ;;
-  "api repos/o/r/commits/sha/pulls "*) echo 42 ;;
-  "api repos/o/r/commits/"*) echo parent ;;
-  "run list "*) echo 1 ;;
-  "pr list "*) echo "" ;;
-  *) exit 1 ;;
-esac
-`);
-  chmodSync(join(bin, "gh"), 0o755);
-  const output = join(dir, "output");
-  const run = (attempt, classes, reported = attempt) => {
-    rmSync(sr, { recursive: true, force: true });
-    mkdirSync(sr);
-    classes.forEach((value, i) => writeFileSync(join(sr, `${i}.txt`), `SR_CLASS=${value}\nSR_ATTEMPT=${reported}\n`));
-    writeFileSync(calls, "");
-    writeFileSync(output, "");
-    const result = spawnSync("bash", ["-e", "-c", stepScript(workflow("screen-reader-revert.yml"), "Did this commit break the lane?")], {
-      encoding: "utf8",
-      env: sandboxEnv({ PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: dir, CALLS: calls, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(dir, "summary"), GH_REPO: "o/r", RUN_ID: "123", ATTEMPT: String(attempt), SHA: "sha" }, [bin]),
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return { calls: readFileSync(calls, "utf8"), output: readFileSync(output, "utf8") };
-  };
-  for (const classes of [["infrastructure"], ["accessibility"], ["infrastructure", "accessibility"]]) {
-    assert.equal(run(1, classes).calls, "run rerun 123 --failed\n");
-  }
-  for (const classes of [[], ["infrastructure"], ["harness"]]) {
-    assert.equal(run(2, classes).calls, "");
-  }
-  for (const classes of [["accessibility"], ["infrastructure", "accessibility"]]) {
-    const result = run(2, classes);
-    assert.doesNotMatch(result.calls, /run rerun/);
-    assert.match(result.output, /^pr=42$/m);
-  }
-  assert.equal(run(2, ["accessibility"], 1).calls, "", "a finding left by the first attempt reverts nothing when the second reported none");
-  assert.match(workflow("screen-reader-revert.yml"), /- if: github\.event\.workflow_run\.run_attempt != 1\n\s+uses: actions\/download-artifact@/, "the first failure's rerun waits for no download");
+test("the screen-reader lane's report says which attempt it is, which scripts/sr-revert.mjs reads", () => {
   assert.match(stepScript(srJobs().lane, "Classify the result"), /echo "SR_ATTEMPT=\$GITHUB_RUN_ATTEMPT" >> "\$RUNNER_TEMP\/sr-class\.txt"\n/);
 });
 
@@ -5985,11 +5984,17 @@ esac\n`, { mode: 0o755 });
   const both = run(spentQuota, "API rate limit exceeded for user ID 16390116.");
   assert.equal(both.status, 75, both.stderr);
   assert.match(both.stdout, /::notice::.*A later run opens it/);
-  for (const error of ["was submitted too quickly", "You have exceeded a secondary rate limit", "Resource not accessible by personal access token"]) {
-    const other = run(error);
-    assert.equal(other.status, 1, error);
-    assert.doesNotMatch(other.stderr, /api -X POST/, error);
-    assert.equal(run(spentQuota, error).status, 1, error);
+  const other = run("Resource not accessible by personal access token");
+  assert.equal(other.status, 1);
+  assert.doesNotMatch(other.stderr, /api -X POST/);
+  assert.equal(run(spentQuota, "Resource not accessible by personal access token").status, 1);
+  // A secondary limit pauses every write in the opener's name, so it isn't asked again at once and a later run opens it (2026-12-31).
+  for (const error of ["was submitted too quickly", "You have exceeded a secondary rate limit"]) {
+    const paused = run(error);
+    assert.equal(paused.status, 76, error);
+    assert.doesNotMatch(paused.stderr, /api -X POST/, error);
+    assert.match(paused.stdout, /::notice::.*A later run opens it/, error);
+    assert.equal(run(spentQuota, error).status, 75, error);
   }
 });
 
@@ -6014,6 +6019,8 @@ export -f gh`;
     assert.doesNotMatch(later.calls, /pr merge/, file);
     assert.equal(later.output.number, undefined, file);
     assert.notEqual(run({ REFUSED: "HTTP 502: Bad Gateway" }).status, 0, file);
+    // A secondary limit's pause is left to the next scheduled run too, so it doesn't turn main red (2026-12-31).
+    assert.equal(run({ APP_TOKEN: "", ARM_TOKEN: "", OPEN_TOKEN: "person", GH_TOKEN: "person", LEFT: "9", REFUSED: "GraphQL: was submitted too quickly (createPullRequest)" }).status, 0, file);
     if (file === "sync-brand.yml") continue;
     assert.match(stepBlock(text, "Start the pull request's CI, and fail when it has not started"), /steps\.pr\.outputs\.number != ''/, `${file} waits for no CI without a pull request`);
     // Without the app every call is the maintainer's, so nothing is tried on a spent quota.

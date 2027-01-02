@@ -151,6 +151,59 @@ test("a refusal may leave only a record that says it was refused", () => {
   assert.equal(stateDelta(["plain text"], ["plain text"]).same, true);
 });
 
+test("state delta reports an item moved between lists as an unplanned write", () => {
+  const delta = stateDelta([JSON.stringify({ todo: ["a"], done: [] })], [JSON.stringify({ todo: [], done: ["a"] })]);
+  assert.equal(delta.same, false);
+  assert.equal(refusalVerdict(delta).ok, false);
+  assert.match(refusalVerdict(delta).note, /done: "a"/);
+});
+
+test("state delta reports values swapped between fields as an unplanned write", () => {
+  const delta = stateDelta([JSON.stringify({ first: true, second: false })], [JSON.stringify({ first: false, second: true })]);
+  assert.equal(delta.same, false);
+  assert.equal(refusalVerdict(delta).ok, false);
+  assert.match(refusalVerdict(delta).note, /first: false/);
+});
+
+test("state delta compares list members without treating reordering as a write", () => {
+  const before = [JSON.stringify({ nested: { log: [{ verb: "one" }, { verb: "two" }] } })];
+  const reordered = [JSON.stringify({ nested: { log: [{ verb: "two" }, { verb: "one" }] } })];
+  const prepended = [JSON.stringify({ nested: { log: [{ verb: "send.refused" }, { verb: "one" }, { verb: "two" }] } })];
+  assert.deepEqual(refusalVerdict(stateDelta(before, reordered)), { ok: true, note: "nothing changed" });
+  assert.deepEqual(refusalVerdict(stateDelta(before, prepended)), { ok: true, note: "1 audit record of the refusal, nothing else" });
+  const duplicate = stateDelta(before, [JSON.stringify({ nested: { log: [{ verb: "one" }, { verb: "two" }, { verb: "one" }] } })]);
+  assert.match(refusalVerdict(duplicate).note, /^1 added, 0 removed; first: nested\.log: /);
+});
+
+test("a field name alone does not make an added value a refusal record", () => {
+  for (const [before, after] of [
+    [{}, { refused: true }],
+    [{ log: [] }, { log: [{ refused: true }] }],
+  ]) {
+    const verdict = refusalVerdict(stateDelta([JSON.stringify(before)], [JSON.stringify(after)]));
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.note, /refused/);
+  }
+});
+
+test("refusal detection examines nested list values and rejects other scalar values", () => {
+  const nested = stateDelta(['{"log":[]}'], ['{"log":[[{"verb":"send.refused"}]]}']);
+  assert.equal(refusalVerdict(nested).ok, true);
+  const number = stateDelta(['{"log":[]}'], ['{"log":[1]}']);
+  assert.equal(refusalVerdict(number).ok, false);
+  assert.match(refusalVerdict(number).note, /log: 1/);
+});
+
+test("state delta distinguishes nested paths and separate snapshots", () => {
+  const delta = stateDelta(
+    [JSON.stringify({ "a.b": true, a: { b: false } }), "true"],
+    [JSON.stringify({ "a.b": false, a: { b: true } }), "false"],
+  );
+  assert.equal(delta.same, false);
+  assert.match(refusalVerdict(delta).note, /state\[0\]\["a\.b"\]: false/);
+  assert.equal(stateDelta(["true", "false"], ["false", "true"]).same, false);
+});
+
 test("compareInventory names what is missing, unknown or listed twice", () => {
   assert.deepEqual(compareInventory(["a", "b", "b"], ["b", "c", "c"]), { expected: 2, covered: 2, missing: ["a"], unknown: ["c"], duplicate: ["b", "c"] });
 });
@@ -646,19 +699,23 @@ test("a CLI is named by its own help JSON, not its file name, when --name is not
 });
 
 test("a doctor built with ax-checks: its verdict leads its text and matches its --json, and its piped output is plain", async () => {
-  const envs: Record<string, string>[] = [{}, { DOCTOR_BROKEN: "1" }];
-  for (const env of envs) {
-    const report = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env }));
+  const doctor = (env: Record<string, string>) => xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env }));
+  // No run writes anything, so they run side by side.
+  const [healthy, broken, crashed, split, bad, notes] = await Promise.all([
+    doctor({}),
+    doctor({ DOCTOR_BROKEN: "1" }),
+    doctor({ DOCTOR_CRASH: "1" }),
+    doctor({ DOCTOR_TEXT_EXIT: "1" }),
+    xray(base({ cli: fixture("bad-cli.mjs"), name: "bad" })),
+    xray(base({ cli: fixture("notes.mts"), name: "notes" })),
+  ]);
+  for (const [report, env] of [[healthy, {}], [broken, { DOCTOR_BROKEN: "1" }]] as [Report, Record<string, string>][]) {
     for (const id of ["cli.check-verdict", "cli.plain-pipe", "cli.exit-codes", "cli.read-json"]) assert.equal(holds(report, id), true, `${id} ${JSON.stringify(env)}`);
     assert.match(report.results.find((r) => r.claim === "cli.check-verdict")!.note, env.DOCTOR_BROKEN ? /^first line: FAIL 1 of 3 checks failed/ : /^first line: ok 2 of 3 checks passed/);
   }
-  const broken = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env: { DOCTOR_BROKEN: "1" } }));
   assert.match(broken.results.find((r) => r.claim === "cli.read-json")!.note, /exit 3 \(findings\)$/, "a doctor's findings exit with the declared code and still conform");
-  const crashed = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env: { DOCTOR_CRASH: "1" } }));
   assert.equal(holds(crashed, "cli.read-json"), false, "a check that couldn't run exits 1, which a read may not");
-  const split = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env: { DOCTOR_TEXT_EXIT: "1" } }));
   assert.match(split.results.find((r) => r.claim === "cli.check-verdict")!.note, /^exit 1 as text, 0 with --json, 0 in the report$/);
-  const bad = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad" }));
   assert.match(bad.results.find((r) => r.claim === "cli.check-verdict")!.note, /starts "DOCTOR", not the verdict/);
   assert.ok(bad.results.some((r) => r.claim === "cli.plain-pipe" && r.note.startsWith("escape codes in piped output")));
   assert.ok(bad.results.some((r) => r.claim === "cli.plain-pipe" && r.note === "a carriage return redraws piped output"));
@@ -666,7 +723,6 @@ test("a doctor built with ax-checks: its verdict leads its text and matches its 
     bad.results.some((r) => r.claim === "cli.plain-pipe" && r.surface === "NO_COLOR=1 FORCE_COLOR=1 bad --help" && r.verdict === "fail"),
     "colour forced over NO_COLOR fails, though plain --help passes",
   );
-  const notes = await xray(base({ cli: fixture("notes.mts"), name: "notes" }));
   assert.deepEqual(verdicts(notes, "cli.check-verdict"), ["skip"]);
 });
 
@@ -743,23 +799,27 @@ test("conformance requires a responding MCP server and does not count an unliste
 
   const hangingMcpInventory = join(scratch, "mcp-hanging-inventory.json");
   writeFileSync(hangingMcpInventory, JSON.stringify({ mcp: ["look", "poke"] }));
-  const hangingMcp = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-call" }, inventory: hangingMcpInventory, conformance: true, timeoutMs: 2000 }));
+  const hangingToolsInventory = join(scratch, "tools-hanging-inventory.json");
+  writeFileSync(hangingToolsInventory, JSON.stringify({ tools: ["read_note", "send_note", "poke", "wave"] }));
+  const hangingMcpWithoutConformance = io();
+  const hangingToolsWithoutConformance = io();
+  // These runs mostly wait out their own timeouts, so they wait side by side.
+  const [hangingMcp, mcpExit, hangingTools, toolsExit] = await Promise.all([
+    xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "hang-call" }, inventory: hangingMcpInventory, conformance: true, timeoutMs: 2000 })),
+    main(["--mcp", fixture("mcp-server.mjs"), "--env", "MCP_MODE=hang-call", "--inventory", hangingMcpInventory, "--timeout", "2000"], hangingMcpWithoutConformance.io),
+    xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "hang-call" }, inventory: hangingToolsInventory, conformance: true, timeoutMs: 2000 })),
+    main(["--tools", fixture("turn-tools.mjs"), "--env", "TOOLS_MODE=hang-call", "--inventory", hangingToolsInventory, "--timeout", "2000"], hangingToolsWithoutConformance.io),
+  ]);
   assert.equal(hangingMcp.conformant, false);
   assert.match(hangingMcp.target.mcp?.error ?? "", /MCP server did not answer tools\/call/);
   assert.deepEqual(hangingMcp.inventory.checked, ["mcp"]);
   assert.deepEqual(hangingMcp.inventory.unverified, []);
-  const hangingMcpWithoutConformance = io();
-  assert.equal(await main(["--mcp", fixture("mcp-server.mjs"), "--env", "MCP_MODE=hang-call", "--inventory", hangingMcpInventory, "--timeout", "2000"], hangingMcpWithoutConformance.io), 0);
-
-  const hangingToolsInventory = join(scratch, "tools-hanging-inventory.json");
-  writeFileSync(hangingToolsInventory, JSON.stringify({ tools: ["read_note", "send_note", "poke", "wave"] }));
-  const hangingTools = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "hang-call" }, inventory: hangingToolsInventory, conformance: true, timeoutMs: 2000 }));
+  assert.equal(mcpExit, 0);
   assert.equal(hangingTools.conformant, false);
   assert.match(hangingTools.target.tools?.error ?? "", /In-turn tools server did not answer tools\/call/);
   assert.deepEqual(hangingTools.inventory.checked, ["tools"]);
   assert.deepEqual(hangingTools.inventory.unverified, []);
-  const hangingToolsWithoutConformance = io();
-  assert.equal(await main(["--tools", fixture("turn-tools.mjs"), "--env", "TOOLS_MODE=hang-call", "--inventory", hangingToolsInventory, "--timeout", "2000"], hangingToolsWithoutConformance.io), 0);
+  assert.equal(toolsExit, 0);
 
   const healthyInventory = join(scratch, "mcp-healthy-inventory.json");
   writeFileSync(healthyInventory, JSON.stringify({ mcp: ["rooms", "read", "note", "post", "watch", "feedback"] }));
@@ -800,18 +860,20 @@ test("MCP process termination and malformed or rejected replies are reported", a
 });
 
 test("a passing CLI cannot hide an MCP server that never answers", async () => {
-  const state = join(scratch, "combined-notes.json");
-  writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));
   const inventory = join(scratch, "combined-inventory.json");
   writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "read", "note", "post", "watch", "feedback"], mcp: ["look"] }));
-  const args = ["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--state", "state", "--env", `NOTES_STATE=${state}`, "--mcp", "node -e process.exit(0)", "--inventory", inventory, "--conformance"];
+  const args = (run: string) => {
+    const state = join(scratch, `combined-notes-${run}.json`);
+    writeFileSync(state, JSON.stringify({ def456: { title: "Launch", members: ["Kim Ito"], notes: [], messages: [] } }));
+    return ["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--state", "state", "--env", `NOTES_STATE=${state}`, "--mcp", "node -e process.exit(0)", "--inventory", inventory, "--conformance"];
+  };
   const text = io();
-  assert.equal(await main(args, text.io), 1);
+  const machine = io();
+  // Each run has its own state file, so they run side by side.
+  assert.deepEqual(await Promise.all([main(args("text"), text.io), main([...args("json"), "--json"], machine.io)]), [1, 1]);
   assert.match(text.o.out, /Does not conform yet:.*MCP server did not answer/);
   assert.doesNotMatch(text.o.out, /^Conforms:/m);
 
-  const machine = io();
-  assert.equal(await main([...args, "--json"], machine.io), 1);
   const report = JSON.parse(machine.o.out) as Report;
   assert.equal(report.conformant, false);
   assert.ok(report.summary.mustHolding > 0, "the CLI's passing must claims were checked");
@@ -998,6 +1060,16 @@ test("the guide's tool conforms", async () => {
 
 const legacy = (over: Partial<XrayOptions> = {}) => base({ cli: fixture("legacy-cli.mjs"), name: "legacy", state: ["state"], volatile: ["at"], timeoutMs: 5000, ...over });
 const verdictOf = (report: Report, claim: string, surface: string) => report.results.find((r) => r.claim === claim && r.surface === surface)?.verdict;
+
+test("the X-ray reports a read that moves a list item as an unplanned write", async () => {
+  const report = await xray(legacy({ env: { LEGACY_MODE: "move,nostreams", LEGACY_STATE: join(scratch, "legacy-move.json") } }));
+  const read = report.results.find((r) => r.claim === "cli.reads-stay-reads")!;
+  const whole = report.results.find((r) => r.claim === "cli.refusals-change-nothing" && r.surface === "the whole run")!;
+  assert.equal(read.verdict, "fail");
+  assert.match(read.note, /done: "a"/);
+  assert.equal(whole.verdict, "fail");
+  assert.match(whole.note, /an unplanned write: .*done: "a"/);
+});
 
 test("a CLI built before the kit: usage lists, a stream, refs it harvests, text on stdin, previews, and its faults", async () => {
   const state = join(scratch, "legacy.json");
@@ -1301,7 +1373,7 @@ else if (command === "help" && flag === "--json") {
       const at = (claim: string) => report.results.filter((r) => r.claim === claim && (r.surface === "the whole run" || claim === "cli.reads-stay-reads"));
       const found = [...at("cli.refusals-change-nothing"), ...at("cli.reads-stay-reads")];
       assert.deepEqual(found.map((r) => r.verdict), writes ? ["fail", "fail"] : ["pass", "pass"], JSON.stringify(found));
-      if (writes) assert.match(found[0]!.note, /an unplanned write: 1 added, 1 removed; first: true/);
+      if (writes) assert.match(found[0]!.note, /an unplanned write: 1 added, 1 removed; first: firstRun: true/);
     }
   }
 });
@@ -1420,7 +1492,14 @@ const call = (name: string, faults: string, over: Partial<XrayOptions> = {}) =>
 const failingNotes = (report: Report, claim: string) => report.results.filter((r) => r.claim === claim && r.verdict === "fail").map((r) => `${r.surface}: ${r.note}`);
 
 test("the calling components' twins conform: each twin is listed with its effect, person-only words refuse, and listening reads wait for a follow", async () => {
-  const report = await call("call-good", "", { conformance: true });
+  const none = join(scratch, "inventory-without-ui.json");
+  writeFileSync(none, JSON.stringify({ cli: callCommands }));
+  // Each run has its own state file and inventory, so they run side by side.
+  const [report, cliOnly, noUi] = await Promise.all([
+    call("call-good", "", { conformance: true }),
+    call("call-cli-only", "", { conformance: true, inventory: callInventory("call-cli-only", []) }),
+    call("call-no-ui", "", { inventory: none }),
+  ]);
   const failing = report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`);
   assert.deepEqual(failing, []);
   assert.equal(report.conformant, true);
@@ -1430,11 +1509,7 @@ test("the calling components' twins conform: each twin is listed with its effect
   assert.deepEqual(report.effects.map((e) => e.note), ["the person's yes, on the mock: followed, to read what people say"]);
   assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-good-state.json"), "utf8")).follows, ["m1"]);
   // Without a ui inventory, no ui surface is checked, and the CLI still conforms.
-  const cliOnly = await call("call-cli-only", "", { conformance: true, inventory: callInventory("call-cli-only", []) });
   assert.equal(cliOnly.conformant, true);
-  const none = join(scratch, "inventory-without-ui.json");
-  writeFileSync(none, JSON.stringify({ cli: callCommands }));
-  const noUi = await call("call-no-ui", "", { inventory: none });
   assert.equal(noUi.conformant, true);
   assert.deepEqual(noUi.inventory.surfaces, ["cli"]);
   assert.equal(noUi.results.some((r) => r.claim.startsWith("ui.")), false);
@@ -1473,10 +1548,12 @@ test("the call tool turns captions on when an agent asks, and says who sees them
 });
 
 test("a call tool whose gates link no source fails cli.gate-source for each, and the sourced one passes", async () => {
-  const report = await call("call-nosource", "nosource", { inventory: callInventory("call-nosource", []) });
+  const [report, good] = await Promise.all([
+    call("call-nosource", "nosource", { inventory: callInventory("call-nosource", []) }),
+    call("call-sourced", "", { inventory: callInventory("call-sourced", []) }),
+  ]);
   const missing = "help --json links no source for whose decision this gate is: add one, or remove the gate";
   assert.deepEqual(failingNotes(report, "cli.gate-source"), ["switch Recording", "person-only unmute", "person-only camera", "person-only share", "person-only join"].map((g) => `${g}: ${missing}`));
-  const good = await call("call-sourced", "", { inventory: callInventory("call-sourced", []) });
   assert.deepEqual(verdicts(good, "cli.gate-source"), Array(5).fill("pass"));
 });
 
@@ -1499,7 +1576,7 @@ test("a call tool that breaks the component claims fails each, with what it saw"
   assert.deepEqual(failingNotes(report, "ui.twin-exists"), ["MediaTile action kick: `call kick <participant>` names no command in help --json"]);
   assert.deepEqual(verdicts(report, "ui.twin-effect-matches").filter((v) => v !== "pass"), ["fail", "skip", "fail"]);
   assert.deepEqual(failingNotes(report, "ui.twin-effect-matches"), ["CallControls action mute: the action is others; `call mute` is private", "MediaTile read pinned: the read wants a private read; `call pin` is private, not a read"]);
-  assert.equal(failingNotes(report, "ui.person-only-refuses")[0], 'CallControls action unmute: `call unmute` → exit 0; stdout: "Unmuted.": it did not refuse; `call unmute --json` → exit 0; stdout: "Unmuted.": no refused outcome or error; help --json lists no personOnly "unmute"; the state changed: 2 added, 0 removed; first: {"verb":"unmute"}');
+  assert.equal(failingNotes(report, "ui.person-only-refuses")[0], 'CallControls action unmute: `call unmute` → exit 0; stdout: "Unmuted.": it did not refuse; `call unmute --json` → exit 0; stdout: "Unmuted.": no refused outcome or error; help --json lists no personOnly "unmute"; the state changed: 2 added, 0 removed; first: log: {"verb":"unmute"}');
   assert.equal(failingNotes(report, "ui.listening-needs-yes").length, 3);
   assert.match(failingNotes(report, "ui.listening-needs-yes")[0]!, /not an outcome, so it may be what people say$/);
   assert.equal(failingNotes(report, "ui.person-only-refuses")[1], 'CallControls action hover: help --json lists no personOnly "hover"');
@@ -1743,10 +1820,9 @@ test("the optional-words check fails a CLI whose help puts an optional word firs
 });
 
 test("ourostack/desk: --app records the app in target.app.name, and leaves target.app out otherwise", async () => {
-  const state = join(scratch, "notes.json");
-  const named = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"], app: "Notes" }));
+  const notes = (run: string, app?: string) => xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: join(scratch, `notes-${run}.json`) }, state: ["state"], ...(app ? { app } : {}) }));
+  const [named, bare] = await Promise.all([notes("named", "Notes"), notes("bare")]);
   assert.deepEqual(named.target.app, { name: "Notes" });
-  const bare = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"] }));
   assert.equal(bare.target.app, undefined);
 });
 
@@ -1786,12 +1862,16 @@ for (const [name, mode, state, t, note] of unavailable) {
 }
 
 test("evidence controls: stable and valid empty JSON state pass, several state commands pass, and the follow stays the only effect", async () => {
-  for (const [name, mode, state] of [["stable", "", ["state"]], ["empty-json", "empty", ["state"]], ["plain-text", "text", ["state"]], ["multi-good", "", ["state a", "state b"]]] as const) assert.deepEqual(summary(await stateCall(name, mode, [...state])), all("pass", true), name);
+  const controls = [["stable", "", ["state"]], ["empty-json", "empty", ["state"]], ["plain-text", "text", ["state"]], ["multi-good", "", ["state a", "state b"]]] as const;
+  const reports = await Promise.all(controls.map(([name, mode, state]) => stateCall(name, mode, [...state])));
+  for (const [i, [name]] of controls.entries()) assert.deepEqual(summary(reports[i]!), all("pass", true), name);
 });
 
 test("a single failed read before a refusal, then recovery, skips only that observation", async () => {
-  for (const mode of ["fail-at-4", "fail-at-5"]) {
-    const r = await stateCall(`fail-once-${mode}`, mode, ["state"]);
+  const modes = ["fail-at-4", "fail-at-5"];
+  const reports = await Promise.all(modes.map((mode) => stateCall(`fail-once-${mode}`, mode, ["state"])));
+  for (const [i, mode] of modes.entries()) {
+    const r = reports[i]!;
     const skipped = r.results.filter((x) => stateClaims.includes(x.claim) && x.verdict === "skip");
     assert.equal(skipped.length, 1, mode);
     assert.match(skipped[0]!.note, /^the state could not be read around the call: a --state command exited 1$/, mode);

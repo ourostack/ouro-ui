@@ -85,7 +85,9 @@ const handedWords = (text) => {
  *
  * A shell call comes as each `run` of the tool in it, then what the agent saw, which is `aside`. It repeats itself as a
  * whole: one script that runs the tool twice, to send its answer to two places, doesn't. When the agent first sees
- * `around.answer` before any run has given it, it `went round` the tool.
+ * `around.answer` before any run has given it, it `went round` the tool. Where that answer is the
+ * `whole` of what the job asks for, a look-up that finds nothing after a run has given it is the agent making sure
+ * there's no more, and isn't a trip. Where it's only part, the agent is still looking, and it is one.
  */
 export function tripsOf(calls, around) {
   const trips = [];
@@ -107,7 +109,7 @@ export function tripsOf(calls, around) {
       runs = [];
       return;
     }
-    if (call.outcome !== "worked") trips.push({ tool: call.name, kind: call.outcome, code: call.code, index });
+    if (call.outcome !== "worked" && !(call.outcome === "empty" && given && around.whole)) trips.push({ tool: call.name, kind: call.outcome, code: call.code, index });
     const words = (call.said ?? [call.text ?? ""]).map(handedWords).find(Boolean);
     if (words) trips.push({ tool: call.name, kind: "handed words", code: "a sentence for the person", index, words });
     if (call.run) {

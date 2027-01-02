@@ -89,12 +89,18 @@ async function openWkWebView({ url, service, size, host: hostPath }: OpenOptions
 }
 
 /** Opens the page in Playwright's WebKit or Chromium. The probe comes from the service, as it does in every engine. */
-async function openPlaywright({ engine, url, size, scale = 1 }: OpenOptions): Promise<Opened> {
+async function openPlaywright({ engine, url, service, size, scale = 1 }: OpenOptions): Promise<Opened> {
   const playwright = await import("playwright");
   const browser = await launchBrowser(playwright[engine as "webkit" | "chromium"]);
   const page = await browser.newPage({ viewport: size, deviceScaleFactor: scale });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  // A page that is gone never answers, so what waits for its answer fails now.
+  let closing = false;
+  page.on("crash", () => service.close(`The page crashed in ${engine}.`));
+  browser.on("disconnected", () => {
+    if (!closing) service.close(`${engine} ended while its page was open.`);
+  });
   await page.goto(url);
   return {
     engineVersion: browser.version(),
@@ -103,7 +109,10 @@ async function openPlaywright({ engine, url, size, scale = 1 }: OpenOptions): Pr
       await page.screenshot({ path, animations: "disabled", caret: "hide" });
       if (errors.length > 0) throw new Error(`The page threw: ${errors.join("; ")}`);
     },
-    close: () => browser.close(),
+    close: () => {
+      closing = true;
+      return browser.close();
+    },
   };
 }
 
