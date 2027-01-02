@@ -155,6 +155,7 @@ test("the Windows pages generate actions with the package's build target and exp
   const start = real("site/src/platforms/windows-start.tsx");
   assert.equal(JSON.parse(real(SITE_KITS)).windows.generateLine, "dotnet build -t:OuroActions");
   assert.match(guide, /^dotnet build -t:OuroActions$/m);
+  assert.ok(guide.indexOf("dotnet add package") < guide.indexOf("dotnet build -t:OuroActions"));
   assert.match(start, /<Command command=\{kit\.generateLine\}/);
   for (const text of [guide, start]) {
     assert.match(text, /README\.md#declare-your-actions/);

@@ -58,7 +58,19 @@ describe("platform pages", () => {
       await renderPage(`/${platform}/hx/`);
       const listed = [...document.querySelectorAll(`section[aria-labelledby='${platform}-controls'] code`)].map((code) => code.textContent);
       expect(listed.sort()).toEqual(platforms[platform].components.map((component) => component.name).sort());
+      const codes = document.querySelectorAll(`section[aria-labelledby='${platform}-controls'] code`);
+      expect(codes.item(0).getBoundingClientRect().top).toBe(codes.item(1).getBoundingClientRect().top);
     }
+  });
+
+  it("puts Windows publish prerequisites before actions and makes release verification optional", async () => {
+    await renderPage("/windows/start/");
+    const setup = document.querySelector('[data-ouro="hero"]');
+    expect(setup?.textContent).toContain("EnableMsixTooling");
+    expect(setup?.textContent).toContain("the published app crashes when it opens");
+    const optional = page.getByRole("heading", { name: "Optional: check where a release came from" }).element();
+    expect(optional.closest("ol")).toBeNull();
+    expect(document.querySelector(".platform-steps")?.textContent).not.toContain("gh attestation");
   });
 
   it("reads the parity matrix's component rows, and counts what each platform has", () => {

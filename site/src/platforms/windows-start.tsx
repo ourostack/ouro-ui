@@ -34,6 +34,13 @@ export default function WindowsStart(): JSX.Element {
               </InlineCode>
               .
             </p>
+            <p className="apple-fine">
+              An unpackaged app needs <InlineCode>&lt;EnableMsixTooling&gt;true&lt;/EnableMsixTooling&gt;</InlineCode> in its project.{" "}
+              {claim("Without it, the app runs from dotnet build, but the published app crashes when it opens.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md" },
+                verify: { testExists: "scripts/platform-versions.test.mjs::the Windows pages generate actions with the package's build target and explain the published app's resource requirement (#7759)" },
+              })}
+            </p>
           </div>
         }
       />
@@ -81,30 +88,23 @@ export default function WindowsStart(): JSX.Element {
               <InlineCode>OuroComposedSurface</InlineCode> the tool result.{" "}
               {claim("It draws Ouro's composed tree or A2UI messages, limited to your catalog.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "which draws an agent's card, as a composed tree or as A2UI messages" }] })}
             </p>
-            <p className="apple-fine">
-              An unpackaged app needs <InlineCode>&lt;EnableMsixTooling&gt;true&lt;/EnableMsixTooling&gt;</InlineCode> in its project.{" "}
-              {claim("Without it, the app runs from dotnet build, but the published app crashes when it opens.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md" },
-                verify: { testExists: "scripts/platform-versions.test.mjs::the Windows pages generate actions with the package's build target and explain the published app's resource requirement (#7759)" },
-              })}
-            </p>
-          </li>
-          <li className="platform-step">
-            <h3 className="site-h3 text-base">Check where a release came from</h3>
-            <p>
-              Download <InlineCode>Ouro.UI.Windows.{kit.release}.nupkg</InlineCode> from{" "}
-              <a className="apple-inline-link" href={kit.releaseUrl}>
-                release {kit.release}
-              </a>
-              , then:
-            </p>
-            <Command command={kit.attestLine} />
-            <p className="apple-fine">
-              {claim("The release workflow attests each file it attaches, so you can check it was built from its tag.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "gives each file it attaches a GitHub build attestation" }] })}{" "}
-              nuget.org adds its own signature to its copy, so this check is for the release&rsquo;s file.
-            </p>
           </li>
         </ol>
+        <div className="grid gap-3">
+          <h3 className="site-h3 text-base">Optional: check where a release came from</h3>
+          <p>
+            Download <InlineCode>Ouro.UI.Windows.{kit.release}.nupkg</InlineCode> from{" "}
+            <a className="apple-inline-link" href={kit.releaseUrl}>
+              release {kit.release}
+            </a>
+            , then:
+          </p>
+          <Command command={kit.attestLine} />
+          <p className="apple-fine">
+            {claim("The release workflow attests each file it attaches, so you can check it was built from its tag.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "gives each file it attaches a GitHub build attestation" }] })}{" "}
+            nuget.org adds its own signature to its copy, so this check is for the release&rsquo;s file.
+          </p>
+        </div>
       </Band>
 
       <Container className="apple-soon">

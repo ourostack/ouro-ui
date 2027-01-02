@@ -77,7 +77,7 @@ export default function AndroidHx(): JSX.Element {
           </p>
         }
       >
-        <p className="apple-lede">
+        <p>
           {controls.map((name, index) => (
             <Fragment key={name}>
               {index > 0 && ", "}

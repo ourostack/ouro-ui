@@ -14,12 +14,6 @@ The kit's WinUI 3 controls for core's components include ([the parity matrix](pa
 
 Ouro Shop is a sample MSIX whose buttons people press and agents call. It registers its App Actions and an MCP server for the On-device Agent Registry, and has a gallery of every tone and variant.[^readme]
 
-Declare actions once in TypeScript, following the kit's [Declare your actions](https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md#declare-your-actions), then generate the catalog, the App Actions file, the MCP bundle manifest and the list of which door carries each action:[^setup]
-
-```sh
-dotnet build -t:OuroActions
-```
-
 The packages are on [nuget.org](https://www.nuget.org/packages/Ouro.UI.Windows), so there is nothing to sign in to. `Ouro.UI.Windows` brings `Ouro.Actions` with it:[^install]
 
 ```sh
@@ -29,6 +23,12 @@ dotnet add package Ouro.UI.Windows
 Your project needs to target `net10.0-windows10.0.26100`.[^target]
 
 An unpackaged app also needs `<EnableMsixTooling>true</EnableMsixTooling>` in its project to include its resources when published. Without it, the app runs from `dotnet build`, but the published app crashes when it opens.[^setup]
+
+Declare actions once in TypeScript, following the kit's [Declare your actions](https://github.com/ourostack/ouro-ui-windows/blob/d04d783bd63e59dadf0e068d84dad876f0f87f90/README.md#declare-your-actions), then generate the catalog, the App Actions file, the MCP bundle manifest and the list of which door carries each action:[^setup]
+
+```sh
+dotnet build -t:OuroActions
+```
 
 ## What is still missing
 
