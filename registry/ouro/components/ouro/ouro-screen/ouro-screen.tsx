@@ -125,6 +125,7 @@ type Selected = [Node | null, number, Node | null, number];
  */
 interface OwnMoves {
   offsets: WeakMap<Element, Offset>;
+  selection: Selected | null;
   observer: MutationObserver | null;
   parents: Map<Element, () => void>;
 }
@@ -172,10 +173,7 @@ function saveScroll(parts: Parts, into: Map<Element, Offset>, element: Element):
   const drawn = isDrawn(element);
   if (drawn) parts.own.offsets.set(element, { left, top });
   const offset = drawn ? { left, top } : parts.own.offsets.get(element);
-  if (!offset || offset.left === 0 && offset.top === 0) {
-    into.delete(element);
-    return;
-  }
+  if (!offset) return;
   into.set(element, { left: offset.left, top: offset.top });
 }
 
@@ -206,28 +204,32 @@ function noteScrolls({ own }: Parts, host: HTMLElement): void {
     const { scrollLeft: left, scrollTop: top } = target as Element;
     own.offsets.set(target as Element, { left, top });
   }, true);
-  own.observer!.observe(host, { attributes: true, attributeFilter: ["hidden", "style", "class"], childList: true, subtree: true });
+  own.observer!.observe(host, { attributes: true, attributeFilter: ["hidden", "style", "class"], subtree: true });
 }
 
-const movingParents = new WeakMap<Element, { readers: Set<(node: Node) => void>; undo: () => void }>();
+const movingParents = new WeakMap<Element, { readers: Set<(node: Node, moved?: boolean) => void>; undo: () => void }>();
 
 /** React can reorder a reused child without calling its refs or waiting for scroll and selection events. */
 function readBeforeMove(parts: Parts, parent: Element): void {
   if (parts.own.parents.has(parent)) return;
   let watched = movingParents.get(parent);
   if (!watched) {
-    const readers = new Set<(node: Node) => void>();
+    const readers = new Set<(node: Node, moved?: boolean) => void>();
     const append = parent.appendChild;
     const insert = parent.insertBefore;
     const appendDescriptor = Object.getOwnPropertyDescriptor(parent, "appendChild");
     const insertDescriptor = Object.getOwnPropertyDescriptor(parent, "insertBefore");
     const ownAppend = function <T extends Node>(this: Element, node: T): T {
       readers.forEach((read) => read(node));
-      return append.call(this, node) as T;
+      const result = append.call(this, node) as T;
+      readers.forEach((read) => read(node, true));
+      return result;
     };
     const ownInsert = function <T extends Node>(this: Element, node: T, before: Node | null): T {
       readers.forEach((read) => read(node));
-      return insert.call(this, node, before) as T;
+      const result = insert.call(this, node, before) as T;
+      readers.forEach((read) => read(node, true));
+      return result;
     };
     parent.appendChild = ownAppend;
     parent.insertBefore = ownInsert;
@@ -244,8 +246,12 @@ function readBeforeMove(parts: Parts, parent: Element): void {
     } };
     movingParents.set(parent, watched);
   }
-  const read = (node: Node) => {
+  const read = (node: Node, moved = false) => {
     if (!node.isConnected) return;
+    if (moved) {
+      for (const [element, offset] of parts.around) offset.restored = { left: element.scrollLeft, top: element.scrollTop };
+      return;
+    }
     for (const kept of parts.kept.values()) {
       if (node.contains(kept.host)) savePlace(parts, kept, false);
     }
@@ -274,22 +280,20 @@ function settleMoves(parts: Parts, records: MutationRecord[]): void {
   const moved = [...kept.values()].filter(({ host }) => added.some((element) => element.contains(host)));
   // Stryker disable next-line ConditionalExpression: with nothing moved there is nothing to put back; leaving early saves the work.
   if (!moved.length) {
-    for (const { host, scrolls } of kept.values()) {
-      if (!records.some(({ target }) => host.contains(target) || target.contains(host))) continue;
-      for (const element of host.querySelectorAll("*")) {
-        const offset = own.offsets.get(element);
-        if (!isDrawn(element) && offset && !scrolls.has(element)) scrolls.set(element, { left: offset.left, top: offset.top });
-      }
-    }
     restorePlaces(parts);
     return;
   }
   for (const { host, scrolls } of moved) {
     for (const element of host.querySelectorAll("*")) {
       const saved = scrolls.get(element);
-      if (saved && !saved.restored && isDrawn(element) && (element.scrollLeft || element.scrollTop) && (element.scrollLeft !== saved.left || element.scrollTop !== saved.top)) scrolls.delete(element);
+      if (saved && !saved.restored && isDrawn(element) && (element.scrollLeft || element.scrollTop)) scrolls.delete(element);
+      if (!saved) {
+        const offset = own.offsets.get(element);
+        if (offset && !element.scrollLeft && !element.scrollTop) scrolls.set(element, { left: offset.left, top: offset.top });
+      }
     }
   }
+  if (!parts.selection && !caretInField() && own.selection && leftBehind(own.selection, moved)) parts.selection = own.selection;
   if (parts.selection && !leftBehind(parts.selection, moved)) parts.selection = null;
   restorePlaces(parts);
 }
@@ -565,7 +569,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   }, [problems, tree, tell]);
 
   const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), observer: null, parents: new Map() }, focus: null, selection: null, button: null }));
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null, parents: new Map() }, focus: null, selection: null, button: null }));
   return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
 }
 
@@ -646,11 +650,18 @@ function fill(slot: Element, kept: Kept): void {
 class PlaceParts extends Component<{ screen: string; parts: Parts }> {
   private readonly marker = createRef<HTMLDivElement>();
 
+  private readonly noteSelection = () => {
+    this.props.parts.own.selection = readSelection();
+  };
+
   override componentDidMount(): void {
+    document.addEventListener("selectionchange", this.noteSelection);
+    this.noteSelection();
     this.place();
   }
 
   override componentWillUnmount(): void {
+    document.removeEventListener("selectionchange", this.noteSelection);
     this.props.parts.own.observer!.disconnect();
     this.props.parts.own.parents.forEach((undo) => undo());
     this.props.parts.own.parents.clear();
