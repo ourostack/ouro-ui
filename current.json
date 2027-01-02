@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T05:30:54.933Z",
+  "generatedAt": "2027-01-02T06:00:32.781Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.33.0",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.33.0"
+      "tag": "v0.34.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.34.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -305,14 +305,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.33.0",
+          "latest": "v0.34.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.33.0",
+          "latest": "v0.34.0",
           "behind": true
         }
       ],
@@ -452,8 +452,8 @@
         {
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
-          "current": "0.31.0",
-          "latest": "v0.33.0",
+          "current": "0.32.0",
+          "latest": "v0.34.0",
           "behind": true
         },
         {
@@ -480,8 +480,8 @@
         }
       ],
       "pr": {
-        "number": 6676,
-        "url": "https://github.com/ourostack/ouroboros/pull/6676"
+        "number": 6699,
+        "url": "https://github.com/ourostack/ouroboros/pull/6699"
       }
     },
     {
