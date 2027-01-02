@@ -1,0 +1,186 @@
+{
+  "recorded": "2027-01-02",
+  "what": "Jobs ci.yml asks for on one push, before scripts/ci-reach.mjs and with it: ci.yml's own conditions and matrices over what its plan scripts say of each diff. Other workflows, mutation shards, browser fallback and the screen-reader lane are left out.",
+  "waited": {
+    "partIssues": {
+      "branch": "card-0a6529a0a910-part-issues",
+      "before": 200,
+      "after": 118,
+      "withPull8062": 73
+    },
+    "parityMatrix": {
+      "branch": "card-0a6529a0a910",
+      "before": 200,
+      "after": 118,
+      "withPull8062": 73
+    },
+    "axFeel": {
+      "branch": "card-3bd3d03aa337",
+      "before": 118,
+      "after": 118,
+      "withPull8062": 78
+    }
+  },
+  "earlier": {
+    "what": "The files each of these merged pull requests changed, changed again on main at ffe1a9592b.",
+    "counted": 13,
+    "unchanged": 4,
+    "7953": {
+      "before": 200,
+      "after": 30
+    },
+    "7734": {
+      "before": 200,
+      "after": 192
+    },
+    "7430": {
+      "before": 200,
+      "after": 200
+    },
+    "7552": {
+      "before": 200,
+      "after": 126
+    },
+    "7523": {
+      "before": 200,
+      "after": 30
+    },
+    "7624": {
+      "before": 200,
+      "after": 30
+    },
+    "7596": {
+      "before": 200,
+      "after": 118
+    },
+    "7503": {
+      "before": 200,
+      "after": 200
+    },
+    "7367": {
+      "before": 200,
+      "after": 118
+    },
+    "7389": {
+      "before": 200,
+      "after": 200
+    },
+    "7341": {
+      "before": 200,
+      "after": 200
+    },
+    "7294": {
+      "before": 200,
+      "after": 30
+    },
+    "7318": {
+      "before": 200,
+      "after": 30
+    }
+  },
+  "lastMerged": {
+    "what": "The 25 pull requests merged before 3f9697928a, newest first.",
+    "counted": 25,
+    "changed": 0,
+    "8038": {
+      "before": 55,
+      "after": 55
+    },
+    "7932": {
+      "before": 174,
+      "after": 174
+    },
+    "8041": {
+      "before": 118,
+      "after": 118
+    },
+    "8050": {
+      "before": 200,
+      "after": 200
+    },
+    "8049": {
+      "before": 118,
+      "after": 118
+    },
+    "7904": {
+      "before": 136,
+      "after": 136
+    },
+    "8042": {
+      "before": 118,
+      "after": 118
+    },
+    "8012": {
+      "before": 196,
+      "after": 196
+    },
+    "8028": {
+      "before": 198,
+      "after": 198
+    },
+    "8035": {
+      "before": 196,
+      "after": 196
+    },
+    "8039": {
+      "before": 118,
+      "after": 118
+    },
+    "8037": {
+      "before": 118,
+      "after": 118
+    },
+    "7900": {
+      "before": 196,
+      "after": 196
+    },
+    "8036": {
+      "before": 41,
+      "after": 41
+    },
+    "8008": {
+      "before": 55,
+      "after": 55
+    },
+    "8034": {
+      "before": 118,
+      "after": 118
+    },
+    "7800": {
+      "before": 55,
+      "after": 55
+    },
+    "8033": {
+      "before": 118,
+      "after": 118
+    },
+    "8032": {
+      "before": 159,
+      "after": 159
+    },
+    "8031": {
+      "before": 118,
+      "after": 118
+    },
+    "8023": {
+      "before": 118,
+      "after": 118
+    },
+    "8011": {
+      "before": 196,
+      "after": 196
+    },
+    "8022": {
+      "before": 118,
+      "after": 118
+    },
+    "8021": {
+      "before": 116,
+      "after": 116
+    },
+    "8020": {
+      "before": 118,
+      "after": 118
+    }
+  }
+}
