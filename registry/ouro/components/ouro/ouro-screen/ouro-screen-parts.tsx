@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode, type RefObject } from "react";
 import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
 import { fillColors, pageFooterPlace, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { pressOrigin, type PressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { pageThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
@@ -149,12 +150,14 @@ function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLEleme
     let placed = "";
     let padding: string | undefined;
     let release: (() => void) | undefined;
-    // Whether a person can see what has focus. Somebody who has scrolled away from it isn't taken back to it.
-    let seen = false;
+    let tall = window.innerHeight;
+    // What has focus, if a person can see it. Somebody who has scrolled away from it isn't taken back to it.
+    let seen: Element | null = null;
     const look = () => {
       const focused = document.activeElement!;
       const box = focused.getBoundingClientRect();
-      seen = whole.contains(focused) && box.bottom > top.getBoundingClientRect().bottom && box.top < window.innerHeight - lift;
+      const end = stays && !element.contains(focused) ? element.getBoundingClientRect().top : window.innerHeight - lift;
+      seen = whole.contains(focused) && box.bottom > top.getBoundingClientRect().bottom && box.top < end ? focused : null;
     };
     const follow = () => {
       const { offsetTop, height } = window.visualViewport!;
@@ -181,15 +184,18 @@ function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLEleme
       }
       follow();
       // What the page holds can change without moving the footer, and then the page stays where it is.
-      const now = JSON.stringify({ ...room, content: 0, stays });
-      if (now !== placed && seen) document.activeElement!.scrollIntoView({ block: "nearest", behavior: "instant" });
+      // Nor does it move when a browser's own toolbars come and go, as they do while a person scrolls.
+      const now = JSON.stringify({ ...room, height: 0, content: 0, stays });
+      const resized = Math.abs(room.height - tall) > KEYBOARD;
+      if (now === placed && !resized) return;
+      if (seen && seen === document.activeElement) seen.scrollIntoView({ block: "nearest", behavior: "instant" });
       placed = now;
+      tall = room.height;
     };
     const scrolled = () => {
       follow();
       look();
     };
-    const focused = () => { seen = true; };
     look();
     const sized = new ResizeObserver(place);
     for (const part of [top, rest, element]) sized.observe(part);
@@ -199,14 +205,14 @@ function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLEleme
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: it only tells the browser that the listener never stops a scroll.
       target.addEventListener("scroll", scrolled, { passive: true });
     }
-    whole.addEventListener("focusin", focused);
+    whole.addEventListener("focusin", look);
     return () => {
       sized.disconnect();
       for (const target of [window, viewport]) {
         target.removeEventListener("resize", place);
         target.removeEventListener("scroll", scrolled);
       }
-      whole.removeEventListener("focusin", focused);
+      whole.removeEventListener("focusin", look);
       whole.style.minHeight = "";
       release?.();
     };
@@ -289,10 +295,19 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
 }
 
 /** WebKit leaves something that takes focus behind the bar or the footer there, as the window shows that place. */
-function comeClear({ currentTarget, target }: FocusEvent): void {
-  const { top, bottom } = target.getBoundingClientRect();
-  // A press focuses too, and what is pressed stays under the finger.
-  if (currentTarget.contains(target) && target.matches(":focus-visible") && bottom > 0 && top < window.innerHeight) target.scrollIntoView({ block: "nearest", behavior: "instant" });
+function useComeClear(page: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const whole = page.current!;
+    const focused = ({ target }: FocusEvent) => {
+      // What is pressed stays under the finger, and what takes focus out of sight is left there.
+      if (!["", "keyboard"].includes(lastPress())) return;
+      const { top, bottom } = (target as Element).getBoundingClientRect();
+      if (bottom > 0 && top < window.innerHeight) (target as Element).scrollIntoView({ block: "nearest", behavior: "instant" });
+    };
+    // Not React's own: an app's part is drawn by a root of its own, whose focus doesn't reach the page's handlers.
+    whole.addEventListener("focusin", focused);
+    return () => whole.removeEventListener("focusin", focused);
+  }, [page]);
 }
 
 /** What {@link ScreenPage} takes. @internal */
@@ -340,6 +355,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
   const colors = fill === undefined ? undefined : fillColors(fill, moreContrast);
   useDocument(bar, { title, fill: colors?.fill, refreshable, bare });
   useFooter(page, bar, foot, { on: Boolean(footer), bare });
+  useComeClear(page);
   usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
   return (
@@ -402,7 +418,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
       </div>
       <div role="status" data-slot="ouro-screen-page-status" className="sr-only">{busy && ((p.refreshingLabel ?? "Refreshing") as string)}</div>
       <main {...(bare ? { "aria-label": label ?? title } : { "aria-labelledby": titleId })} data-slot="ouro-screen-page-main" className="flex grow flex-col">
-        <div data-slot="ouro-screen-page-content" onFocus={comeClear} className={cn(edge ? edgeClass : insetClass, footer ? !edge && "pb-4" : edge ? edgeEndClass : insetEndClass)}>
+        <div data-slot="ouro-screen-page-content" className={cn(edge ? edgeClass : insetClass, footer ? !edge && "pb-4" : edge ? edgeEndClass : insetEndClass)}>
           <Stack data-ouro-screen-column="" gap={edge ? "none" : "md"} className={columnClass}>{children}</Stack>
         </div>
         {footer && <div ref={foot} data-slot="ouro-screen-page-footer" data-ouro-allow="opaque-scroll-shelf" data-ouro-allow-why="The footer is solid, so its words read at full contrast whatever scrolls under it."

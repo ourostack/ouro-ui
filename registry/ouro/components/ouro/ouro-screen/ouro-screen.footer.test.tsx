@@ -151,19 +151,23 @@ describe("the footer of OuroScreen's page", () => {
 
   it("leaves the page where it is scrolled to when its button takes focus, and scrolls what is behind it clear", async () => {
     await page.viewport(390, 700);
-    await mount(screen([...rows(0, 9), button("share", "Share"), ...rows(10, 40)]));
+    await mount(screen([...rows(0, 9), button("share", "Share"), node("name", "App.Name"), ...rows(10, 40)]));
     await expect.poll(endPadding).toBe(`${part("footer").offsetHeight}px`);
+    await userEvent.keyboard("{Shift}");
     window.scrollTo(0, 300);
     await expect.poll(() => window.scrollY).toBe(300);
     named("Order").focus();
     expect(window.scrollY).toBe(300);
-    window.scrollBy(0, box(named("Share")).bottom - 690);
-    named("Share").focus();
-    expect(box(named("Share")).bottom).toBeLessThanOrEqual(box(part("footer")).top);
-    named("Share").blur();
-    window.scrollBy(0, box(named("Share")).top - 10);
-    named("Share").focus();
-    expect(box(named("Share")).top).toBeGreaterThanOrEqual(box(part("bar")).bottom);
+    for (const behind of [named("Share"), document.querySelector<HTMLInputElement>("[data-field]")!]) {
+      window.scrollBy(0, box(behind).bottom - 690);
+      behind.focus();
+      expect(box(behind).bottom).toBeLessThanOrEqual(box(part("footer")).top);
+      behind.blur();
+      window.scrollBy(0, box(behind).top - 10);
+      behind.focus();
+      expect(box(behind).top).toBeGreaterThanOrEqual(box(part("bar")).bottom);
+      behind.blur();
+    }
   });
 
   it("leaves the page where it is when focus comes to something out of sight without asking for a scroll", async () => {
@@ -175,6 +179,19 @@ describe("the footer of OuroScreen's page", () => {
       named(label).focus({ preventScroll: true });
       expect(window.scrollY).toBe(500);
     }
+  });
+
+  it("leaves the page where it is when a person presses a field that is partly behind the bar", async () => {
+    await page.viewport(390, 700);
+    await mount(screen([node("name", "App.Name"), ...rows(0, 40)]));
+    await expect.poll(() => document.documentElement.style.getPropertyValue("scroll-padding-top")).toBe("44px");
+    const field = document.querySelector<HTMLInputElement>("[data-field]")!;
+    window.scrollBy(0, box(field).top - box(part("bar")).bottom + 20);
+    const at = window.scrollY;
+    expect(at).toBeGreaterThan(0);
+    await userEvent.click(field, { position: { x: 20, y: 32 } });
+    expect(document.activeElement).toBe(field);
+    expect(window.scrollY).toBe(at);
   });
 
   it("gives the window its own scroll padding back once the footer or the page goes", async () => {
@@ -265,6 +282,52 @@ describe("the footer of OuroScreen's page", () => {
         keyboard(0);
         keyboard(300);
         expect(window.scrollY === to).toBe(!back || box(field).top >= box(part("bar")).bottom);
+      }
+    });
+
+    it("leaves the page where a person scrolled it when the browser's toolbars go, and follows the field in a much lower window", async () => {
+      await page.viewport(390, 700);
+      await mount(screen([...rows(0, 7), node("name", "App.Name"), ...rows(8, 60)]));
+      await expect.poll(endPadding).toBe(`${part("footer").offsetHeight}px`);
+      await expect.poll(() => document.documentElement.style.getPropertyValue("scroll-padding-top")).toBe("44px");
+      const field = document.querySelector<HTMLInputElement>("[data-field]")!;
+      field.focus();
+      const scroll = async (by: number) => {
+        const scrolled = new Promise((resolve) => window.addEventListener("scroll", resolve, { once: true }));
+        window.scrollBy(0, by);
+        await scrolled;
+      };
+      await scroll(box(field).top - box(part("bar")).bottom + 20);
+      const at = window.scrollY;
+      const height = vi.spyOn(window, "innerHeight", "get");
+      height.mockReturnValue(760);
+      window.dispatchEvent(new Event("resize"));
+      expect(window.scrollY).toBe(at);
+      height.mockReturnValue(400);
+      window.dispatchEvent(new Event("resize"));
+      expect(box(field).top).toBe(box(part("bar")).bottom);
+      height.mockRestore();
+    });
+
+    it("doesn't scroll to what has focus out of sight or outside the page", async () => {
+      await page.viewport(390, 700);
+      await mount(screen([button("share", "Share"), ...rows(0, 40)]));
+      await expect.poll(endPadding).toBe(`${part("footer").offsetHeight}px`);
+      const beside = document.createElement("button");
+      beside.textContent = "Beside";
+      hosts.at(-1)!.append(beside);
+      for (const label of ["Share", "Beside"]) {
+        window.scrollTo(0, 0);
+        named("Share").focus();
+        const scrolled = new Promise((resolve) => window.addEventListener("scroll", resolve, { once: true }));
+        window.scrollTo(0, label === "Share" ? 500 : 5);
+        await scrolled;
+        named("Share").blur();
+        named(label).focus({ preventScroll: true });
+        const at = window.scrollY;
+        keyboard(300);
+        expect(window.scrollY).toBe(at);
+        keyboard(0);
       }
     });
 
