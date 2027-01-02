@@ -335,6 +335,16 @@ describe("DrawingPad picture", () => {
     expect(box.right).toBe(1);
     expect(box.bottom).toBeCloseTo(0.6 + Math.SQRT2 / 40, 3);
   });
+
+  it.each([
+    ["right", [0.5, 0.5], [1.1, 0.5], { left: 0.475, top: 0.475, right: 1, bottom: 0.525 }],
+    ["left", [0.5, 0.5], [-0.1, 0.5], { left: 0, top: 0.475, right: 0.525, bottom: 0.525 }],
+    ["bottom", [0.5, 0.5], [0.5, 1.1], { left: 0.475, top: 0.475, right: 0.525, bottom: 1 }],
+    ["top", [0.5, 0.5], [0.5, -0.1], { left: 0.475, top: 0, right: 0.525, bottom: 0.525 }],
+  ] as const)("keeps a line's round end and full width when it runs off the %s", (_, [x, y], [toX, toY], expected) => {
+    const box = inkBox([{ color: "#000000", points: [{ x, y }, { x: toX, y: toY }] }])!;
+    for (const side of ["left", "top", "right", "bottom"] as const) expect(box[side]).toBeCloseTo(expected[side], 7);
+  });
 });
 
 describe("DrawingPad layout", () => {

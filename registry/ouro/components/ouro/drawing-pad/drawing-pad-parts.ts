@@ -152,9 +152,8 @@ function paintLine(context: CanvasRenderingContext2D, line: DrawingLine, from = 
 /** Clears a square canvas and draws the lines on it. @internal */
 function paintLines(canvas: HTMLCanvasElement, lines: readonly DrawingLine[]): void {
   const context = canvas.getContext("2d")!;
-  context.setTransform(1, 0, 0, 1, 0, 0);
-  context.clearRect(0, 0, canvas.width, canvas.height);
   context.setTransform(canvas.width, 0, 0, canvas.width, 0, 0);
+  context.clearRect(0, 0, 1, 1);
   for (const line of lines) paintLine(context, line);
 }
 
