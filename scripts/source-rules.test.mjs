@@ -584,6 +584,8 @@ test("ungatedHover finds a hover variant with no pointer-fine before it", () => 
   // An object's key (core's fillColors returns one) is no class.
   assert.deepEqual(ungatedHover("return { fill, hover: shade(fill, 8) };"), []);
   assert.deepEqual(ungatedHover('"not-data-disabled:pointer-fine:hover:before:opacity-8 data-hovering:opacity-100 hover"'), []);
+  // A key in an object or a type isn't a class.
+  assert.deepEqual(ungatedHover("{ hover: string }"), []);
 });
 
 test("every hover style is gated on a fine pointer (pointer-fine:hover:), so a tap on a phone leaves no hover state behind", () => {
