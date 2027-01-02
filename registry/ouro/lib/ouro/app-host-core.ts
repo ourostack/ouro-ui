@@ -1,14 +1,14 @@
 import { PRESS_ORIGINS, tooNestedAt, type ComposedNode, type TreeProblem } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { screenTreeProblems, type ScreenCatalog, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-// Vendored from ourostack/ouro-ui-core v1.18.29: dist/hx/ouro-app-host.mts, with its imports read from web's copies by scripts/core-bundle.mts.
+// Vendored from ourostack/ouro-ui-core v1.18.42: dist/hx/ouro-app-host.mts, with its imports read from web's copies by scripts/core-bundle.mts.
 // Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 // The app-host message shapes in docs/decisions/2026-12-29-app-host.md.
 // A preview: it can change without notice until an app has shipped with it on iPhone, Android and the web.
 // It imports only composed.mts and screen.mts, whose checks say what an event and a tree may hold.
 
-export const APP_HOST_VERSION = 2 as const;
+export const APP_HOST_VERSION = 3 as const;
 export const INT64_MIN = -(1n << 63n);
 export const INT64_MAX = (1n << 63n) - 1n;
 export type Timestamp = number | bigint;
@@ -133,22 +133,36 @@ export function stringifyAppHostCase(value: unknown): string {
   return stringify(value, (bytes) => `{"$bytes":${JSON.stringify(btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join("")))}}`);
 }
 
+export interface TimeZone {
+  name: string;
+  from: Timestamp;
+  until: Timestamp;
+  offsetSeconds: number;
+  transitions: { at: Timestamp; offsetSeconds: number }[];
+}
+
 export interface DeviceState {
-  timeZone: string;
+  timeZone: TimeZone;
+  firstDayOfWeek: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   language: string;
   network: "online" | "offline";
   textSize: number;
   reducedMotion: boolean;
+  /** A foldable's hinge is shut, so only its outer screen shows. Left out, a brain takes it as false: the host is older than this field. */
+  foldedShut?: boolean;
 }
 
 export type DeviceChange =
   | { change: "link"; value: string }
   | { change: "push"; value: Json }
   | { change: "back" }
-  | { change: "timeZone" | "language"; value: string }
+  | { change: "timeZone"; value: TimeZone }
+  | { change: "firstDayOfWeek"; value: DeviceState["firstDayOfWeek"] }
+  | { change: "language"; value: string }
   | { change: "network"; value: DeviceState["network"] }
   | { change: "textSize"; value: number }
-  | { change: "reducedMotion"; value: boolean };
+  | { change: "reducedMotion"; value: boolean }
+  | { change: "foldedShut"; value: boolean };
 
 type Envelope = { v: typeof APP_HOST_VERSION; now: Timestamp };
 export type Message =
@@ -167,39 +181,63 @@ export interface JobInputs {
   "file-read": { path: string };
   "file-write": { path: string; bytes: Uint8Array };
   "file-delete": { path: string };
+  /** The files whose path is this folder, a `/` and one more name. Empty: the files whose path has no `/`. */
+  "file-list": { folder: string };
   "setting-read": { key: string };
   "setting-write": { key: string; value: Json };
+  "setting-delete": { key: string };
   "key-read": { key: string };
   "key-write": { key: string; bytes: Uint8Array };
+  "key-delete": { key: string };
   random: { count: number };
   action: { name: string; input: Json };
+  /** The system's share sheet, with words, an https link or both. `subject` is for when it goes as an email. */
+  share: { text?: string; url?: string; subject?: string };
+  /** A text already written, for the person to send. `to` is a number or an email address; left out, the person picks. */
+  compose: { text: string; to?: string; subject?: string };
 }
+/** `sent`: the system says it went. `closed`: nothing was sent. `unknown`: the system can't say, or doesn't, so an app mustn't claim that it went. */
+export const SEND_OUTCOMES = ["sent", "closed", "unknown"] as const;
+export type SendOutcome = (typeof SEND_OUTCOMES)[number];
 export const JOB_ERRORS_BY_KIND = {
   request: ["damaged", "offline", "refused", "timed-out", "cancelled", "unsupported"],
   "file-read": ["missing", "damaged", "locked", "refused", "timed-out", "cancelled", "unsupported"],
   "file-write": ["missing", "damaged", "locked", "refused", "timed-out", "cancelled", "unsupported"],
   "file-delete": ["missing", "locked", "refused", "timed-out", "cancelled", "unsupported"],
+  "file-list": ["damaged", "locked", "refused", "timed-out", "cancelled", "unsupported"],
   "setting-read": ["missing", "damaged", "locked", "refused", "timed-out", "cancelled", "unsupported"],
   "setting-write": ["missing", "damaged", "locked", "refused", "timed-out", "cancelled", "unsupported"],
+  "setting-delete": ["missing", "locked", "refused", "timed-out", "cancelled", "unsupported"],
   "key-read": ["missing", "damaged", "locked", "refused", "timed-out", "cancelled", "unsupported"],
   "key-write": ["missing", "damaged", "locked", "refused", "timed-out", "cancelled", "unsupported"],
+  "key-delete": ["missing", "locked", "refused", "timed-out", "cancelled", "unsupported"],
   random: ["refused", "timed-out", "cancelled", "unsupported"],
   action: ["missing", "damaged", "locked", "offline", "refused", "timed-out", "cancelled", "unsupported"],
+  share: ["refused", "timed-out", "cancelled", "unsupported"],
+  compose: ["refused", "timed-out", "cancelled", "unsupported"],
 } as const satisfies Record<keyof JobInputs, readonly JobError[]>;
 /** The jobs that change the store. The host keeps the lock while one runs, and one that lands moves the store on. */
-export const STORE_JOBS = ["file-write", "file-delete", "setting-write", "key-write"] as const satisfies readonly (keyof JobInputs)[];
+export const STORE_JOBS = ["file-write", "file-delete", "setting-write", "setting-delete", "key-write", "key-delete"] as const satisfies readonly (keyof JobInputs)[];
+/** The jobs that put a page of the system's over the app. One runs at a time, and only while the person is looking at the app's own screen. */
+export const FRONT_JOBS = ["share", "compose"] as const satisfies readonly (keyof JobInputs)[];
 // The job id relates an answer to its kind; these are the successful values for each kind.
 export interface JobResults {
   request: { status: number; headers: Record<string, string>; body: Uint8Array };
   "file-read": Uint8Array;
   "file-write": null;
   "file-delete": null;
+  /** Each file's name, without its folder, in any order. */
+  "file-list": string[];
   "setting-read": Json;
   "setting-write": null;
+  "setting-delete": null;
   "key-read": Uint8Array;
   "key-write": null;
+  "key-delete": null;
   random: Uint8Array;
   action: Json;
+  share: SendOutcome;
+  compose: SendOutcome;
 }
 export type JobAnswer<K extends keyof JobResults> = Envelope & {
   type: "answer";
@@ -313,11 +351,30 @@ const answerValue: Check = (v, p, e) => {
   json(v, p, e);
 };
 
-const device = shape({ timeZone: text, language: text, network: oneOf("online", "offline"), textSize: positive, reducedMotion: bool });
+const offset: Check = (v, p, e) => {
+  if (typeof v !== "number" || !Number.isInteger(v) || Math.abs(v) >= 86400) problem(e, p, "expected whole offset seconds within a day");
+};
+const isTime = (v: unknown): v is number | bigint =>
+  typeof v === "bigint" ? v >= INT64_MIN && v <= INT64_MAX : typeof v === "number" && Number.isSafeInteger(v);
+const timeZone: Check = (v, p, e) => {
+  shape({ name: text, from: time, until: time, offsetSeconds: offset, transitions: array(shape({ at: time, offsetSeconds: offset })) })(v, p, e);
+  if (!object(v) || !isTime(v.from) || !isTime(v.until)) return;
+  if (BigInt(v.from) >= BigInt(v.until)) problem(e, p, "from must be before until");
+  if (!Array.isArray(v.transitions)) return;
+  let previous = BigInt(v.from);
+  for (const [index, transition] of v.transitions.entries()) {
+    if (!object(transition) || !isTime(transition.at)) continue;
+    const at = BigInt(transition.at);
+    if (at <= previous || at >= BigInt(v.until)) problem(e, `${p}.transitions[${index}].at`, "must be ordered strictly inside the interval");
+    previous = at;
+  }
+};
+const firstDayOfWeek = oneOf(1, 2, 3, 4, 5, 6, 7);
+const device = shape({ timeZone, firstDayOfWeek, language: text, network: oneOf("online", "offline"), textSize: positive, reducedMotion: bool }, { foldedShut: bool });
 const envelope = { v: oneOf(APP_HOST_VERSION), now: time };
 const changes: Record<string, Check> = {
-  link: text, push: json, timeZone: text, language: text, network: oneOf("online", "offline"),
-  textSize: positive, reducedMotion: bool,
+  link: text, push: json, timeZone, firstDayOfWeek, language: text, network: oneOf("online", "offline"),
+  textSize: positive, reducedMotion: bool, foldedShut: bool,
 };
 const result: Check = (v, p, e) => {
   if (!object(v)) return problem(e, p, "expected an object");
@@ -333,33 +390,55 @@ const request: Check = (v, p, e) => {
   shape({ url: text, method: text, headers, retryable: bool }, { body: bytes, idempotencyKey: text })(v, p, e);
   if (object(v) && v.retryable === true && !Object.hasOwn(v, "idempotencyKey")) problem(e, `${p}.idempotencyKey`, "required for a retryable request");
 };
+const httpsLink: Check = (v, p, e) => {
+  if (typeof v !== "string" || !/^https:\/\/[^\s/?#]+\S*$/.test(v)) problem(e, p, "expected a whole https address");
+};
+const share: Check = (v, p, e) => {
+  shape({}, { text, url: httpsLink, subject: text })(v, p, e);
+  if (object(v) && !Object.hasOwn(v, "text") && !Object.hasOwn(v, "url")) problem(e, p, "expected text, url or both");
+};
 const jobInputs: Record<keyof JobInputs, Check> = {
   request,
   "file-read": shape({ path: text }),
   "file-write": shape({ path: text, bytes }),
   "file-delete": shape({ path: text }),
+  "file-list": shape({ folder: string }),
   "setting-read": shape({ key: text }),
   "setting-write": shape({ key: text, value: json }),
+  "setting-delete": shape({ key: text }),
   "key-read": shape({ key: text }),
   "key-write": shape({ key: text, bytes }),
+  "key-delete": shape({ key: text }),
   random: shape({ count }),
   action: shape({ name: text, input: json }),
+  share,
+  compose: shape({ text }, { to: text, subject: text }),
 };
 const status: Check = (v, p, e) => {
   if (typeof v !== "number" || !Number.isInteger(v) || v < 100 || v > 599) problem(e, p, "expected an HTTP status");
 };
 const nothing: Check = oneOf(null);
+const fileName: Check = (v, p, e) => { if (typeof v !== "string" || v === "" || v.includes("/")) problem(e, p, "expected a file's name, without its folder"); };
+const fileNames: Check = (v, p, e) => {
+  array(fileName)(v, p, e);
+  if (Array.isArray(v) && new Set(v).size !== v.length) problem(e, p, "duplicate name");
+};
 const jobResults: Record<keyof JobResults, Check> = {
   request: shape({ status, headers, body: bytes }),
   "file-read": bytes,
   "file-write": nothing,
   "file-delete": nothing,
+  "file-list": fileNames,
   "setting-read": json,
   "setting-write": nothing,
+  "setting-delete": nothing,
   "key-read": bytes,
   "key-write": nothing,
+  "key-delete": nothing,
   random: bytes,
   action: json,
+  share: oneOf(...SEND_OUTCOMES),
+  compose: oneOf(...SEND_OUTCOMES),
 };
 const job: Check = (v, p, e) => {
   if (!object(v)) return problem(e, p, "expected an object");

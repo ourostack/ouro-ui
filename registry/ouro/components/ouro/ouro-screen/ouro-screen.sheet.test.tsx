@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -6,6 +7,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode, type ScreenCatalog, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import coreCases from "../../../../../test/fixtures/a2ui/screen/screens.cases.json?raw";
 
 const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 const button = (id: string, label: string) => node(id, "Screen.Button", { label });
@@ -220,6 +222,53 @@ describe("OuroScreen's sheet", () => {
   });
 });
 
+describe("a field in OuroScreen's sheet", () => {
+  const field = (text = "", edit = "0") => sheetNode({}, [node("name", "Screen.TextField", { label: "Name", text, edit })]);
+  const input = () => page.getByRole("textbox", { name: "Name" });
+
+  it("sends its last words before the sheet closes, and starts again from the tree the next time it opens", async () => {
+    const told = vi.fn();
+    await mount(<App open sheet={field()} told={told} />);
+    await settled();
+    await userEvent.fill(input(), "Maya");
+    await press("Close");
+    await gone();
+    expect(told.mock.calls.map(([{ id, event, value }]) => [id, event, value?.text])).toEqual([["name", "change", "Maya"], ["sheet", "close", undefined]]);
+    await press("Draw your own");
+    await settled();
+    await expect.element(input()).toHaveValue("");
+  });
+
+  it("takes no more words while the sheet slides away, and hands over its focus", async () => {
+    const onEvent = vi.fn(() => screen());
+    const shown = (...sheets: ComposedNode[]) => <OuroScreen catalog={catalog} tree={screen(...sheets)} onProblems={() => {}} onEvent={onEvent} />;
+    const { render } = await mount(shown(field("Maya", "1")));
+    await settled();
+    const control = input().element() as HTMLInputElement;
+    control.focus();
+    const failed = vi.fn((event: ErrorEvent) => event.preventDefault());
+    window.addEventListener("error", failed);
+    try {
+      await render(shown());
+      expect(control.isConnected).toBe(true);
+      await act(async () => {
+        control.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+        control.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(control, "Late");
+        control.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        control.blur();
+      });
+      await gone();
+      expect(failed).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("error", failed);
+    }
+    expect(onEvent).not.toHaveBeenCalled();
+    await render(shown(field("Ana", "1")));
+    await expect.element(input()).toHaveValue("Ana");
+  });
+});
+
 describe("OuroScreen's drawing pad", () => {
   const padSheet = (props: ComposedNode["props"] = {}, id = "drawing-1") => sheetNode({ height: "full" }, [node(id, "Screen.DrawingPad", { label: "Draw a reaction", doneLabel: "Send", ...props })]);
   const paper = () => document.querySelector<HTMLCanvasElement>("canvas")!;
@@ -329,5 +378,75 @@ describe("OuroScreen's drawing pad", () => {
     await mount(<App open catalog={screenCatalog({})} sheet={padSheet()} />);
     await settled();
     expect(count()).toBe("No lines");
+  });
+});
+
+type Problem = { path: string; message: string };
+// Parsed here: one of its trees is nested deeper than Vite reads JSON.
+const core = JSON.parse(coreCases) as {
+  parts: Parameters<typeof screenCatalog>[0];
+  screens: Record<string, ComposedNode>;
+  trees: { why: string; tree: ComposedNode; problems: Problem[] }[];
+  events: { why: string; screen: string; drawn?: string; event: ScreenEventMessage; problems: Problem[] }[];
+};
+// From its text, as some of the trees aren't well formed.
+const componentsIn = (tree: ComposedNode): string[] => [...JSON.stringify(tree).matchAll(/"component":"([^"]*)"/g)].map(([, name]) => name!);
+/** The parts these cases hold that OuroScreen draws by itself. */
+const drawn = new Set(["Screen.Page", "Screen.Sheet", "Screen.DrawingPad", "Screen.Button", "Screen.TextField", "Heading", "Text"]);
+const isOurs = (tree: ComposedNode) => {
+  const parts = componentsIn(tree);
+  return parts.some((part) => part === "Screen.Sheet" || part === "Screen.DrawingPad") && parts.every((part) => drawn.has(part));
+};
+
+describe("core's cases with a sheet or a drawing pad", () => {
+  const trees = core.trees.filter(({ tree }) => isOurs(tree));
+  const allIn = (tree: ComposedNode): ComposedNode[] => [tree, ...tree.children.flatMap(allIn)];
+
+  it.each(trees.filter(({ problems }) => !problems.length))("draws: $why", async ({ tree }) => {
+    const onProblems = vi.fn();
+    await mount(<OuroScreen catalog={screenCatalog(core.parts)} tree={tree} onEvent={() => tree} onProblems={onProblems} />);
+    await settled();
+    expect(onProblems).not.toHaveBeenCalled();
+    for (const { component, props: p } of allIn(tree)) {
+      if (component === "Screen.Sheet") await expect.element(page.getByRole("dialog", { name: p.title as string, exact: true })).toBeInTheDocument();
+      if (component === "Screen.DrawingPad") expect(page.getByRole("group", { name: p.label as string, exact: true }).element().querySelector("canvas")).not.toBe(null);
+    }
+  });
+
+  it.each(trees.filter(({ problems }) => problems.length))("refuses: $why", async ({ tree, problems }) => {
+    const onProblems = vi.fn();
+    await mount(<OuroScreen catalog={screenCatalog(core.parts)} tree={tree} onEvent={() => tree} onProblems={onProblems} />);
+    expect(onProblems.mock.calls).toEqual([[problems]]);
+    expect(dialog()).toBe(null);
+  });
+
+  // The kit always sends a picture, so the case without one is core's alone.
+  const events = core.events.filter(({ screen: newest, drawn: seen = newest, event, problems }) => isOurs(core.screens[seen]!) && componentsIn(core.screens[newest]!).every((part) => drawn.has(part)) && ["press", "close", "done"].includes(event.event) && problems[0]?.path !== "/value/picture");
+
+  it.each(events)("$why", async ({ screen: newest, drawn: seen = newest, event, problems }) => {
+    const own = screenCatalog(core.parts);
+    const onEvent = vi.fn<(event: ScreenEventMessage) => ComposedNode>(() => core.screens[newest]!);
+    const shown = (name: string) => <OuroScreen catalog={own} tree={core.screens[name]!} onProblems={() => {}} onEvent={onEvent} />;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(shown(seen)));
+    await settled();
+    const label = allIn(core.screens[seen]!).find(({ id }) => id === event.id)!.props.label as string;
+    if (event.event === "done") {
+      const canvas = document.querySelector("canvas")!;
+      const box = canvas.getBoundingClientRect();
+      await act(async () => {
+        for (const type of ["pointerdown", "pointerup"]) canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 78, clientX: box.left + 50, clientY: box.top + 50 }));
+      });
+    }
+    await act(async () => {
+      named(event.event === "press" ? label : event.event === "close" ? "Close" : "Done").click();
+      // The app publishes the newest screen before the event's turn.
+      flushSync(() => root.render(shown(newest)));
+    });
+    const sent = onEvent.mock.calls.map(([{ id, event: name }]) => ({ id, event: name }));
+    expect(sent).toEqual(problems.length ? [] : [{ id: event.id, event: event.event }]);
   });
 });

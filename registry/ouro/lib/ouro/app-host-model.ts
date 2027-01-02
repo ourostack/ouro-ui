@@ -62,6 +62,8 @@ type ReplyValue = AnyObject & {
 export interface AppHostProtocol {
   version: number;
   storeJobs: readonly string[];
+  /** The jobs that put a page of the system's over the app. */
+  frontJobs: readonly string[];
   jobKinds: readonly string[];
   makeCatalog(parts?: Record<string, unknown>): unknown;
   checkMessage(value: unknown, originatingJob?: unknown): string[];
@@ -157,6 +159,7 @@ const callIsBusy = (host: AppHostModel, id: string): boolean =>
 const isLife = (message: HostMessage): message is LifeMessage =>
   message.type === "life";
 const isStoreJob = (job: JobRecord, protocol: AppHostProtocol): boolean => protocol.storeJobs.includes(job.kind);
+const isFrontJob = (job: JobRecord, protocol: AppHostProtocol): boolean => protocol.frontJobs.includes(job.kind);
 const finished = (host: AppHostModel): boolean => ["closing", "stopped", "fallback"].includes(host.phase);
 const closing = (host: AppHostModel): boolean =>
   [host.active, ...host.queue].some((item) => said(item, "state") === "closing");
@@ -684,9 +687,11 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
       job: clone(job), generation: host.generation, status: "running",
       holdsLock: isStoreJob(job, protocol) || host.backWork,
     };
+    const pageIsOpen = host.jobs.some((other) => other.status === "running" && isFrontJob(other.job, protocol));
     host.jobs.push(item);
     const refusal: string | null =
       !protocol.jobKinds.includes(job.kind) && !(job.kind.startsWith("App.") && host.capabilities.includes(job.kind)) ? "unsupported"
+      : isFrontJob(job, protocol) && (!host.inForeground || host.inUsePage || pageIsOpen) ? "refused"
       : isStoreJob(job, protocol) && host.lock !== "held" ? "locked"
       : isClosingReply && job.finish !== true && !isStoreJob(job, protocol) ? "cancelled"
       : null;
@@ -720,7 +725,8 @@ function takeReply(host: AppHostModel, raw: unknown, now: Timestamp, effects: Ef
 
   if (isClosingReply) {
     for (const item of host.jobs) {
-      if (item.status === "running" && item.job.finish !== true && !isStoreJob(item.job, protocol)) haltJob(host, item, effects, null, protocol);
+      const goesOn = isStoreJob(item.job, protocol) || (item.job.finish === true && !isFrontJob(item.job, protocol));
+      if (item.status === "running" && !goesOn) haltJob(host, item, effects, null, protocol);
     }
     clearWaitingEvents(host, effects);
     preserveWaitingCalls(host, effects);
@@ -830,8 +836,8 @@ function inputProblems(input: AppHostInput, protocol: AppHostProtocol): string[]
   }
   if (input.type === "brain-fault" || input.type === "clock") return protocol.checkMessage(input.start);
   if (input.type === "message") {
-    if (input.message.type !== "life" && input.message.type !== "device") {
-      return ["message.type: only external life and device messages are accepted"];
+    if (!["life", "device", "wake"].includes(input.message.type)) {
+      return ["message.type: only external life, device and wake messages are accepted"];
     }
     if (said(input.message, "change") === "back") return ["message: back is an input of its own"];
     const problems = protocol.checkMessage(input.message);

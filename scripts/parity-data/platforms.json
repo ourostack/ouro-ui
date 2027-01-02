@@ -165,8 +165,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.32.0",
-    "commit": "fc2d50cc675c9de3d9bd6b66454f3b91cdfde594",
+    "tag": "v0.34.0",
+    "commit": "4a5bc94e75ad746c2ff9c49390df8a861bbdb375",
     "components": [
       {
         "name": "OuroBadge",
@@ -211,6 +211,10 @@
       {
         "name": "OuroField",
         "web": "field"
+      },
+      {
+        "name": "OuroIdeasBoard",
+        "web": "ideas-board"
       },
       {
         "name": "OuroItem",
@@ -318,8 +322,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.30.0",
-    "commit": "8bb12dcd361d0498506fa4f92d8ead1a5f356b99",
+    "tag": "v0.35.0",
+    "commit": "6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f",
     "components": [
       {
         "name": "OuroBadge",
@@ -332,6 +336,10 @@
       {
         "name": "OuroCard",
         "web": "card"
+      },
+      {
+        "name": "OuroCentered",
+        "web": "centered"
       },
       {
         "name": "OuroCheckbox",
@@ -464,6 +472,10 @@
       {
         "name": "OuroTextField",
         "web": "text-field"
+      },
+      {
+        "name": "OuroTwoPages",
+        "web": "two-pages"
       },
       {
         "name": "OuroUpdateSurface",
