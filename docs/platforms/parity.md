@@ -16,7 +16,7 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Android:** [ourostack/ouro-ui-android v0.34.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.34.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.34.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.35.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.35.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.36.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.36.0")
 
 Web claims mapped: 12 of 20.[^matrix]
 
@@ -121,7 +121,7 @@ Windows claims mapped: 12 of 20.[^matrix]
 | [navigation-menu](https://ui.ouroboros.bot/docs/navigation-menu/) | `navigation-menu` | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header | Doesn't apply: it opens panels of links from a website's header |
 | [navigation-rail](https://ui.ouroboros.bot/docs/navigation-rail/) | `navigation-rail` | Not built yet | Not built yet | Not built yet |
 | [number-field](https://ui.ouroboros.bot/docs/number-field/) | `number-field` | Not built yet | Not built yet | Not built yet |
-| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | Not built yet |
+| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | `OuroOtpField` |
 | [ouro-mcp-app](https://ui.ouroboros.bot/docs/ouro-mcp-app/) | `ouro-mcp-app` | Doesn't apply: it is a web view an MCP host frames | Doesn't apply: it is a web view an MCP host frames | Doesn't apply: it is a web view an MCP host frames |
 | [ouro-screen](https://ui.ouroboros.bot/docs/ouro-screen/) | `ouro-screen` | Not built yet | Not built yet | Not built yet |
 | page | Not built yet | Not built yet | `OuroPage` | `OuroPage` |
@@ -244,6 +244,8 @@ The pieces parts are made from. A platform has a piece when its own tests run co
 
 The parts web has that another platform hasn't built yet, in the order to build them: first a part one of our products uses on web and needs on a platform it also has an app on, then the parts more of our products use.[^needs] The list below is filled in when the site is built.[^needs-pages]
 
+A daily workflow keeps an issue in each kit for the parts an app needs there now.[^needs-daily] A part of an app's own screen (core's `Screen.*`) counts as needed when an app's shared pages use it on a platform whose kit can't draw it. Its issue names those pages and goes first.[^needs-screens]
+
 <!-- part-needs:start (filled in by node scripts/part-needs.mjs --render when the site is built) -->
 
 [See the list on the site](https://ui.ouroboros.bot/docs/platforms/parity/#what-to-build-next).
@@ -277,6 +279,8 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 [^no-results]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
 [^foundations]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a platform has a piece when its own test loads the shared cases, and a source name is no proof) verify:testExists(scripts/parity-matrix.test.mjs::the pieces table says which platforms run a piece's shared cases)
 [^needs]: scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a part an app needs now comes first, then the parts more products use, then the later in web's order)
+[^needs-daily]: .github/workflows/part-needs.yml verify:fileLine(.github/workflows/part-needs.yml, /- cron: "43 6 \* \* \*"/)
+[^needs-screens]: scripts/screen-parts.mjs; scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a screen part an app waits for gets an issue that names the pages, or its open issue says so and goes first)
 [^needs-pages]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages fills in what to build next from the newest adoption ledger, before the site builds)
 [^exports]: scripts/gen-docs.test.mjs verify:testExists(scripts/gen-docs.test.mjs::an export with no @group, or an unknown one, fails the generator with the fix) verify:testExists(scripts/gen-docs.test.mjs::a component doc has purpose, import, example, props, and use-instead guidance)
 [^windows]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::Windows's components are the Ouro<Name> controls that derive from a XAML control, under web's name)
