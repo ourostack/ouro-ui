@@ -87,7 +87,9 @@ export interface ComposerQuote {
 /**
  * A format Composer applies to the selected text, as light Markdown: `bold` (`**`), `italic`
  * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks, `bullets`,
- * `numbers` and `quote` mark its lines, `codeBlock` fences them, and `link` makes them a link: the rich editor asks for its address in a field, and a plain composer selects the address to write over.
+ * `numbers` and `quote` mark its lines, and `link` makes them a link: the rich editor asks for its address in a field, and a plain composer selects the address to write over.
+ * `codeBlock` fences the selected words in a plain composer, and puts every line they are on in a code block in the rich editor.
+ * @claim "puts every line they are on in a code block in the rich editor" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > toggles %s on the selected rich lines, keeps the selection and sends the displayed blocks)
  */
 export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock" | "link";
 

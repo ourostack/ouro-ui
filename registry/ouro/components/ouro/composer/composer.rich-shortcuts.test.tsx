@@ -111,4 +111,62 @@ describe("Composer rich shortcuts", () => {
     await expect.poll(() => editor.textContent).toBe("a - b");
     expect(editor.querySelector("ul")).toBeNull();
   });
+
+  it("keeps the caret in the code when a fence and a space are typed in front of words, and reports each key once", async () => {
+    const seen: string[] = [];
+    const inputs: boolean[] = [];
+    const editor = await render(rich({ defaultValue: "one\ntwo", onValueChange: (value: string) => seen.push(value) }));
+    editor.addEventListener("input", () => inputs.push(editor.querySelector("code") !== null));
+    editor.focus();
+    await act(async () => {});
+    await act(async () => (editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(0, 0));
+    // A backtick may end a shortcut, so the box waits to see; these end none, and each is still reported, with one input event.
+    await userEvent.keyboard("``");
+    await expect.poll(() => seen).toEqual(["\\`one\ntwo", "\\`\\`one\ntwo"]);
+    expect(inputs).toEqual([false, false]);
+    await userEvent.keyboard("` ");
+    await expect.poll(() => seen.slice(2)).toEqual(["\\`\\`\\`one\ntwo", "```\none\n```\n\ntwo"]);
+    // The code block came after the browser's event for the space, so the page hears of it too.
+    expect(inputs.at(-1)).toBe(true);
+    await userEvent.keyboard("X");
+    await expect.poll(() => seen.at(-1)).toBe("```\nXone\n```\n\ntwo");
+  });
+
+  it("tells the page once of each key when a list shortcut leaves the Markdown as typed", async () => {
+    const seen: string[] = [];
+    let inputs = 0;
+    const editor = await render(rich({ defaultValue: "one", onValueChange: (value: string) => seen.push(value) }));
+    editor.addEventListener("input", () => (inputs += 1));
+    editor.focus();
+    await act(async () => {});
+    await act(async () => (editor as HTMLElement & { setSelectionRange: (start: number, end: number) => void }).setSelectionRange(0, 0));
+    await userEvent.keyboard("- ");
+    await expect.poll(() => editor.querySelector("ul > li")?.textContent).toBe("one");
+    await expect.poll(() => seen.at(-1)).toBe("- one");
+    expect(seen.filter((value) => value === "- one")).toHaveLength(1);
+    expect(inputs).toBe(2);
+  });
+
+  it("reports and sends the closing colon of a token when there is no emoji catalogue", async () => {
+    const seen: string[] = [];
+    const sent: string[] = [];
+    const editor = await render(rich({ onValueChange: (value: string) => void seen.push(value), onSend: (text: string) => void sent.push(text) }));
+    editor.focus();
+    await userEvent.keyboard(":nope:");
+    await expect.poll(() => seen).toEqual([":", ":n", ":no", ":nop", ":nope", ":nope:"]);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => sent).toEqual([":nope:"]);
+  });
+
+  it("reports nothing when the app's own value ends in a character that can end a shortcut", async () => {
+    const seen: string[] = [];
+    const props = { onValueChange: (value: string) => void seen.push(value) };
+    const editor = await render(rich({ ...props, value: "x" }));
+    editor.focus();
+    await act(async () => {});
+    await act(async () => roots[0].render(rich({ ...props, value: "x_" })));
+    await expect.poll(() => editor.textContent).toBe("x_");
+    await act(async () => {});
+    expect(seen).toEqual([]);
+  });
 });

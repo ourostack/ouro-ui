@@ -133,17 +133,6 @@ it("ignores rich list and link formatting in a read-only editor", async () => {
   expect(document.querySelector("[data-ouro-composer-link]")).toBeNull();
 });
 
-it.each(["quote", "codeBlock"] as const)("keeps the words and the selection when a rich editor is asked for %s, which it has no format for", async (format) => {
-  const handle = createRef<ComposerEditor>();
-  const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A **little** light" onSend={() => {}} />);
-  await act(async () => editor.focus());
-  await select(editor, ["little", 0], ["little", 6]);
-  const before = editor.innerHTML;
-  await act(async () => handle.current!.format(format));
-  expect(editor.innerHTML).toBe(before);
-  expect(selected()).toEqual(["little", 0, "little", 6]);
-});
-
 it("anchors link entry to the selected rich text and links that selection", async () => {
   const handle = createRef<ComposerEditor>();
   const { editor, host } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="A little light" onSend={() => {}} />);

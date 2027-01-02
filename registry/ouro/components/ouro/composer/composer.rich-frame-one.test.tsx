@@ -493,6 +493,33 @@ describe("Composer rich mode, its box before the editor binds", () => {
     vi.useRealTimers();
   });
 
+  it.each(["quote", "codeBlock"] as const)("replays early rich %s formatting across the text typed before binding", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const host = draw({ editorRef: handle, defaultValue: "one\ntwo" });
+    const box = boxOf(host);
+    box.focus();
+    box.setSelectionRange(5, 5);
+    flushSync(() => handle.current!.format(format));
+    flushSync(() => document.execCommand("insertText", false, "X"));
+    await expect.poll(() => bound(box)).toBe(true);
+    expect(box.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("tXwo");
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 6]);
+    await userEvent.keyboard("Y");
+    await expect.poll(() => box.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("tXYwo");
+  });
+
+  it.each(["quote", "codeBlock"] as const)("replays early rich %s formatting on every line put in before binding", async (format) => {
+    const handle = createRef<ComposerEditor>();
+    const box = boxOf(draw({ editorRef: handle, defaultValue: "one\ntwo" }));
+    box.focus();
+    box.setSelectionRange(5, 5);
+    flushSync(() => handle.current!.format(format));
+    flushSync(() => handle.current!.insert("X\nY"));
+    await expect.poll(() => bound(box)).toBe(true);
+    expect(box.querySelector(format === "quote" ? "blockquote" : "code")?.textContent).toBe("tXYwo");
+    expect([box.selectionStart, box.selectionEnd]).toEqual([8, 8]);
+  });
+
   it("replays early formatting pressed before the editor binds across words typed since, keeping the mark active, and skips read-only boxes", async () => {
     const mod = isApple() ? { metaKey: true } : { ctrlKey: true };
     const seen: string[] = [];

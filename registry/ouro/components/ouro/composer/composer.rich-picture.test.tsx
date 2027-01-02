@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
-import { type ReactNode } from "react";
+import { createRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
-import { $getRoot, $nodesOfType, type LexicalEditor } from "lexical";
+import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
+import { $createParagraphNode, $createTextNode, $getRoot, $nodesOfType, type ElementNode, type LexicalEditor } from "lexical";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const png = () => new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "dot.png", { type: "image/png" });
 
-function pasteFile(editor: Element, file: File) {
+function pasteFile(editor: Element, ...files: File[]) {
   const data = new DataTransfer();
-  data.items.add(file);
+  files.forEach((file) => data.items.add(file));
   editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
 }
 
@@ -458,5 +458,115 @@ describe("Composer pictures", () => {
     await act(async () => paste([png()], "TEXT"));
     await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
     expect(editor.textContent).not.toContain("TEXT");
+  });
+
+  it.each([
+    ["on a line that becomes code before the app accepts it", "one", true],
+    ["into code that was already there", "```\none\n```", false],
+  ])("sends a picture pasted %s, on a line below the code", async (_, value, formats) => {
+    let answer!: (address: string) => void;
+    const accepted = new Promise<string>((resolve) => (answer = resolve));
+    const handle = createRef<ComposerEditor>();
+    const onChange = vi.fn();
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} editorRef={handle} onValueChange={onChange} onPicturesChange={onPictures} acceptPicture={() => accepted} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    await act(async () => pasteFile(editor, png()));
+    if (formats) await act(async () => handle.current!.format("codeBlock"));
+    await act(async () => answer("https://example.com/a.png"));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("```\none\n```\n\n![](https://example.com/a.png#ouro=1x1)");
+    expect(editor.querySelector("code [data-ouro-picture]")).toBeNull();
+    expect(onPictures.mock.lastCall![0]).toHaveLength(1);
+  });
+
+  it.each([
+    ["one paste, into code", "```\none\n```", [2], false],
+    ["two pastes, into code", "```\none\n```", [1, 1], false],
+    ["one paste, on a line that becomes code first", "one", [2], true],
+  ] as const)("keeps two pictures in the order they came below the code: %s", async (_, value, pastes, formats) => {
+    let answer!: () => void;
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    const names = ["a", "b"];
+    const handle = createRef<ComposerEditor>();
+    const onChange = vi.fn();
+    const accept = async () => {
+      await asked;
+      return `https://example.com/${names.shift()}.png`;
+    };
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} editorRef={handle} onValueChange={onChange} acceptPicture={accept} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    for (const count of pastes) await act(async () => pasteFile(editor, ...Array.from({ length: count }, png)));
+    if (formats) await act(async () => handle.current!.format("codeBlock"));
+    await act(async () => answer());
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("```\none\n```\n\n![](https://example.com/a.png#ouro=1x1)![](https://example.com/b.png#ouro=1x1)");
+    expect([...editor.querySelectorAll("[data-ouro-picture] img")].map((image) => image.getAttribute("src")?.match(/\w\.png/)?.[0])).toEqual(["a.png", "b.png"]);
+    await userEvent.keyboard("X");
+    await expect.poll(() => editor.querySelector("code")?.textContent).toBe("oneX");
+  });
+
+  it.each([
+    ["an empty line", ""],
+    ["a line of words", "words"],
+    ["a picture with words after it", "![](https://example.com/z.png) words"],
+    ["words with another picture under them", "words\n![](https://example.com/z.png)"],
+    ["an empty code block with a picture of its own", "```\n```\n![](https://example.com/z.png)"],
+  ])("gives a picture added to code a line of its own above %s", async (_, next) => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={next.includes("!") ? `\`\`\`\none\n\`\`\`\n${next}` : "```\none\n```"} onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement & { __lexicalEditor: LexicalEditor; setSelectionRange: (start: number, end: number) => void }>("[data-ouro-composer-editor]")!;
+    // Focus puts the caret at the end once it settles, so wait for that before placing it.
+    await act(async () => editor.focus());
+    if (!next.includes("!"))
+      await act(async () => editor.__lexicalEditor.update(() => {
+        $getRoot().append($createParagraphNode().append(...(next ? [$createTextNode(next)] : [])));
+        ($getRoot().getFirstChildOrThrow() as ElementNode).selectEnd();
+      }, { discrete: true }));
+    else await act(async () => editor.setSelectionRange(3, 3));
+    const lines = editor.children.length;
+    const last = editor.lastElementChild!.textContent;
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => editor.children.length).toBe(lines + 1);
+    expect(editor.children[1]!.querySelectorAll("[data-ouro-picture]")).toHaveLength(1);
+    expect(editor.children[1]!.textContent).toBe("");
+    expect(editor.lastElementChild!.textContent).toBe(last);
+  });
+
+  const addresses = (editor: Element) => [...editor.querySelectorAll("[data-ouro-picture] img")].map((image) => image.getAttribute("src")?.match(/\w\.png/)?.[0]);
+
+  it.each([
+    ["one picture", "```\none\n```\n\n![](https://example.com/a.png)", ["a.png", "z.png"]],
+    ["pictures on two lines", "```\none\n```\n\n![](https://example.com/a.png)\n![](https://example.com/b.png)", ["a.png", "b.png", "z.png"]],
+  ])("adds a picture to code after %s of a draft that was read back in", async (_, value, order) => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} onValueChange={onChange} acceptPicture={async () => "https://example.com/z.png"} />);
+    const editor = screen.container.querySelector<HTMLElement & { setSelectionRange: (start: number, end: number) => void }>("[data-ouro-composer-editor]")!;
+    await act(async () => editor.focus());
+    await act(async () => editor.setSelectionRange(3, 3));
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => addresses(editor)).toEqual(order);
+    expect((onChange.mock.lastCall![0] as string).match(/\w\.png/g)).toEqual(order);
+  });
+
+  it.each([
+    ["typing its opening backticks", "one ![](https://example.com/a.png)\n![](https://example.com/b.png)", 0, "``` "],
+    ["Backspace at the start of the picture's line", "```\none\n```\n![](https://example.com/a.png)\n![](https://example.com/b.png)", 1, "{Backspace}"],
+    ["Delete at the end of the code", "```\none\n```\n![](https://example.com/a.png)\n![](https://example.com/b.png)", -1, "{Delete}"],
+  ] as const)("keeps the order of a draft's pictures when one is taken into code by %s", async (_, value, line, keys) => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue={value} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement & { __lexicalEditor: LexicalEditor }>("[data-ouro-composer-editor]")!;
+    await act(async () => editor.focus());
+    await act(async () => editor.__lexicalEditor.update(() => {
+      const block = $getRoot().getChildAtIndex(Math.max(line, 0)) as ElementNode;
+      if (line < 0) block.selectEnd();
+      else block.select(0, 0);
+    }, { discrete: true }));
+    await userEvent.keyboard(keys);
+    // The caret is in the code, so a letter typed there shows the key before it is done.
+    await userEvent.keyboard("X");
+    await expect.poll(() => editor.querySelector("code")?.textContent).toContain("X");
+    expect(addresses(editor)).toEqual(["a.png", "b.png"]);
+    expect((onChange.mock.lastCall![0] as string).match(/\w\.png/g)).toEqual(["a.png", "b.png"]);
   });
 });

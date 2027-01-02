@@ -1,13 +1,13 @@
 "use client";
 
-import { $isCodeNode, CodeNode } from "@lexical/code-core";
+import { $createCodeNode, $isCodeNode, CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
 import { $createListItemNode, $createListNode, $isListItemNode, $isListNode, ListItemNode, ListNode, registerList, type ListType } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $createQuoteNode, $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
-import { $findMatchingParent } from "@lexical/utils";
-import { $addUpdateTag, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
+import { $findMatchingParent, $splitNode } from "@lexical/utils";
+import { $addUpdateTag, $copyNode, $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $getPreviousSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, CLEAR_HISTORY_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, INDENT_CONTENT_COMMAND, OUTDENT_CONTENT_COMMAND, KEY_DOWN_COMMAND, KEY_TAB_COMMAND, createEditor, FOCUS_COMMAND, INPUT_COMMAND, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, SELECTION_CHANGE_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $createTabNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
 import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
@@ -27,7 +27,7 @@ export type { RichEditorHandle, RichEditorProps, RichKeys };
 
 /** What Composer drives the rich editor with. @internal */
 interface RichEditorHandle {
-  /** Applies a mark to the selection (or the given offset range, keeping the mark active at its end), or takes it away when the selection has it already. */
+  /** Applies a format to the selection or the given offset range, or takes it away when the selection has it already. */
   format: (format: ComposerFormat, range?: { start: number; end: number }) => void;
   /** Puts text or Markdown in place of the selection. */
   insert: (text: string, options?: { format?: "text" | "markdown" }) => void;
@@ -506,9 +506,19 @@ const MENTION: TextMatchTransformer = {
   type: "text-match",
 };
 
-const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK, LINK_WORDS];
+// A private-use character put in front of a code block as it is written, so its first line is told from a line of words that starts with backticks. `separateBlocks` takes it off.
+const CODE_MARKER = "\uE002";
+const MARKED_CODE: typeof CODE = {
+  ...CODE,
+  export: (node, children) => {
+    const written = CODE.export!(node, children);
+    return written && `${CODE_MARKER}${written}`;
+  },
+};
 
-const markCommands: Partial<Record<ComposerFormat, TextFormatType>> = { bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", code: "code" };
+const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, MARKED_CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK, LINK_WORDS];
+
+const markCommands: Record<Exclude<ComposerFormat, "bullets" | "numbers" | "quote" | "codeBlock" | "link">, TextFormatType> = { bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", code: "code" };
 
 // What a change from the app, rather than the person, carries, so the editor does not report it back.
 // Stryker disable next-line StringLiteral: the tag is only compared with itself, so any other name reads the same.
@@ -599,30 +609,10 @@ function $joinLines([first, ...rest]: ElementNode[], selection: RangeSelection) 
 }
 // Nothing but spaces, or the zero-width ones the draft is written without, which Markdown reads as a blank line.
 const $isBlank = (block: ElementNode) => block.getChildren().every((node) => $isTextNode(node) && /^[\s\u200b]*$/.test(node.getTextContent()));
-// Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
-// change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
-// the selection doesn't touch keeps its type and its place, and each block of words is moved, not copied, so the selection stays.
-// A code block's text is what it says, so it takes no markers.
-function $toggleList(list: ListType) {
-  const selection = $rangeOrEnd();
-  const touching = selection.getNodes();
-  const inCode = touching.filter((node) => $findMatchingParent(node, $isCodeNode));
-  if (inCode.length && touching.every((node) => $isElementNode(node) || inCode.includes(node))) return;
-  const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isCodeNode(block)).map((block) => $splitLines(block, selection));
-  const nodes = selection.getNodes();
-  const blocks = $getRoot().getChildren() as ElementNode[];
-  const lines = blocks.flatMap((block) => $draftLines(block));
-  const touched = lines.filter(({ block }) => !$isCodeNode(block) && nodes.some((node) => block.is(node) || block.isParentOf(node)));
-  const end = selection.isBackward() ? selection.anchor : selection.focus;
-  // A selection that ends before a line's first letter ends on the line above it.
-  if (touched.length > 1 && end.offset === 0) {
-    const last = touched.at(-1)!.block;
-    if ([last, last.getFirstDescendant()].some((node) => end.getNode().is(node))) touched.pop();
-  }
-  // A blank line between the selected ones gets no marker.
-  const written = touched.filter((line) => line.list || !$isBlank(line.block));
-  const chosen = new Set(written.length ? written : touched);
-  const off = [...chosen].every((line) => line.list === list);
+// Writes lists again from the draft's lines, each in a list of the type `typeOf` gives it. An item it gives none leaves
+// its list for a block that `$made` makes, and the items around it keep their numbers. A list given as a line stays as it is.
+function $rebuildLists(lines: DraftLine[], typeOf: (line: DraftLine) => ListType | undefined, $made: () => ElementNode, selection: RangeSelection) {
+  const before = $getRoot().getChildren().filter((block) => $isListNode(block) && !lines.some((line) => line.block.is(block)));
   // The lists being written, outermost first, each with the depth its lines had. One whose parent has left the list moves out
   // with it, since Markdown reads an indented item under no parent as text or code.
   const open: { node: ListNode; depth: number }[] = [];
@@ -630,10 +620,10 @@ function $toggleList(list: ListType) {
   let next: number | undefined;
   for (const line of lines) {
     const { depth } = line;
-    const type = !chosen.has(line) ? line.list : off ? undefined : list;
+    const type = typeOf(line);
     if (!type) {
       open.length = 0;
-      const block = line.list ? $recast(line.block, $createParagraphNode(), selection) : line.block;
+      const block = line.list ? $recast(line.block, $made(), selection) : line.block;
       if (!$isParagraphNode(block) || !$isBlank(block)) next = undefined;
       $getRoot().append(block);
       continue;
@@ -656,7 +646,32 @@ function $toggleList(list: ListType) {
     node.append(line.list ? line.block : $recast(line.block, $createListItemNode(), selection));
     if (open.length === 1) next = type === "number" ? next! + 1 : undefined;
   }
-  blocks.filter($isListNode).forEach((emptied) => emptied.remove());
+  before.forEach((emptied) => emptied.remove());
+}
+// Puts the lines the selection touches in a list, or takes them out when each is in one of that type already. Lexical's own commands
+// change every item of the list the selection is in, so the draft's lists are built again from its lines instead: each line
+// the selection doesn't touch keeps its type and its place, and each block of words is moved, not copied, so the selection stays.
+// A code block's text is what it says, so it takes no markers.
+function $toggleList(list: ListType) {
+  const selection = $rangeOrEnd();
+  const touching = selection.getNodes();
+  const inCode = touching.filter((node) => $findMatchingParent(node, $isCodeNode));
+  if (inCode.length && touching.every((node) => $isElementNode(node) || inCode.includes(node))) return;
+  const split = ($getRoot().getChildren() as ElementNode[]).filter((block) => !$isCodeNode(block)).map((block) => $splitLines(block, selection));
+  const nodes = selection.getNodes();
+  const lines = ($getRoot().getChildren() as ElementNode[]).flatMap((block) => $draftLines(block));
+  const touched = lines.filter(({ block }) => !$isCodeNode(block) && nodes.some((node) => block.is(node) || block.isParentOf(node)));
+  const end = selection.isBackward() ? selection.anchor : selection.focus;
+  // A selection that ends before a line's first letter ends on the line above it.
+  if (touched.length > 1 && end.offset === 0) {
+    const last = touched.at(-1)!.block;
+    if ([last, last.getFirstDescendant()].some((node) => end.getNode().is(node))) touched.pop();
+  }
+  // A blank line between the selected ones gets no marker.
+  const written = touched.filter((line) => line.list || !$isBlank(line.block));
+  const chosen = new Set(written.length ? written : touched);
+  const off = [...chosen].every((line) => line.list === list);
+  $rebuildLists(lines, (line) => (!chosen.has(line) ? line.list : off ? undefined : list), $createParagraphNode, selection);
   split.forEach((pieces) => $joinLines(pieces, selection));
 }
 
@@ -665,26 +680,30 @@ const CARET = "\uE000";
 
 // Stryker disable next-line StringLiteral: Lexical already writes a blank line where a text line meets a block, so naming a text line "" leaves the output as it was.
 const textKind = "text";
+const codeOpening = new RegExp(`^${CODE_MARKER}(\`+)`);
 const lineKind = (line: string) => (/^\s*(?:[-*+]|\d+\.) /.test(line) ? "list" : line.startsWith(">") ? "quote" : textKind);
 
 // Lexical writes the line after a block with no blank line between, which a reader of Markdown takes to be part of the block: a line after a list item belongs to the item. A blank line keeps each block its own.
 function separateBlocks(markdown: string): string {
   const out: string[] = [];
-  let fenced = false;
+  // The backticks that opened the code block the line is in, if it is in one.
+  let opened: string | undefined;
   let before = "";
   for (const marked of markdown.split("\n")) {
     // A caret mark on a line is no text of it, so it takes the place of nothing in what kind the line is.
     const line = marked.replaceAll(CARET, "");
-    const fence = line.startsWith("```");
+    const opening = codeOpening.exec(line)?.[1];
+    // Code that has a fence of its own is written in a longer one, so only the line that closes it is the one that opened it again.
+    const fence = opening !== undefined || line === opened;
     // Stryker disable next-line StringLiteral: a fence line is told apart by `fence`, not by its kind, so the kind's name is never compared.
     // A line indented under a list item is the item's own next line.
     const kind = fence ? "fence" : before === "list" && /^\s/.test(line) ? "list" : lineKind(line);
-    // The line that closes a fence is a fence too; one inside it is the code's.
-    if (!fenced && line !== "" && before !== "" && (kind !== before || fence)) out.push("");
-    if (fence) fenced = !fenced;
-    out.push(marked);
+    // Nothing goes in before a line of code or the line that closes it: `before` is empty until then.
+    if (line !== "" && before !== "" && (kind !== before || fence)) out.push("");
+    if (fence) opened = opening;
+    out.push(opening ? marked.slice(CODE_MARKER.length) : marked);
     // Stryker disable next-line StringLiteral: only that it is not empty matters, since a fence line is separated by `fence` whatever it follows.
-    before = fenced ? "" : fence ? "fence" : line === "" ? "" : kind;
+    before = opened ? "" : fence ? "fence" : line === "" ? "" : kind;
   }
   return out.join("\n");
 }
@@ -930,9 +949,10 @@ function endsMarkdownShortcut({ anchor }: RangeSelection, triggers: ReadonlySet<
 
 /**
  * Registers the Markdown shortcuts so a plain letter does not run their second editor update: they run only after a character that can finish one.
+ * `onPending` is told true when one is about to run, and false as it does. `onSettled` is told once that update has reached the update listeners, or has changed nothing and so never will.
  * @internal
  */
-function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[]): () => void {
+function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transformer[], onPending: (pending: boolean) => void, onSettled: () => void): () => void {
   // A text-match transformer with no trigger adds undefined, which no typed character is.
   const triggers = new Set<string | undefined>();
   const blockStarts: RegExp[] = [];
@@ -947,7 +967,20 @@ function registerFastMarkdownShortcuts(editor: LexicalEditor, reading: Transform
     });
   // registerMarkdownShortcuts reads only methods off the editor it is given (hasNode, isComposing, update and the two
   // register functions), each bound to the editor itself so the shortcuts' updates run on it.
-  const gated = new Proxy(editor, { get: (target, prop) => (prop === "registerUpdateListener" ? listen : Reflect.get(target, prop).bind(target)) });
+  const update: LexicalEditor["update"] = (run) => {
+    onPending(true);
+    editor.update(() => {
+      onPending(false);
+      run();
+      // Lexical commits this update in a microtask it queues after this one, so the second one here comes after the commit.
+      // It drops an update that changed nothing without telling its listeners. Made to commit instead, that empty update
+      // would end the undo step the typing is in.
+      queueMicrotask(() => queueMicrotask(onSettled));
+    });
+  };
+  const gated = new Proxy(editor, {
+    get: (target, prop) => (prop === "registerUpdateListener" ? listen : prop === "update" ? update : Reflect.get(target, prop).bind(target)),
+  });
   return registerMarkdownShortcuts(gated, reading);
 }
 
@@ -1065,6 +1098,178 @@ function $selectText(cleanStart: number, cleanEnd: number) {
   selection.focus.set(focusNode.getKey(), focusOffset, focusType);
   $setSelection(selection);
 }
+
+// The line breaks, words and pictures of a block, in order, with a link's own among them.
+const $inlines = (node: LexicalNode): LexicalNode[] => ($isElementNode(node) ? node.getChildren().flatMap($inlines) : [node]);
+
+// Puts an empty text node at a point. It takes no room in the text, and stays between the same two characters while the
+// blocks around it split, move and join. Lexical drops it, and moves a selection on it to its neighbour, when it is removed.
+function $markPoint({ key, offset, type }: { key: NodeKey; offset: number; type: "text" | "element" }): TextNode {
+  // Stryker disable next-line StringLiteral: words in the marks would go again with them, and until then both offsets would count them alike.
+  const mark = $createTextNode("");
+  const node = $getNodeByKey(key)!;
+  if (type === "element") (node as ElementNode).splice(offset, 0, [mark]);
+  else if (offset === 0) node.insertBefore(mark);
+  else (node as TextNode).splitText(offset)[0]!.insertAfter(mark);
+  return mark;
+}
+
+// The blocks that have any of the text between two offsets.
+function $blocksBetween(from: number, to: number): ElementNode[] {
+  let at = 0;
+  return $leaves($getRoot()).filter((leaf) => {
+    const begin = at;
+    const end = begin + leaf.getTextContentSize();
+    at = end + 1;
+    return begin <= to && end >= from;
+  });
+}
+
+// Splits the block with a line break at this offset of the text into two there. Between two blocks, or past either end, there is none.
+function $splitLineAt(offset: number, splits: (leaf: ElementNode) => boolean) {
+  let at = 0;
+  for (const leaf of $leaves($getRoot())) {
+    for (const node of $inlines(leaf)) {
+      if (at === offset && $isLineBreakNode(node) && splits(leaf)) {
+        const parent = node.getParentOrThrow();
+        // Both halves of a code block keep all of its opening line, part of which `$splitNode` leaves off the second.
+        if ($isCodeNode(parent)) {
+          const second = $copyNode(parent, true);
+          parent.insertAfter(second);
+          second.append(...node.getNextSiblings());
+        } else $splitNode(parent, node.getIndexWithinParent());
+        node.remove();
+        // A link that began with the break has no words left before it.
+        if ($isLinkNode(parent) && parent.isEmpty()) parent.remove();
+        return;
+      }
+      at += node.getTextContentSize();
+    }
+    at++;
+  }
+}
+
+const $written = (transformer: TextMatchTransformer, node: LexicalNode) => transformer.export!(node, () => "", String);
+
+// Code shows its text as it is, so a link, a mention or a picture becomes the Markdown it is sent as, and formats come off.
+function $toLiteral(node: LexicalNode) {
+  if ($isLinkNode(node)) {
+    const words = node.getChildren();
+    const address = $written(LINK, node)!.slice("[".length);
+    for (const part of [$createTextNode("["), ...words, $createTextNode(address)]) node.insertBefore(part);
+    node.remove();
+    words.forEach($toLiteral);
+  } else if ($isTextNode(node)) {
+    node.setFormat(0);
+  } else if (!$isLineBreakNode(node) && !(node instanceof PictureNode && /^(?:blob|data):/.test(node.__src))) {
+    // The address of a picture that is still only in this browser says nothing as text: `$movePicturesOut` keeps it a picture.
+    node.replace($createTextNode($written(MENTION, node) ?? $written(PICTURE, node) ?? node.getTextContent()));
+  }
+}
+
+const $isPicture = (node: LexicalNode): node is PictureNode => node instanceof PictureNode;
+const $isPictureLine = (block: ElementNode) => !block.isEmpty() && block.getChildren().every($isPicture);
+
+// Code is sent as its text alone, so the pictures in it move to a line below. Those that were in the draft before go straight
+// under it, ahead of what followed them. One added to the code goes after the pictures already below it.
+function $movePicturesOut(code: ElementNode, isAdded: (picture: PictureNode) => boolean) {
+  const pictures = $inlines(code).filter($isPicture);
+  const added = pictures.filter(isAdded);
+  const moved = pictures.filter((picture) => !added.includes(picture));
+  pictures.forEach((picture) => picture.remove());
+  if (moved.length > 0) code.insertAfter($createParagraphNode().append(...moved));
+  if (added.length === 0) return;
+  // A draft that is read back in has a blank line between the code and its pictures.
+  let line: ElementNode | undefined;
+  for (let next: LexicalNode | null = code.getNextSibling(); next && $isParagraphNode(next) && ($isBlank(next) || $isPictureLine(next)); next = next.getNextSibling()) {
+    if ($isPictureLine(next)) line = next;
+  }
+  if (line) line.append(...added);
+  else code.insertAfter($createParagraphNode().append(...added));
+}
+
+function $joinBlocks(block: ElementNode, next: ElementNode): ElementNode {
+  block.append($createLineBreakNode(), ...next.getChildren());
+  next.remove();
+  return block;
+}
+
+// Puts the lines the selection touches in a quote or a code block, or takes them out when each is in one already.
+function $toggleBlock(selection: RangeSelection, format: "quote" | "codeBlock") {
+  const quoting = format === "quote";
+  const isBlock: (node: LexicalNode | null | undefined) => node is ElementNode = quoting ? $isQuoteNode : $isCodeNode;
+  const backward = selection.isBackward();
+  const [first, last] = backward ? [selection.focus, selection.anchor] : [selection.anchor, selection.focus];
+  // Marking the end moves no point before it, but Lexical may move the selection's own points as nodes go in, so the start is copied.
+  const early = { key: first.key, offset: first.offset, type: first.type };
+  const end = $markPoint(last);
+  const start = $markPoint(early);
+
+  // A block's lines are parted by line break nodes where they were typed, and by "\n" inside a text node where they came in with the Markdown.
+  for (const node of $getRoot().getAllTextNodes()) {
+    const lines = node.getTextContent().split("\n");
+    // Stryker disable next-line ConditionalExpression: a text of one line would only be replaced with its copy; this spares it.
+    if (lines.length === 1) continue;
+    for (const [index, line] of lines.entries()) {
+      if (index > 0) node.insertBefore($createLineBreakNode());
+      node.insertBefore($copyNode(node).setTextContent(line));
+    }
+    node.remove();
+  }
+
+  const text = $leaves($getRoot()).map((leaf) => leaf.getTextContent()).join("\n");
+  // Stryker disable next-line StringLiteral: a mark is asked for its own offset 0, which is 0 whatever the kind of the point.
+  const [startAt, endAt] = [$textOffset(start, 0, "text"), $textOffset(end, 0, "text")];
+  const from = text.slice(0, startAt).lastIndexOf("\n") + 1;
+  // A selection that ends at the start of a line doesn't touch that line.
+  const to = `${text}\n`.indexOf("\n", Math.max(startAt, endAt - 1));
+  const remove = $blocksBetween(from, to).every(isBlock);
+  // A list item goes in whole, as it does when a list changes, so no line of it is left behind with a marker of its own.
+  for (const offset of [to, from - 1]) $splitLineAt(offset, (leaf) => remove || !(isBlock(leaf) || $isListItemNode(leaf)));
+
+  const $made = quoting ? $createQuoteNode : () => $createCodeNode();
+  const touched = $blocksBetween(from, to);
+  const there = touched.filter(isBlock).map((leaf) => leaf.getKey());
+  const lines = ($getRoot().getChildren() as ElementNode[]).flatMap((block) => (touched.some((leaf) => block.isParentOf(leaf)) ? $draftLines(block) : [{ block, depth: 0, number: 1 }]));
+  $rebuildLists(lines, ({ block, list }) => (touched.some((leaf) => leaf.is(block)) ? undefined : list), $made, selection);
+
+  let whole: ElementNode | null = null;
+  const coded: ElementNode[] = [];
+  for (const leaf of $blocksBetween(from, to)) {
+    if (!remove && !quoting && there.includes(leaf.getKey())) {
+      // Code that was there keeps its language, so the lines around it go into blocks of their own.
+      whole = null;
+      continue;
+    }
+    if (remove) {
+      leaf.replace($createParagraphNode(), true);
+      continue;
+    }
+    const inBlock: boolean = isBlock(leaf);
+    const made: ElementNode = inBlock ? leaf : leaf.replace($made(), true);
+    if (!quoting) made.getChildren().forEach($toLiteral);
+    // Quotes one after the other are sent as one, so they are shown as one.
+    const before: LexicalNode | null = quoting ? made.getPreviousSibling() : whole;
+    whole = isBlock(before) ? $joinBlocks(before, made) : made;
+    if (!quoting) coded.push(whole);
+  }
+  const after = whole?.getNextSibling();
+  if (quoting && whole && isBlock(after)) $joinBlocks(whole, after);
+  coded.forEach((code) => $movePicturesOut(code, () => false));
+
+  const [anchor, focus] = backward ? [end, start] : [start, end];
+  selection.anchor.set(anchor.getKey(), 0, "text");
+  selection.focus.set(focus.getKey(), 0, "text");
+  // Code shows no marks, so what is typed in it next has none.
+  if (!quoting) selection.format = 0;
+  // Lexical puts a copy in the selection's place each time it replaces a block, so it is given this one back.
+  $setSelection(selection);
+  // The later mark goes last: beside a picture or a mention a point counts the nodes before it, and the start's mark is one of them.
+  start.remove();
+  // Stryker disable next-line CallExpression: Lexical drops an empty text node by itself as the update ends.
+  end.remove();
+}
+
 // The selection the person has: the page's when it is inside the editor, else the editor's own.
 function $currentSelection(editor: LexicalEditor) {
   const dom = window.getSelection();
@@ -1394,7 +1599,7 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
       // Lexical writes underline and strikethrough as classes only, and text that is bold and italic as a `<strong>` alone, so italic needs its class too.
       // A list keeps its bullets and numbers, which Tailwind's reset takes away from every ul and ol.
       // A link takes the accent and a soft underline, as Link does, not the browser's bare blue.
-      theme: { text: { italic: "italic", underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" }, list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" }, link: "text-primary underline decoration-current/40 decoration-1 underline-offset-4" },
+      theme: { code: "block", text: { italic: "italic", underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" }, list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" }, link: "text-primary underline decoration-current/40 decoration-1 underline-offset-4" },
       // Stryker disable next-line BlockStatement: Lexical reports an error only for a state it cannot reach from the commands under test.
       onError: /* istanbul ignore next @preserve -- Lexical reports an error only for a state the commands under test cannot reach. */ (error) => {
         throw error;
@@ -1602,11 +1807,27 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
     };
     // Stryker disable next-line BooleanLiteral: nothing reports before the root is attached, as the first state carries the synced tag, so the start value is never read
     let attaching = false;
+    // A typed character that starts a Markdown shortcut is reported once, with what the shortcut makes of it. Reported on its
+    // own first, it could come back as the value after the shortcut had run, and the box would read it in and lose the caret.
+    let shortcutPending = false;
+    let unreported: { markdown: string; hadInput: boolean } | null = null;
+    const tell = (markdown: string, announced: boolean) => {
+      held.current = markdown;
+      report.current(markdown);
+      if (!announced) root.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    };
+    const tellUnreported = () => {
+      if (!unreported) return;
+      const { markdown, hadInput: announced } = unreported;
+      unreported = null;
+      tell(markdown, announced);
+    };
     const stops = [
       registerRichText(editor),
+      editor.registerNodeTransform(CodeNode, (code) => $movePicturesOut(code, (picture) => $getNodeByKey(picture.getKey(), editor.getEditorState()) === null)),
       registerHistory(editor, createEmptyHistoryState(), 300),
       registerList(editor),
-      registerFastMarkdownShortcuts(editor, reading),
+      registerFastMarkdownShortcuts(editor, reading, (pending) => void (shortcutPending = pending), tellUnreported),
       // A selectionchange gives the caret the format of the text it sits in, unless it comes within 200 ms of the editor placing the caret with a format of its own. A loaded page reports it later, and the plain caret a typed-out **bold** leaves at the bold's end turned bold, taking the next words with it (ourostack/ouro-ui#6054). So a selectionchange that leaves the selection where it was keeps its format, however late it comes.
       editor.registerCommand(
         SELECTION_CHANGE_COMMAND,
@@ -1764,10 +1985,15 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
             picturesReport.current(pictures);
           }
         }
+        const waited = unreported;
+        unreported = null;
         if (attaching || tags.has(synced) || markdown === held.current) return;
-        held.current = markdown;
-        report.current(markdown);
-        if (!tags.has(hadInput)) rootRef.current!.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        if (shortcutPending) {
+          unreported = { markdown, hadInput: tags.has(hadInput) };
+          return;
+        }
+        // The browser's own input event stands for the typed text, not for what a shortcut made of it.
+        tell(markdown, tags.has(hadInput) || (waited !== null && waited.hadInput && waited.markdown === markdown));
       }),
     ];
     editor.update(
@@ -1975,9 +2201,21 @@ function RichEditor({ conversation, acceptPicture, onPicturesChange, value, onVa
         editorRef.current!.update(() => $toggleList(format === "bullets" ? "bullet" : "number"));
         return;
       }
+      if (format === "quote" || format === "codeBlock") {
+        const selected = range && ([placeRef.current!(range.start), placeRef.current!(range.end)] as const);
+        editorRef.current!.update(() => {
+          if (selected) $selectText(...selected);
+          $toggleBlock($rangeOrEnd(), format);
+          if (selected) {
+            // The range is what was typed since the format was asked for, so the caret goes on from its end.
+            const { anchor, focus } = $rangeOrEnd();
+            anchor.set(focus.key, focus.offset, focus.type);
+          }
+          // Its own step to undo, even straight after typing.
+        }, { discrete: true, tag: "history-push" });
+        return;
+      }
       const command = markCommands[format];
-      // Stryker disable next-line ConditionalExpression: Lexical drops a format command whose type is missing.
-      if (!command) return;
       if (range) {
         const [from, to] = [placeRef.current!(range.start), placeRef.current!(range.end)];
         editorRef.current!.update(
