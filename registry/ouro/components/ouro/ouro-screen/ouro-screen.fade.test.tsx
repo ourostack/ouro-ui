@@ -318,7 +318,8 @@ describe("OuroScreen's fade between pages", () => {
   it("puts the refresh symbol away when a page leaves in the middle of a pull", async () => {
     await show(screen("One", { refreshable: true }));
     const target = pageOf("One").querySelector("main")!;
-    const send = (type: string, clientY: number) => target.dispatchEvent(new TouchEvent(type, { touches: [new Touch({ identifier: 1, target, clientX: 200, clientY })], bubbles: true, cancelable: true }));
+    // A plain event, because desktop WebKit can't construct a Touch.
+    const send = (type: string, clientY: number) => target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: [{ clientX: 200, clientY }] }));
     send("touchstart", 300);
     send("touchmove", 500);
     const symbol = pageOf("One").querySelector<HTMLElement>('[data-slot="ouro-screen-page-pull"]')!;
