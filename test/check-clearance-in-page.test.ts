@@ -93,6 +93,20 @@ describe("findClearanceIssues: clearance", () => {
     expect(said()).toEqual([['span#late "Sent at 10:42 today"', 'its words cross the focus ring of div#card "Open Sent at 10:42 today"']]);
   });
 
+  it("leaves page paint below a solid focus surface alone and still finds paint in front of it", async () => {
+    render(`<div id="page" style="position:absolute;inset:0;background:#e22"></div><div role="alertdialog" aria-modal="true" style="position:relative;z-index:1;padding:20px;background:#fff"><button id="focused" style="width:120px;height:40px;outline:2px solid #2459d6;outline-offset:2px">Cancel</button></div>`);
+    const focused = document.getElementById("focused")!;
+    focused.focus({ focusVisible: true } as FocusOptions);
+    const ring = focused.getBoundingClientRect();
+    const x = ring.right + 2.5;
+    const y = ring.top + ring.height / 2;
+    expect(await pixelAt(host, x, y)).toEqual([36, 89, 214, 255]);
+    expect(findClearanceIssues()).toEqual([]);
+    document.getElementById("page")!.style.zIndex = "2";
+    expect(await pixelAt(host, x, y)).toEqual([238, 34, 34, 255]);
+    expect(said()).toEqual([["div#page", 'its painted box crosses the focus ring of button#focused "Cancel"']]);
+  });
+
   it.each([
     ["a filled box", "left:116px;background:#e22"],
     ["a border strip", "left:119px;border-left:4px solid #e22"],

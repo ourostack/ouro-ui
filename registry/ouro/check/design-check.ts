@@ -359,7 +359,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // A fixed layer that covers the window (a sheet's scrim, a backdrop) is drawn behind its overlay, not laid out above it,
   // and neither is a popover, a menu, a tooltip or a sheet floating over a heading that isn't in it, nor the page under one
   // a heading floats on.
-  const floatingLayer = (el: Element) => el.closest("[popover], [data-ouro=popover], [data-ouro=sheet]");
+  const floatingLayer = (el: Element) => el.closest("[popover], [data-ouro=popover], [data-ouro=sheet], [aria-modal=true], dialog:modal");
   const windowLayer = (el: Element) => {
     if (getComputedStyle(el).position !== "fixed") return false;
     const r = el.getBoundingClientRect();
@@ -1378,7 +1378,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   const drawnSize = (heading: Element) => Math.max(...[heading, ...heading.querySelectorAll("*")].filter((el) => el === heading || (hasText(el) && shown(el))).map((el) => px(getComputedStyle(el).fontSize)));
   for (const [at, heading] of headings.entries()) {
     const level = headingLevel(heading);
-    const above = headings.slice(0, at).reverse().find((h) => headingLevel(h) < level);
+    const above = headings.slice(0, at).reverse().find((h) => headingLevel(h) < level && floatingLayer(h) === floatingLayer(heading));
     if (!above || optedOut(heading, "heading-hierarchy")) continue;
     const [mine, theirs] = [drawnSize(heading), drawnSize(above)];
     if (mine > theirs + 1) {

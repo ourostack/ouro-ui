@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type JSX, type ReactElement, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type JSX, type ReactElement, type ReactNode, type RefObject } from "react";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
 import { checkOpenMode, type TriggerOrOpen } from "@/registry/ouro/lib/ouro/open-mode";
 import { returnFocusTo } from "@/registry/ouro/lib/ouro/return-focus";
@@ -284,35 +284,69 @@ export function ConfirmDialog(props: ConfirmDialogProps): JSX.Element {
   };
 
   return (
-    <AlertDialogRoot open={shown} onOpenChange={(next) => setOpen(next)}>
+    <ConfirmDialogSurface
+      open={shown}
+      onOpenChange={(next) => setOpen(next)}
+      trigger={trigger}
+      cancelRef={cancelRef}
+      title={title}
+      description={description}
+      {...(finalFocus
+        ? { finalFocus: () => (confirmed.current ? (finalFocus.current ?? true) : true) }
+        : {})}
+    >
+      <DialogClose
+        ref={cancelRef}
+        render={
+          <Button variant="outline" tone="secondary" data-ouro-control="confirm-dialog" data-ouro-part="cancel">
+            {cancelLabel}
+          </Button>
+        }
+      />
+      <Button tone={tone} loading={pending} onClick={confirm} data-tone={tone} data-ouro-control="confirm-dialog" data-ouro-part="confirm">
+        {confirmLabel}
+      </Button>
+    </ConfirmDialogSurface>
+  );
+}
+
+/** The shared confirmation chrome, without ownership of its actions or lifetime. @internal */
+export function ConfirmDialogSurface({
+  open, onOpenChange, trigger, cancelRef, popupRef, finalFocus, title, description, descriptionLive, children, ...markers
+}: {
+  open: boolean;
+  onOpenChange: NonNullable<ComponentProps<typeof AlertDialogRoot>["onOpenChange"]>;
+  trigger?: ReactElement | undefined;
+  cancelRef: RefObject<HTMLButtonElement | null>;
+  popupRef?: RefObject<HTMLDivElement | null>;
+  finalFocus?: ComponentProps<typeof DialogPopupUnchecked>["finalFocus"];
+  title: string;
+  description?: ReactNode;
+  descriptionLive?: "polite";
+  children: ReactNode;
+  "data-ouro-control"?: string;
+  "data-ouro-part"?: string;
+}): JSX.Element {
+  return (
+    <AlertDialogRoot open={open} onOpenChange={onOpenChange}>
       {trigger !== undefined && <DialogTrigger render={trigger} />}
       <DialogPortal>
         <DialogBackdrop />
         <DialogViewport>
           <DialogPopupUnchecked
+            ref={popupRef}
             size="sm"
             initialFocus={cancelRef}
-            {...(finalFocus
-              ? { finalFocus: () => (confirmed.current ? (finalFocus.current ?? true) : true) }
-              : {})}
+            {...(finalFocus !== undefined ? { finalFocus } : {})}
+            {...markers}
             data-ouro-confirm=""
           >
             <div data-slot="confirm-dialog-header" data-ouro-dialog-header="" className="box-border grid shrink-0 gap-1 px-5 pt-5 pb-2">
               <DialogTitle>{title}</DialogTitle>
-              {description !== undefined && <DialogDescription>{description}</DialogDescription>}
+              {description !== undefined && <DialogDescription aria-live={descriptionLive} aria-atomic={descriptionLive !== undefined || undefined}>{description}</DialogDescription>}
             </div>
             <DialogFooter>
-              <DialogClose
-                ref={cancelRef}
-                render={
-                  <Button variant="outline" tone="secondary" data-ouro-control="confirm-dialog" data-ouro-part="cancel">
-                    {cancelLabel}
-                  </Button>
-                }
-              />
-              <Button tone={tone} loading={pending} onClick={confirm} data-tone={tone} data-ouro-control="confirm-dialog" data-ouro-part="confirm">
-                {confirmLabel}
-              </Button>
+              {children}
             </DialogFooter>
           </DialogPopupUnchecked>
         </DialogViewport>
