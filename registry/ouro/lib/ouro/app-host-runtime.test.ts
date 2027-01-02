@@ -1,20 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { screenCatalog, screenEventProblems } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { brainInPage, type Brain } from "./app-host-brain";
 import {
-  APP_HOST_VERSION, JOB_ERRORS_BY_KIND, STORE_JOBS, messageProblems, replyProblems, replyTreeProblems, stringifyAppHostJson,
+  APP_HOST_VERSION, FRONT_JOBS, JOB_ERRORS_BY_KIND, STORE_JOBS, messageProblems, replyProblems, replyTreeProblems, stringifyAppHostJson,
   type Message, type NormalReply,
 } from "./app-host-core";
 import type { AppHostProtocol } from "./app-host-model";
 import { BrowserStore } from "./app-host-browser";
+import { FOLD_INPUT_EVENT } from "./use-fold-posture";
 import { BrowserAppHost, type BrowserAppHostOptions } from "./app-host-runtime";
 
 const protocol = {
-  version: APP_HOST_VERSION, storeJobs: STORE_JOBS, jobKinds: Object.keys(JOB_ERRORS_BY_KIND), makeCatalog: screenCatalog,
+  version: APP_HOST_VERSION, storeJobs: STORE_JOBS, frontJobs: FRONT_JOBS, jobKinds: Object.keys(JOB_ERRORS_BY_KIND), makeCatalog: screenCatalog,
   checkMessage: messageProblems, checkReplyPart: replyProblems, checkReplyTree: replyTreeProblems, checkEvent: screenEventProblems,
   stringifyJson: stringifyAppHostJson,
 } as unknown as AppHostProtocol;
-const device = () => ({ timeZone: "UTC", language: "en", network: "online", textSize: 1, reducedMotion: false }) as const;
+const device = () => ({ language: "en", network: "online", textSize: 1, reducedMotion: false }) as const;
 const worker = () => new Worker(new URL("../../../../test/app-host-worker.ts", import.meta.url), { type: "module" });
 
 const hosts: BrowserAppHost[] = [];
@@ -50,10 +52,10 @@ function tab(name: string, brain: Brain | BrowserAppHostOptions["brain"], isPort
   const reports = () => shown.filter((effect) => effect.type === "report").map((effect) => String(effect.reason));
   return { host, shown, got, words, pages, reports };
 }
-const nothing: Brain = () => ({ v: 2 });
-const save = (id: string, value: number): NormalReply => ({ v: 2, jobs: [{ id, kind: "setting-write", input: { key: "k", value } }] });
+const nothing: Brain = () => ({ v: 3 });
+const save = (id: string, value: number): NormalReply => ({ v: 3, jobs: [{ id, kind: "setting-write", input: { key: "k", value } }] });
 const readBack: Brain = (message) => message.type === "start"
-  ? { v: 2, jobs: [{ id: "read", kind: "setting-read", input: { key: "k" } }] } : { v: 2 };
+  ? { v: 3, jobs: [{ id: "read", kind: "setting-read", input: { key: "k" } }] } : { v: 3 };
 /** Counts the Workers a host ends. */
 function countedWorker() {
   const ended: Worker[] = [];
@@ -106,6 +108,12 @@ function holdStore(method: "append" | "inbox" | "perform" | "read") {
   holds.push(goOn);
   return { spy, wait, goOn };
 }
+function giveShare(ends: () => Promise<void>) {
+  const share = vi.fn(ends);
+  Object.defineProperty(navigator, "share", { configurable: true, value: share });
+  holds.push(() => { Reflect.deleteProperty(navigator, "share"); });
+  return share;
+}
 /** Another tab, as the channel between tabs shows it. Made after the hosts', it hears each message after they do. */
 function otherTab(name: string) {
   const channel = new BroadcastChannel(`ouro-app:${name}`);
@@ -136,6 +144,28 @@ describe("a browser app host with its brain in a Worker", () => {
     await again.host.open();
     await expect.poll(again.words).toEqual(["open ok 2"]);
     expect(again.shown.filter((effect) => effect.type === "report")).toEqual([]);
+  });
+
+  // real clock: only a real browser counts how long ago a real press was.
+  it("opens a share from a press, and is refused one once the press has run out", { timeout: 40_000 }, async () => {
+    const share = giveShare(() => navigator.userActivation.isActive ? Promise.resolve() : Promise.reject(new DOMException("", "NotAllowedError")));
+    const { host, words } = tab(appName(), worker, true);
+    await host.open();
+    await expect.poll(words).toHaveLength(1);
+    const button = document.createElement("button");
+    button.textContent = "Share";
+    button.onclick = () => host.device({ change: "language", value: "share" });
+    document.body.append(button);
+    try {
+      await userEvent.click(button);
+      await expect.poll(words).toEqual(["open missing 0", "share-1 ok 0"]);
+      await expect.poll(() => navigator.userActivation.isActive, { timeout: 20_000 }).toBe(false);
+      host.device({ change: "language", value: "share" });
+      await expect.poll(words).toEqual(["open missing 0", "share-1 ok 0", "share-2 refused 0"]);
+      expect(share).toHaveBeenCalledTimes(2);
+    } finally {
+      button.remove();
+    }
   });
 
   it("starts a new brain after one breaks", async () => {
@@ -193,7 +223,7 @@ describe("a browser app host", () => {
   });
 
   it("wakes the brain when it asked to be woken", async () => {
-    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2, wakeAt: Number(message.now) + 50 } : { v: 2 });
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 3, wakeAt: Number(message.now) + 50 } : { v: 3 });
     await host.open();
     await expect.poll(() => got.map((message) => message.type)).toEqual(["start", "wake"]);
     expect(Number(got[1]!.now)).toBeGreaterThanOrEqual(Number(got[0]!.now) + 50);
@@ -208,7 +238,7 @@ describe("a browser app host", () => {
       terminate: () => {},
     } as unknown as ReturnType<BrowserAppHostOptions["brain"]>;
     const { host, words, reports } = tab(appName(), () => port, true, { actions: { ask: () => new Promise(() => {}) } });
-    const reply = (value: object) => answer(new MessageEvent("message", { data: { json: JSON.stringify({ v: 2, ...value }), bytes: [] } }));
+    const reply = (value: object) => answer(new MessageEvent("message", { data: { json: JSON.stringify({ v: 3, ...value }), bytes: [] } }));
     await host.open();
     await expect.poll(() => sent).toEqual(["start"]);
     reply({ jobs: [{ id: "ask", kind: "action", input: { name: "ask", input: null } }] });
@@ -226,7 +256,7 @@ describe("a browser app host", () => {
 
   it("goes on after the page fails to show something", async () => {
     const shown: unknown[] = [];
-    const { host, got } = tab(appName(), () => ({ v: 2 as const, say: "hello" }), false, { present: (effect) => {
+    const { host, got } = tab(appName(), () => ({ v: 3 as const, say: "hello" }), false, { present: (effect) => {
       shown.push(effect);
       if (effect.type === "say") throw new Error("the page broke");
     } });
@@ -237,16 +267,16 @@ describe("a browser app host", () => {
   });
 
   it("keeps the good parts of a reply when its jobs are broken", async () => {
-    const { host, words, reports } = tab(appName(), () => ({ v: 2, say: "still here", jobs: [null, 7] }) as unknown as NormalReply);
+    const { host, words, reports } = tab(appName(), () => ({ v: 3, say: "still here", jobs: [null, 7] }) as unknown as NormalReply);
     await host.open();
     await expect.poll(words).toEqual(["still here"]);
     expect(reports()).toHaveLength(2);
   });
 
   it("gives an answer its bytes when a second job took the first one's id", async () => {
-    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2, jobs: [
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 3, jobs: [
       { id: "same", kind: "random", input: { count: 3 } }, { id: "same", kind: "setting-read", input: { key: "k" } },
-    ] } : { v: 2 });
+    ] } : { v: 3 });
     await host.open();
     await expect.poll(() => got[1]).toMatchObject({ type: "answer", result: { ok: true, value: expect.any(Uint8Array) as unknown } });
   });
@@ -254,7 +284,7 @@ describe("a browser app host", () => {
   it("answers a job that runs past its limit, once", async () => {
     const late: (() => void)[] = [];
     const { host, got } = tab(appName(), (message) => message.type === "start"
-      ? { v: 2, jobs: [{ id: "slow", kind: "action", input: { name: "slow", input: null } }] } : { v: 2 },
+      ? { v: 3, jobs: [{ id: "slow", kind: "action", input: { name: "slow", input: null } }] } : { v: 3 },
       false, { actions: { slow: () => new Promise((resolve) => { late.push(() => resolve("late")); }) }, timeLimits: { action: 5 } });
     await host.open();
     await expect.poll(() => got[1]).toMatchObject({ type: "answer", id: "slow", result: { ok: false, error: "timed-out" } });
@@ -300,7 +330,7 @@ describe("a browser app host", () => {
 
   it("lets its last save land, then lets go of everything", async () => {
     const name = appName();
-    const { host } = tab(name, (message) => message.type === "life" && message.state === "closing" ? save("last", 5) : { v: 2 });
+    const { host } = tab(name, (message) => message.type === "life" && message.state === "closing" ? save("last", 5) : { v: 3 });
     await host.open();
     await host.close();
     expect(await locksOf(name)).toEqual([0, 0]);
@@ -312,7 +342,7 @@ describe("a browser app host", () => {
   it("lets a save that is running land when it is ended without being told", async () => {
     const name = appName();
     let saving = false;
-    const { host } = tab(name, (message) => { if (message.type !== "start") return { v: 2 }; saving = true; return save("only", 6); });
+    const { host } = tab(name, (message) => { if (message.type !== "start") return { v: 3 }; saving = true; return save("only", 6); });
     await host.open();
     await expect.poll(() => saving).toBe(true);
     // The reply is handled before this poll resolves, so the save has started.
@@ -429,7 +459,7 @@ describe("a browser app host that is ended early", () => {
     store.close();
     let done = false;
     const first = tab(name, (message) => {
-      if (message.type !== "errand") return { v: 2 };
+      if (message.type !== "errand") return { v: 3 };
       done = true;
       return { ...save("keep", 3), errandsDone: [message.id] };
     });
@@ -449,7 +479,7 @@ describe("a browser app host that is ended early", () => {
     await store.append({ id: "errand", value: { link: LINK } });
     store.close();
     const perform = holdStore("perform");
-    const { host, reports } = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 2 });
+    const { host, reports } = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 3 });
     await host.open();
     await expect.poll(() => perform.wait).toHaveLength(1);
     vi.spyOn(BrowserStore.prototype, "remove").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
@@ -463,7 +493,7 @@ describe("a browser app host that is ended early", () => {
   it("makes a save that was still waiting for its turn", async () => {
     const name = appName();
     let answer!: (reply: NormalReply) => void;
-    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise<NormalReply>((resolve) => { answer = resolve; }));
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 3 } : new Promise<NormalReply>((resolve) => { answer = resolve; }));
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     host.device({ change: "network", value: "offline" });
@@ -485,7 +515,7 @@ describe("a browser app host that is ended early", () => {
     const name = appName();
     const finish: (() => void)[] = [];
     const job = { id: "long", kind: "action", finish: true, input: { name: "long", input: null } };
-    const { host } = tab(name, (message) => message.type === "start" ? { v: 2, jobs: [job] } as NormalReply : { v: 2 }, false, {
+    const { host } = tab(name, (message) => message.type === "start" ? { v: 3, jobs: [job] } as NormalReply : { v: 3 }, false, {
       actions: { long: () => new Promise((resolve) => { finish.push(() => resolve(null)); }) },
     });
     await host.open();
@@ -501,7 +531,7 @@ describe("a browser app host that is ended early", () => {
 
   it.each(["before", "after"])("gives its lock to a tab that asks %s it ends, though a save hangs", async (when) => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "start" ? save("hangs", 9) : { v: 2 });
+    const first = tab(name, (message) => message.type === "start" ? save("hangs", 9) : { v: 3 });
     const hung = vi.spyOn(BrowserStore.prototype, "perform").mockImplementation(() => new Promise(() => {}));
     await first.host.open();
     await expect.poll(() => hung.mock.calls).toHaveLength(1);
@@ -525,7 +555,7 @@ describe("a browser app host that is ended early", () => {
     const name = appName();
     const failed = vi.spyOn(globalThis, "reportError").mockImplementation(() => {});
     const { host } = tab(name, (message) => message.type === "start"
-      ? { v: 2, jobs: [{ id: "odd", kind: "action", input: { name: "odd", input: null } }] } : { v: 2 }, false, {
+      ? { v: 3, jobs: [{ id: "odd", kind: "action", input: { name: "odd", input: null } }] } : { v: 3 }, false, {
       present: () => { throw new Error("the page broke"); },
       actions: { odd: () => { throw Object.create(null); } },
     });
@@ -538,7 +568,7 @@ describe("a browser app host that is ended early", () => {
   it("gives back to the browser when the store can't be read on return", async () => {
     const back: unknown[] = [];
     const name = appName();
-    const first = tab(name, () => ({ v: 2 as const, canBack: true }), false, { present: (effect) => { if (effect.type === "back-goes-to") back.push(effect.to); } });
+    const first = tab(name, () => ({ v: 3 as const, canBack: true }), false, { present: (effect) => { if (effect.type === "back-goes-to") back.push(effect.to); } });
     await first.host.open();
     await expect.poll(() => back).toEqual(["brain"]);
     vi.spyOn(BrowserStore.prototype, "read").mockRejectedValue(new DOMException("no", "UnknownError"));
@@ -553,7 +583,7 @@ describe("a browser app host that is ended early", () => {
     let breaks = true;
     const { host, got } = tab(name, (message) => {
       if (message.type === "device" && breaks) { breaks = false; throw new Error("the brain broke"); }
-      return message.type === "errand" ? { v: 2, errandsDone: [message.id] } : { v: 2 };
+      return message.type === "errand" ? { v: 3, errandsDone: [message.id] } : { v: 3 };
     });
     await host.open();
     const append = vi.spyOn(BrowserStore.prototype, "append").mockRejectedValue(new DOMException("full", "QuotaExceededError"));
@@ -574,7 +604,7 @@ describe("a browser app host that is ended early", () => {
 describe("an app open in several tabs", () => {
   it("runs in the first, and gives it what the second was opened for", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 2 });
+    const first = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 3 });
     await first.host.open();
     const second = tab(name, nothing);
     await second.host.open({ link: "https://example.test/b" });
@@ -594,7 +624,7 @@ describe("an app open in several tabs", () => {
 
   it("gives an errand again when the save it was done in failed", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 2 });
+    const first = tab(name, (message) => message.type === "errand" ? { ...save("keep", 3), errandsDone: [message.id] } : { v: 3 });
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     const put = IDBObjectStore.prototype.put;
@@ -665,7 +695,7 @@ describe("an app open in several tabs", () => {
 
   it("says the app is open in another tab only once that tab can have the lock", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "device" ? new Promise(() => {}) : { v: 2 });
+    const first = tab(name, (message) => message.type === "device" ? new Promise(() => {}) : { v: 3 });
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     first.host.device({ change: "link", value: "https://example.test/busy" });
@@ -692,7 +722,7 @@ describe("an app open in several tabs", () => {
     ["a link its brain was busy with", {}, ["https://example.test/one"]],
   ])("keeps %s and one that waits behind it, when it is ended before an answer", async (_, opened, links) => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "start" && !("link" in opened) ? { v: 2 } : new Promise(() => {}));
+    const first = tab(name, (message) => message.type === "start" && !("link" in opened) ? { v: 3 } : new Promise(() => {}));
     await first.host.open(opened);
     for (const value of links) first.host.device({ change: "link", value });
     await expect.poll(() => first.got).toHaveLength(1 + links.length);
@@ -718,7 +748,7 @@ describe("an app open in several tabs", () => {
   it("shows what comes of a call the page makes while it is shown something after the rest", async () => {
     const back: unknown[] = [];
     let closing: Promise<void> | undefined;
-    const { host } = tab(appName(), () => ({ v: 2 as const, say: "hello", canBack: true }), false, {
+    const { host } = tab(appName(), () => ({ v: 3 as const, say: "hello", canBack: true }), false, {
       present: (effect) => {
         if (effect.type === "back-goes-to") back.push(effect.to);
         if (effect.type === "say") closing ??= host.close();
@@ -754,7 +784,7 @@ describe("an app open in several tabs", () => {
     const name = appName();
     let letGo!: (reply: NormalReply) => void;
     const lettingGo = new Promise<NormalReply>((resolve) => { letGo = resolve; });
-    const first = tab(name, (message) => message.type === "life" ? lettingGo : { v: 2 });
+    const first = tab(name, (message) => message.type === "life" ? lettingGo : { v: 3 });
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     const early = tab(name, nothing);
@@ -778,14 +808,14 @@ describe("an app open in several tabs", () => {
     sendEarly();
     await expect.poll(() => heard).toHaveLength(2);
     ear.close();
-    letGo({ v: 2 });
+    letGo({ v: 3 });
     await expect.poll(() => last.got.map((message) => message.type)).toContain("start");
     expect(early.got).toEqual([]);
   });
 
   it("carries on in the tab where somebody asked, ahead of one that waited longer", async () => {
     const name = appName();
-    const saver: Brain = (message) => message.type === "life" && message.state === "background" ? save("s", 9) : { v: 2 };
+    const saver: Brain = (message) => message.type === "life" && message.state === "background" ? save("s", 9) : { v: 3 };
     const first = tab(name, saver);
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
@@ -807,7 +837,7 @@ describe("an app open in several tabs", () => {
 
   it("carries on within its limit when the other tab's brain won't answer", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "life" ? new Promise(() => {}) : { v: 2 });
+    const first = tab(name, (message) => message.type === "life" ? new Promise(() => {}) : { v: 3 });
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     const second = tab(name, nothing);
@@ -886,7 +916,7 @@ describe("an app open in several tabs", () => {
 
   it("lets go of the store at once when the browser is about to stop a page in the back", async () => {
     const name = appName();
-    const { host, got } = tab(name, (message) => message.type === "life" ? new Promise(() => {}) : { v: 2 });
+    const { host, got } = tab(name, (message) => message.type === "life" ? new Promise(() => {}) : { v: 3 });
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     host.life("background");
@@ -918,13 +948,13 @@ describe("a browser app host, in detail", () => {
   }
 
   it("gives the brain a press with the button's name, and back", async () => {
-    const { host, got, reports } = tab(appName(), (message) => message.type === "start" ? { v: 2, tree: button, canBack: true } as NormalReply : { v: 2 });
+    const { host, got, reports } = tab(appName(), (message) => message.type === "start" ? { v: 3, tree: button, canBack: true } as NormalReply : { v: 3 });
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     await expect.poll(() => host["model"].tree).not.toBeNull();
     host.event({ id: "add", event: "press" }, button);
     host.back();
-    await expect.poll(() => got.slice(1)).toMatchObject([{ v: 2, type: "event", id: "add", event: "press" }, { v: 2, type: "device", change: "back" }]);
+    await expect.poll(() => got.slice(1)).toMatchObject([{ v: 3, type: "event", id: "add", event: "press" }, { v: 3, type: "device", change: "back" }]);
     expect(reports()).toEqual([]);
   });
 
@@ -976,7 +1006,7 @@ describe("a browser app host, in detail", () => {
 
   it("reports an action that broke, and goes on", async () => {
     const { host, got, reports } = tab(appName(), (message) => message.type === "start"
-      ? { v: 2, jobs: [{ id: "odd", kind: "action", input: { name: "odd", input: null } }] } : { v: 2 },
+      ? { v: 3, jobs: [{ id: "odd", kind: "action", input: { name: "odd", input: null } }] } : { v: 3 },
       false, { actions: { odd: () => { throw new Error("no luck"); } } });
     await host.open();
     await expect.poll(() => got[1]).toMatchObject({ type: "answer", result: { ok: false } });
@@ -986,7 +1016,7 @@ describe("a browser app host, in detail", () => {
   it("ends without a finish job whose time runs out after the end", async () => {
     const began = vi.fn();
     const { host } = tab(appName(), (message) => message.type === "start"
-      ? { v: 2, jobs: [{ id: "long", kind: "action", finish: true, input: { name: "long", input: null } }] } as NormalReply : { v: 2 },
+      ? { v: 3, jobs: [{ id: "long", kind: "action", finish: true, input: { name: "long", input: null } }] } as NormalReply : { v: 3 },
       false, { actions: { long: () => { began(); return new Promise(() => {}); } }, timeLimits: { action: 500 } });
     await host.open();
     await expect.poll(() => began.mock.calls).toHaveLength(1);
@@ -1009,7 +1039,7 @@ describe("a browser app host, in detail", () => {
         terminate: () => {},
       } as unknown as ReturnType<BrowserAppHostOptions["brain"]>;
     }, true);
-    const reply = (say: string) => new MessageEvent("message", { data: { json: JSON.stringify({ v: 2, say }), bytes: [] } });
+    const reply = (say: string) => new MessageEvent("message", { data: { json: JSON.stringify({ v: 3, say }), bytes: [] } });
     await host.open();
     await expect.poll(() => made.map(({ sent }) => sent)).toEqual([["start"]]);
     made[0]!.emit(new Event("messageerror"));
@@ -1033,7 +1063,7 @@ describe("a browser app host, in detail", () => {
   it("starts another brain when one doesn't take a message, and says why", async () => {
     let made = 0;
     const { host, got, reports } = tab(appName(), () => {
-      const port = brainInPage((message) => { got.push(message); return { v: 2 }; });
+      const port = brainInPage((message) => { got.push(message); return { v: 3 }; });
       return ++made > 1 ? port : { ...port, postMessage: () => { throw new Error("full"); } };
     }, true);
     await host.open();
@@ -1070,7 +1100,7 @@ describe("a browser app host, in detail", () => {
     host.timeUp();
     expect(host["model"].lock).toBe("released");
     expect(waiting()).toEqual([1_000]);
-    answer({ v: 2 });
+    answer({ v: 3 });
     await expect.poll(() => host["model"].active).toBeNull();
     expect(host["model"].startedAt).not.toBeNull();
     expect(waiting()).toEqual([]);
@@ -1101,7 +1131,7 @@ describe("a browser app host, in detail", () => {
 
   it("wakes the brain when it asked, not when it next checks it", async () => {
     const { delays } = timers();
-    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2, wakeAt: Number(message.now) + 300 } : { v: 2 });
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 3, wakeAt: Number(message.now) + 300 } : { v: 3 });
     await host.open();
     await expect.poll(() => types(got)).toEqual(["start", "wake"]);
     expect(delays.some((delay) => delay < 900)).toBe(true);
@@ -1110,7 +1140,7 @@ describe("a browser app host, in detail", () => {
   it("starts to count a brain's time only when its message goes, and shows other things meanwhile", async () => {
     const name = appName();
     const { waiting } = timers();
-    const { host, got, reports } = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const { host, got, reports } = tab(name, (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     await expect.poll(() => waiting().map((delay) => delay > 50_000)).toEqual([true]);
@@ -1130,7 +1160,7 @@ describe("a browser app host, in detail", () => {
   it("counts no time for a message that hasn't gone when its clock goes off", async () => {
     const name = appName();
     const { waiting, fire } = timers();
-    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2, wakeAt: Number(message.now) + 30_000 } : new Promise(() => {}));
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 3, wakeAt: Number(message.now) + 30_000 } : new Promise(() => {}));
     await host.open();
     await expect.poll(() => waiting().map((delay) => delay > 20_000)).toEqual([true]);
     const inbox = holdStore("inbox");
@@ -1146,7 +1176,7 @@ describe("a browser app host, in detail", () => {
 
   it("counts the time a brain had, and not the time the page slept", async () => {
     const { waiting, fire } = timers();
-    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     await expect.poll(() => waiting().map((delay) => delay > 50_000)).toEqual([true]);
@@ -1168,7 +1198,7 @@ describe("a browser app host, in detail", () => {
     await store.append({ id: "errand", value: { link: "https://example.test/once" } });
     store.close();
     let answer!: (reply: NormalReply) => void;
-    const { host, got } = tab(name, (message) => message.type === "errand" ? new Promise<NormalReply>((resolve) => { answer = resolve; }) : { v: 2 });
+    const { host, got } = tab(name, (message) => message.type === "errand" ? new Promise<NormalReply>((resolve) => { answer = resolve; }) : { v: 3 });
     await host.open();
     await expect.poll(() => types(got)).toEqual(["start", "errand"]);
     let found!: () => void;
@@ -1177,7 +1207,7 @@ describe("a browser app host, in detail", () => {
     }));
     otherTab(name).post("inbox");
     await expect.poll(() => looking.mock.calls).toHaveLength(1);
-    answer({ v: 2, errandsDone: ["errand"] });
+    answer({ v: 3, errandsDone: ["errand"] });
     await expect.poll(() => host["model"].inbox).toEqual([]);
     found();
     host.device({ change: "network", value: "offline" });
@@ -1198,14 +1228,14 @@ describe("a browser app host, in detail", () => {
     store.close();
     let answer!: (reply: NormalReply) => void;
     const app = tab(name, (message) => message.type === "errand" && message.id === ids[0]
-      ? new Promise<NormalReply>((resolve) => { answer = resolve; }) : { v: 2 });
+      ? new Promise<NormalReply>((resolve) => { answer = resolve; }) : { v: 3 });
     await app.host.open();
     await expect.poll(() => types(app.got)).toEqual(["start", "errand"]);
     let found!: () => void;
     const looking = vi.spyOn(BrowserStore.prototype, "inbox").mockImplementation(() => new Promise((resolve) => { found = () => resolve(errands); }));
     otherTab(name).post("inbox");
     await expect.poll(() => looking.mock.calls).toHaveLength(1);
-    answer({ v: 2, errandsDone: [ids[0]!] });
+    answer({ v: 3, errandsDone: [ids[0]!] });
     await expect.poll(() => app.host["model"].inbox).toEqual([]);
     return { name, ...app, looking, found };
   }
@@ -1233,7 +1263,7 @@ describe("a browser app host, in detail", () => {
     let answer!: (reply: NormalReply) => void;
     const job = { id: "long", kind: "action", finish: true, input: { name: "long", input: null } };
     const { host } = tab(name, (message) => {
-      if (message.type === "start") return { v: 2, jobs: [job] } as NormalReply;
+      if (message.type === "start") return { v: 3, jobs: [job] } as NormalReply;
       return new Promise<NormalReply>((resolve) => { answer = resolve; });
     }, false, { actions: { long: (_, signal) => new Promise(() => { signals.push(signal); }) } });
     await host.open();
@@ -1243,7 +1273,7 @@ describe("a browser app host, in detail", () => {
     const looking = holdStore("inbox");
     otherTab(name).post("inbox");
     await expect.poll(() => looking.wait).toHaveLength(1);
-    answer({ v: 2, cancel: ["long"] });
+    answer({ v: 3, cancel: ["long"] });
     await expect.poll(() => host["queue"].map((work) => work.type)).toContain("cancel-job");
     expect(signals[0]!.aborted).toBe(false);
     void host.dispose();
@@ -1270,7 +1300,7 @@ describe("a browser app host, in detail", () => {
     const name = appName();
     vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     const { waiting, fire } = timers();
-    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     await expect.poll(() => waiting().map((delay) => delay > 50_000)).toEqual([true]);
@@ -1309,7 +1339,7 @@ describe("a browser app host, in detail", () => {
     ["gives way to a tap at the same time in a tab after it", 0, "z", true],
   ])("%s", async (_, later, by, givesWay) => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const first = tab(name, (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await first.host.open();
     const { host } = tab(name, nothing);
     await host.open();
@@ -1347,7 +1377,7 @@ describe("a browser app host, in detail", () => {
 
   it("asks after every tap it has heard of, though this device's clock is behind", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const first = tab(name, (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     const { host } = tab(name, nothing);
@@ -1363,7 +1393,7 @@ describe("a browser app host, in detail", () => {
 
   it("lets another tab in within its limit when only a save keeps it", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "start" ? save("hangs", 9) : { v: 2 });
+    const first = tab(name, (message) => message.type === "start" ? save("hangs", 9) : { v: 3 });
     const hung = vi.spyOn(BrowserStore.prototype, "perform").mockImplementation(() => new Promise(() => {}));
     await first.host.open();
     await expect.poll(() => hung.mock.calls).toHaveLength(1);
@@ -1378,7 +1408,7 @@ describe("a browser app host, in detail", () => {
     const name = appName();
     vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
     const { waiting, delays } = timers();
-    const { host } = tab(name, (message) => message.type === "start" ? save("slow", 9) : { v: 2 });
+    const { host } = tab(name, (message) => message.type === "start" ? save("slow", 9) : { v: 3 });
     const perform = holdStore("perform");
     await host.open();
     await expect.poll(() => perform.wait).toHaveLength(1);
@@ -1480,7 +1510,7 @@ describe("a browser app host, in detail", () => {
 
   it("has one timer to say the app is open in another tab, however often it asks for the lock again", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const first = tab(name, (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     const { host } = tab(name, nothing);
@@ -1497,7 +1527,7 @@ describe("a browser app host, in detail", () => {
 
   it("shows what comes after it let go of the lock once the lock is free", async () => {
     const name = appName();
-    const first = tab(name, (message) => message.type === "device" ? new Promise(() => {}) : { v: 2 });
+    const first = tab(name, (message) => message.type === "device" ? new Promise(() => {}) : { v: 3 });
     await first.host.open();
     await expect.poll(() => first.got).toHaveLength(1);
     first.host.device({ change: "link", value: "https://example.test/busy" });
@@ -1516,7 +1546,7 @@ describe("a browser app host, in detail", () => {
   it("gives its lock to a tab whose clock is behind, once it has it", async () => {
     const name = appName();
     await tab(name, nothing).host.open();
-    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const { host, got } = tab(name, (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await host.open();
     host.carryOn();
     await expect.poll(() => got).toHaveLength(1);
@@ -1531,7 +1561,7 @@ describe("a browser app host, in detail", () => {
 
   it("ends a close that waits for the brain when it is ended meanwhile", async () => {
     const { waiting } = timers();
-    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 2 } : new Promise(() => {}));
+    const { host, got } = tab(appName(), (message) => message.type === "start" ? { v: 3 } : new Promise(() => {}));
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     void host.close();
@@ -1543,7 +1573,7 @@ describe("a browser app host, in detail", () => {
 
   it("shows nothing more to a page that ends it while it is shown something", async () => {
     const shown: string[] = [];
-    const { host } = tab(appName(), () => ({ v: 2 as const, tree: button, say: "hello", canBack: true }) as NormalReply, false, {
+    const { host } = tab(appName(), () => ({ v: 3 as const, tree: button, say: "hello", canBack: true }) as NormalReply, false, {
       present: (effect) => { shown.push(effect.type); void host.dispose(); },
     });
     await host.open();
@@ -1614,7 +1644,7 @@ describe("a browser app host, in detail", () => {
     const store = new BrowserStore(name);
     try {
       await store.append({ id: "errand", value: { link: "https://example.test/breaks" } });
-      const { host } = tab(name, (message) => { if (message.type === "errand") throw new Error("the brain broke"); return { v: 2 }; });
+      const { host } = tab(name, (message) => { if (message.type === "errand") throw new Error("the brain broke"); return { v: 3 }; });
       await host.open();
       await expect.poll(() => store.inbox()).toMatchObject([{ id: "errand", tries: 1 }]);
     } finally {
@@ -1625,7 +1655,7 @@ describe("a browser app host, in detail", () => {
   it("has one timer to try refused links again, and tells the other tabs only once they are kept", async () => {
     const name = appName();
     const { waiting, fire } = timers();
-    const { host, pages, reports } = tab(name, () => ({ v: 3 }) as never);
+    const { host, pages, reports } = tab(name, () => ({ v: APP_HOST_VERSION + 1 }) as never);
     await host.open();
     await expect.poll(pages).toEqual(["version"]);
     const other = otherTab(name);
@@ -1646,8 +1676,170 @@ describe("a browser app host, in detail", () => {
 
   it("sets its clock for when the brain asked to be woken", async () => {
     const { waiting } = timers();
-    const { host } = tab(appName(), (message) => ({ v: 2, wakeAt: Number(message.now) + 30_000 }));
+    const { host } = tab(appName(), (message) => ({ v: 3, wakeAt: Number(message.now) + 30_000 }));
     await host.open();
     await expect.poll(() => waiting().map((delay) => delay > 20_000 && delay <= 30_001)).toEqual([true]);
+  });
+});
+
+describe("a browser app host and the system's pages", () => {
+  const shares: Brain = (message) => message.type === "device"
+    ? { v: 3, jobs: [{ id: "share", kind: "share", input: { text: "Join me" } }], ...(message.change === "network" ? { cancel: ["share"] } : {}) } : { v: 3 };
+  const answers = (got: Message[]) => got.flatMap((message) => message.type === "answer" ? [message.result] : []);
+
+  it("opens a share as soon as its brain asks, though the inbox is slow", async () => {
+    const share = giveShare(() => Promise.resolve());
+    const name = appName();
+    let reply = () => {};
+    const { host, got } = tab(name, (message) => message.type === "device"
+      ? new Promise((resolve) => { reply = () => { resolve(shares(message)); }; }) : { v: 3 });
+    await host.open();
+    host.device({ change: "textSize", value: 2 });
+    await expect.poll(() => got).toHaveLength(2);
+    const { wait, goOn } = holdStore("inbox");
+    otherTab(name).post("inbox");
+    await expect.poll(() => wait).toHaveLength(1);
+    reply();
+    await expect.poll(() => share.mock.calls.length).toBe(1);
+    expect(answers(got), "its answer waits its turn").toEqual([]);
+    goOn();
+    await expect.poll(() => answers(got)).toEqual([{ ok: true, value: "unknown" }]);
+  });
+
+  it("never opens a share its brain took back in the same breath", async () => {
+    const share = giveShare(() => Promise.resolve());
+    const { host, got } = tab(appName(), shares);
+    await host.open();
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => answers(got)).toEqual([{ ok: false, error: "cancelled" }]);
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it("opens a share while its brain takes another job back and moves to a button with the share's name", async () => {
+    const share = giveShare(() => Promise.resolve());
+    const tree = { id: "root", component: "Stack", props: {}, children: [{ id: "share", component: "Screen.Button", props: { label: "Share" }, children: [] }] };
+    const { host, got, shown } = tab(appName(), (message) => (message.type === "start"
+      ? { v: 3, tree, jobs: [{ id: "long", kind: "action", input: { name: "long", input: null } }] }
+      : message.type === "device" ? { ...shares(message), focus: "share", cancel: ["long"] } : { v: 3 }) as NormalReply,
+    false, { actions: { long: () => new Promise(() => {}) } });
+    await host.open();
+    host.device({ change: "textSize", value: 2 });
+    await expect.poll(() => answers(got)).toEqual([{ ok: false, error: "cancelled" }, { ok: true, value: "unknown" }]);
+    expect(shown).toContainEqual({ type: "focus", id: "share" });
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("what a browser app host reads itself", () => {
+  const changes = (got: Message[]) => got.flatMap((message) => message.type === "device" ? [[message.change, message.change === "back" ? null : message.value]] : []);
+  const fold = (kind: string) => window.dispatchEvent(new CustomEvent(FOLD_INPUT_EVENT, { detail: { hinge: { kind }, regions: [] } }));
+  const started = async (got: Message[]) => {
+    await expect.poll(() => got.length).toBeGreaterThan(0);
+    return (got[0] as Extract<Message, { type: "start" }>).device;
+  };
+  const moveTo = (timeZone: string) => {
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) { return { ...real.call(this), timeZone }; });
+  };
+
+  it("starts a brain shut when the app said so before, and tells it of each change once", async () => {
+    const { host, got } = tab(appName(), nothing);
+    fold("closed");
+    await host.open();
+    expect(await started(got)).toMatchObject({ foldedShut: true });
+    fold("closed");
+    fold("fullyOpen");
+    fold("fullyOpen");
+    fold("none");
+    fold("closed");
+    host.back();
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["foldedShut", false], ["foldedShut", true], ["network", "offline"]]);
+  });
+
+  it("tells of a new time zone ahead of what came after it", async () => {
+    const { host, got } = tab(appName(), nothing);
+    await host.open();
+    await started(got);
+    moveTo("Asia/Tokyo");
+    host.device({ change: "network", value: "offline" });
+    host.device({ change: "network", value: "online" });
+    await expect.poll(() => changes(got)).toEqual([
+      ["timeZone", expect.objectContaining({ name: "Asia/Tokyo", offsetSeconds: 32_400, transitions: [] })], ["network", "offline"], ["network", "online"],
+    ]);
+  });
+
+  it("tells of a new time zone before it says another tab took over", async () => {
+    const name = appName();
+    const { host, got } = tab(name, nothing);
+    await host.open();
+    await started(got);
+    moveTo("Asia/Tokyo");
+    otherTab(name).post({ at: Date.now(), by: "other" });
+    await expect.poll(() => got.slice(1)).toMatchObject([{ type: "device", change: "timeZone" }, { type: "life", state: "background" }]);
+  });
+
+  it("starts a new brain in the time zone it moved to as the last one broke", async () => {
+    const { host, got } = tab(appName(), (message) => {
+      if (message.type !== "device" || message.change !== "language") return { v: 3 };
+      moveTo("Asia/Tokyo");
+      throw new Error("the brain broke");
+    });
+    await host.open();
+    await started(got);
+    host.device({ change: "language", value: "de" });
+    await expect.poll(() => got.slice(1)).toMatchObject([{ type: "device", change: "language" }, { type: "start", device: { timeZone: { name: "Asia/Tokyo" } } }]);
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["language", "de"], ["network", "offline"]]);
+  });
+
+  it("tells a new brain once of a time zone that changed while it waited for a save", async () => {
+    const { wait, goOn } = holdStore("perform");
+    const { host, got, reports } = tab(appName(), (message) => {
+      if (message.type === "start" && got.length === 1) return save("slow", 1);
+      if (message.type === "device" && message.change === "language") throw new Error("the brain broke");
+      return { v: 3 };
+    });
+    await host.open();
+    await expect.poll(() => wait).toHaveLength(1);
+    host.device({ change: "language", value: "de" });
+    await expect.poll(reports).toHaveLength(1);
+    moveTo("Asia/Tokyo");
+    window.dispatchEvent(new Event("focus"));
+    goOn();
+    await expect.poll(() => got.filter((message) => message.type === "start")).toHaveLength(2);
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["language", "de"], ["timeZone", expect.objectContaining({ name: "Asia/Tokyo" })], ["network", "offline"]]);
+  });
+
+  it("tells a new brain everything at its start, and nothing twice", async () => {
+    let broken = false;
+    const { host, got } = tab(appName(), (message) => {
+      if (message.type === "device" && message.change === "language" && !broken) { broken = true; throw new Error("the brain broke"); }
+      return { v: 3 };
+    });
+    await host.open();
+    await started(got);
+    host.device({ change: "language", value: "de" });
+    await expect.poll(() => got.filter((message) => message.type === "start")).toHaveLength(2);
+    window.dispatchEvent(new Event("focus"));
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["language", "de"], ["network", "offline"]]);
+  });
+
+  it("hears of nothing after the end", async () => {
+    const listen = vi.spyOn(window, "addEventListener");
+    const { host, got } = tab(appName(), nothing);
+    const signals = listen.mock.calls.flatMap(([type, , options]) => type === FOLD_INPUT_EVENT ? [(options as AddEventListenerOptions).signal!] : []);
+    await host.open();
+    await started(got);
+    expect(signals.map((signal) => signal.aborted)).toEqual([false]);
+    await host.dispose();
+    expect(signals.map((signal) => signal.aborted), "nothing of the page keeps hold of it").toEqual([true]);
+    const format = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
+    fold("closed");
+    window.dispatchEvent(new Event("focus"));
+    expect(format).not.toHaveBeenCalled();
+    expect(changes(got)).toEqual([]);
   });
 });

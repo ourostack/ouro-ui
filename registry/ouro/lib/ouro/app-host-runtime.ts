@@ -1,6 +1,7 @@
 import type { BrainPort } from "@/registry/ouro/lib/ouro/app-host-brain";
 import { BrowserJobs, BrowserStore, inWords, LockTicket, LONGEST_TIMER, type JobHandler } from "@/registry/ouro/lib/ouro/app-host-browser";
-import { packAppHost, unpackAppHostReply, type AppHostPacket, type DeviceState, type Job, type Message } from "@/registry/ouro/lib/ouro/app-host-core";
+import { FRONT_JOBS, packAppHost, unpackAppHostReply, type AppHostPacket, type DeviceState, type Job, type Message } from "@/registry/ouro/lib/ouro/app-host-core";
+import { BrowserDevice } from "@/registry/ouro/lib/ouro/app-host-device";
 import { callEntry, newAppHostModel, stepAppHostModel, unansweredCalls, type AppHostProtocol } from "@/registry/ouro/lib/ouro/app-host-model";
 
 type Input = Parameters<typeof stepAppHostModel>[1];
@@ -30,6 +31,9 @@ const IN_TURN: readonly string[] = [
   "lock", "lock-came", "look-in-inbox", "keep-again", "inbox", "start-job", "cancel-job", "drop-brain", "send", "ask-takeover",
 ];
 
+/** What the host reads from the browser itself. It tells the brain of a change before anything that comes after it. */
+const READ_BY_HOST = ["timeZone", "firstDayOfWeek", "foldedShut"] as const;
+
 const isAsk = (data: unknown): data is Ask => {
   const { at, by } = (data ?? {}) as Partial<Ask>;
   return Number.isFinite(at) && typeof by === "string";
@@ -42,6 +46,8 @@ const isBefore = (one: Ask, other: Ask): boolean => {
 
 /** Only the inbox's work appends or deletes anything. */
 const appended = (work: Work): Entry | null => "action" in work && work.action === "append" ? work.entry as Entry : null;
+const isFront = <W extends Work>(work: W): work is W & { job: Job; generation: number } =>
+  work.type === "start-job" && (FRONT_JOBS as readonly string[]).includes((work.job as Job).kind);
 const isDeletion = <W extends Work>(work: W): work is W & { entry: Entry } => "action" in work && work.action === "delete";
 
 /**
@@ -58,7 +64,8 @@ export type BrowserAppHostOptions = {
   parts?: Record<string, unknown>;
   /** Makes a brain, such as a new Worker. It's asked again after one stops. */
   brain: () => BrainPort;
-  device: () => DeviceState;
+  /** The rest of what a brain is told of the device. The host reads the time zone, the week's first day and the fold itself. */
+  device: () => Omit<DeviceState, (typeof READ_BY_HOST)[number]>;
   actions?: Record<string, JobHandler>;
   appJobs?: Record<`App.${string}`, JobHandler>;
   timeLimits?: Record<string, number>;
@@ -78,6 +85,9 @@ export class BrowserAppHost {
   private readonly store: BrowserStore;
   private readonly jobs: BrowserJobs;
   private readonly tabs: BroadcastChannel;
+  private readonly readings: BrowserDevice;
+  /** What this brain was last told of what the host reads, in JSON. Null until one has its start. */
+  private told: Record<(typeof READ_BY_HOST)[number], string> | null = null;
   private readonly queue: Work[] = [];
   /** What the page is still to be shown. More than one only while it shows one that calls the host. */
   private readonly toShow: Effect[] = [];
@@ -141,6 +151,7 @@ export class BrowserAppHost {
       },
       report: (reason) => this.tell({ type: "report", reason }),
     });
+    this.readings = new BrowserDevice(() => this.tellReadings());
     this.tabs = new BroadcastChannel(`ouro-app:${options.name}`);
     this.tabs.onmessage = (event: MessageEvent<unknown>) => {
       if (event.data === "inbox") this.add({ type: "look-in-inbox" });
@@ -260,6 +271,7 @@ export class BrowserAppHost {
       });
       await jobsOver;
       this.tabs.close();
+      this.readings.close();
       this.store.close();
       this.idle.forEach((tell) => tell());
     })();
@@ -290,7 +302,7 @@ export class BrowserAppHost {
   private start(link: string | null = null): Start {
     return {
       v: this.options.protocol.version, type: "start", now: Date.now(), link, capabilities: this.jobs.capabilities(),
-      seed: crypto.getRandomValues(new Uint8Array(32)), device: this.options.device(),
+      seed: crypto.getRandomValues(new Uint8Array(32)), device: { ...this.options.device(), ...this.readings.read() },
     };
   }
 
@@ -300,9 +312,38 @@ export class BrowserAppHost {
       this.early.push(input);
       return;
     }
+    // The start that comes with a fault has them all, for the next brain.
+    if (input.type !== "brain-fault") this.tellReadings();
+    this.step(input);
+  }
+
+  /** Tells the brain what has changed in what the host reads, and nothing that hasn't. */
+  private tellReadings(): void {
+    const { told } = this;
+    if (this.ended || !told) return;
+    const readings = this.readings.read();
+    for (const change of READ_BY_HOST) {
+      const value = readings[change];
+      const words = JSON.stringify(value);
+      if (words === told[change]) continue;
+      told[change] = words;
+      this.step({ type: "message", message: { v: this.options.protocol.version, now: Date.now(), type: "device", change, value } });
+    }
+  }
+
+  private step(input: Input): void {
     const { host, effects } = stepAppHostModel(this.model, input, this.options.protocol);
     this.model = host;
-    if (effects.some((effect) => effect.type === "send")) this.countedFrom = null;
+    for (const effect of effects) {
+      if (effect.type === "drop-brain") this.told = null;
+      if (effect.type !== "send") continue;
+      this.countedFrom = null;
+      const message = effect.message as Message;
+      if (message.type === "start") {
+        const { timeZone, firstDayOfWeek, foldedShut } = message.device;
+        this.told = { timeZone: JSON.stringify(timeZone), firstDayOfWeek: JSON.stringify(firstDayOfWeek), foldedShut: JSON.stringify(foldedShut) };
+      }
+    }
     if (host.takeoverAskedAt === null) this.takeoverDue = null;
     else this.takeoverDue ??= performance.now() + takeoverWait();
     if (host.lock === "held") this.asked = null;
@@ -329,10 +370,17 @@ export class BrowserAppHost {
   }
 
   private add(...work: Work[]): void {
+    // Ahead of everything: a browser opens its share sheet only for a moment after the press that asked for it.
+    for (const one of work) {
+      // One asked for in the brain's last reply is stopped in the same breath, so it isn't opened at all.
+      const stopped = work.some((other) => other.type === "cancel-job" && isFront(one) && other.id === one.job.id);
+      if (isFront(one) && !stopped) this.startJob(one);
+    }
     const now: Effect[] = [];
     // What follows a release waits for it: "open in another tab" is only true once that tab can have the lock.
     let waits = this.queue.some((one) => !IN_TURN.includes(one.type));
     for (const one of work) {
+      if (isFront(one)) continue;
       if (waits || IN_TURN.includes(one.type)) this.queue.push(one);
       else now.push(one as Effect);
       // Stryker disable next-line ConditionalExpression: only a lock is released
