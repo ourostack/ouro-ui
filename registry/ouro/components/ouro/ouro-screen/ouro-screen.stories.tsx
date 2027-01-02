@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
+import { RadioGroup } from "@/registry/ouro/components/ouro/radio-group/radio-group";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 
 const catalog = screenCatalog();
@@ -35,6 +36,27 @@ function Note({ node: { props } }: OuroScreenPartProps) {
 }
 
 const plannerParts = { "App.Note": Note };
+
+const cookbookCatalog = screenCatalog({
+  "App.Cookbooks": {
+    description: "Choose where to save a recipe.",
+    namedBy: "label",
+    props: {
+      label: { description: "The choice's name.", required: true, type: { kind: "string" } },
+      selected: { description: "The chosen cookbook.", required: true, type: { kind: "string" } },
+    },
+    events: { change: { description: "Choose a cookbook.", value: { choice: { description: "The chosen cookbook.", type: "string" } } } },
+  },
+});
+
+function CookbookChoices({ node: { props }, emit }: OuroScreenPartProps) {
+  return <RadioGroup legend={String(props.label)} hideLegend value={String(props.selected)} options={[
+    { value: "weeknight", label: "Weeknight dinners" },
+    { value: "weekend", label: "Weekend cooking" },
+  ]} onValueChange={(choice) => emit("change", { choice })} />;
+}
+
+const cookbookParts = { "App.Cookbooks": CookbookChoices };
 
 function planner(day: "Today" | "Tomorrow") {
   return node("planner", "Stack", { gap: "large" }, [
@@ -289,18 +311,18 @@ function NativeSheetGallery({ height, footer = false, large = false }: { height:
     title: "Choose a cookbook", height, description: "Keep tonight's recipe somewhere easy to find.",
     ...(footer && { footer: ["save"] }),
   }, [
-    ...[["weeknight", "Weeknight dinners", "Quick meals for busy evenings."], ["weekend", "Weekend cooking", "Recipes to take your time over."]].map(([id, title, description]) => node(id!, "Screen.Item", {
-      title: footer && choice === id ? `${title} (selected)` : title!,
-      description: description!, pressable: true, variant: footer && choice === id ? "outline" : "plain",
-    })),
+    ...(footer ? [node("choices", "App.Cookbooks", { label: "Cookbook", selected: choice })] :
+      [["weeknight", "Weeknight dinners", "Quick meals for busy evenings."], ["weekend", "Weekend cooking", "Recipes to take your time over."]].map(([id, title, description]) => node(id!, "Screen.Item", {
+        title: title!, description: description!, pressable: true,
+      }))),
     ...(footer ? [node("save", "Screen.Button", { label: "Save recipe" })] : []),
   ])] });
-  return <OuroScreen catalog={catalog} tree={open ? opened(selected) : base} onEvent={(event) => {
+  return <OuroScreen catalog={cookbookCatalog} components={cookbookParts} tree={open ? opened(selected) : base} onEvent={(event) => {
     if (event.id === "cookbook" || event.id === "save" || !footer && event.id !== "choose") {
       setOpen(false);
       return base;
     }
-    const choice = event.id === "choose" ? selected : event.id;
+    const choice = event.event === "change" ? String(event.value!.choice) : selected;
     setSelected(choice);
     setOpen(true);
     return opened(choice);
