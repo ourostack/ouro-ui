@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T13:24:07.408Z",
+  "generatedAt": "2027-01-02T13:35:47.252Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -554,28 +554,25 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
           "follows": "core",
-          "current": "v1.18.42",
+          "current": "v1.18.44",
           "latest": "v1.18.44",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 790d8d7",
+          "current": "commit 3070a44",
           "label": "the 2 Jan build",
           "latest": "v1.3.1517",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1516,
-        "url": "https://github.com/ourostack/shepherd/pull/1516"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/theonlywaytocook",
