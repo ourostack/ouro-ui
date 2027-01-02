@@ -1075,6 +1075,15 @@ describe("findOverlaps", () => {
     ]);
   });
 
+  it("passes text under a sticky bar whose fill is on a box directly in it, but not under a see-through, unpainted or smaller one, nor text that collides in the bar", async () => {
+    const under = (bar: string) => `<div style="position:relative;width:200px;height:40px"><div style="position:sticky;top:0;z-index:1;height:40px">${bar}</div><p style="position:absolute;top:0;margin:0;line-height:20px">Under</p></div>`;
+    const bar = (words: string, style: string) => `<header style="height:40px;line-height:20px;${style}">${words}</header>`;
+    const layer = (words: string, style: string) => `<div style="position:absolute;inset:0;background:white;${style}"></div><b style="position:relative;line-height:20px">${words}</b>`;
+    const collides = `<div style="position:sticky;top:0;width:200px"><header style="position:relative;background:white;height:40px;line-height:20px"><b style="position:absolute;top:0;left:0">Title</b><i style="position:absolute;top:0;left:0">Count</i></header></div>`;
+    render(under(bar("Opaque", "background:white")) + under(bar("Faint", "background:rgba(255,255,255,0.5)")) + under(bar("Unfilled", "")) + under(bar("Narrow", "background:white;width:100px")) + under(bar("Short", "background:white;height:20px")) + under(layer("Clear", "opacity:0")) + under(layer("Gone", "visibility:hidden")) + collides);
+    expect(findOverlaps().map((issue) => issue.element)).toEqual(['header "Faint" × p "Under"', 'header "Unfilled" × p "Under"', 'header "Narrow" × p "Under"', 'header "Short" × p "Under"', 'b "Clear" × p "Under"', 'b "Gone" × p "Under"', 'b "Title" × i "Count"']);
+  });
+
   it("passes text of one block, nested blocks, different sections, covered rows, hidden, clipped and allowed text", async () => {
     const url = await picture(100, 100);
     render(`
