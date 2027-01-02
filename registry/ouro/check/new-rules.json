@@ -302,6 +302,6 @@
   },
   {
     "rule": "text-size-unapplied",
-    "summary": "Chromium's default font size did not double the page's root font size, so the larger-text content check could not run."
+    "summary": "Chromium's default font size did not double the page's root font size, or its normal-size baseline was unavailable. The larger-text visit still checks clipping and off-screen content."
   }
 ]

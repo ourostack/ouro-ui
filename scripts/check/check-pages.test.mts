@@ -135,6 +135,62 @@ describe("Ouro check", () => {
     const result = await check({ targets: [folder], out: dir("large-text-generic"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
     assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Container text" disappeared')));
   });
+  test("reports a larger-text page that never becomes ready without stopping the sweep", async () => {
+    const folder = site("large-text-unready", {
+      "index.html": page('<h1>Ready at normal size</h1><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) { document.querySelector("h1").hidden = true; document.body.dataset.appReady = "false"; }</script>'),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-unready"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, readyTimeout: 100, executablePath: browser, chromium, log: quiet });
+    assert.deepEqual(result.findings.filter(({ defaultFontSize }) => defaultFontSize === 32).map(({ rule, detail, gated }) => [rule, detail, gated]), [["not-ready", "no ready signal in 0.1 s", false]]);
+    assert.equal(result.textSize?.visits, 1);
+    assert.equal(result.shots.filter(({ defaultFontSize }) => defaultFontSize === 32).length, 0);
+  });
+  test("reports an unavailable normal-text baseline and still checks larger text", async () => {
+    const folder = site("large-text-no-baseline", {
+      "index.html": page('<h1>Ready only at larger size</h1><p style="position:absolute;left:12rem;width:max-content">Off screen</p><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) < 20) { document.querySelector("h1").hidden = true; document.body.dataset.appReady = "false"; }</script>', "<style>html{overflow-x:hidden}</style>"),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-no-baseline"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, readyTimeout: 100, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ rule, detail, defaultFontSize }) => rule === "text-size-unapplied" && defaultFontSize === 32 && detail.includes("did not produce a ready content baseline")));
+    assert.ok(result.findings.some(({ rule, defaultFontSize }) => rule === "off-screen" && defaultFontSize === 32));
+  });
+  for (const fault of ["throw", "reject", "hang"] as const) {
+    test(`reports a larger-text measurement that ${fault === "throw" ? "throws" : fault === "reject" ? "rejects with a non-Error" : "hangs"} and continues to the next page`, async () => {
+      const folder = site(`large-text-${fault}`, { "broken.html": page("<h1>Broken</h1>"), "fine.html": page("<h1>Fine</h1>") });
+      const acting = Object.create(chromium, {
+        launch: {
+          value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+            const launched = await launchBrowser(chromium, opts);
+            if (!opts?.args?.some((arg) => arg.startsWith("--blink-settings=defaultFontSize="))) return launched;
+            const newContext = launched.newContext.bind(launched);
+            launched.newContext = async (...args) => {
+              const context = await newContext(...args);
+              const newPage = context.newPage.bind(context);
+              context.newPage = async () => {
+                const tab = await newPage();
+                const evaluate = tab.evaluate.bind(tab);
+                tab.evaluate = (async (fn: unknown, arg?: unknown) => {
+                  if (typeof fn === "function" && fn.name === "visibleContent" && tab.url().endsWith("/broken.html")) {
+                    if (fault === "throw") throw new Error("measurement failed");
+                    if (fault === "reject") return Promise.reject("measurement failed");
+                    return new Promise((_, reject) => tab.once("close", () => reject(new Error("page closed"))));
+                  }
+                  return evaluate(fn as Parameters<typeof tab.evaluate>[0], arg);
+                }) as typeof tab.evaluate;
+                return tab;
+              };
+              return context;
+            };
+            return launched;
+          },
+        },
+      }) as typeof chromium;
+      const result = await check({ targets: [folder], out: dir(`large-text-${fault}`), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, pageDeadline: 5000, executablePath: browser, chromium: acting, log: quiet });
+      const failed = result.findings.filter(({ page, defaultFontSize }) => page === "/broken.html" && defaultFontSize === 32);
+      assert.deepEqual(failed.map(({ rule, gated, timedOut }) => [rule, gated, timedOut]), [["not-ready", false, fault === "hang" ? true : undefined]]);
+      assert.match(failed[0]!.detail, fault === "hang" ? /did not finish its checks in 5 s/ : /stopped while checking larger text: measurement failed/);
+      assert.ok(result.shots.some(({ page, defaultFontSize }) => page === "/fine.html" && defaultFontSize === 32));
+      assert.equal(result.textSize?.visits, 2);
+    });
+  }
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {

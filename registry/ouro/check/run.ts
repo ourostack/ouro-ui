@@ -302,6 +302,8 @@ interface VisibleContent {
   items: { text: string; element: string }[];
 }
 
+// Runs only in Chromium; the larger-text page tests exercise it there, not in Node's coverage.
+/* node:coverage disable */
 function visibleContent(): VisibleContent {
   const textOf = (el: Element) =>
     (el.getAttribute("aria-label") || el.getAttribute("alt") || ("value" in el ? String((el as HTMLInputElement).value ?? "") : "") || (el as HTMLElement).innerText || el.textContent || "")
@@ -330,6 +332,7 @@ function visibleContent(): VisibleContent {
   }
   return { rootFontSize: Number.parseFloat(getComputedStyle(document.documentElement).fontSize), items };
 }
+/* node:coverage enable */
 
 interface MergeOptions {
   dirs: string[];
@@ -1952,7 +1955,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         // One still fading in is judged once it is drawn.
         await settle(page);
         if (
-          textSize && engine === "chromium" && width === textSize.width && height === textSize.height && theme === "light" &&
+          ready && textSize && engine === "chromium" && width === textSize.width && height === textSize.height && theme === "light" &&
           !textBaselines.has(target) && await stillHere()
         )
           textBaselines.set(target, await page.evaluate(visibleContent));
@@ -2428,10 +2431,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
               await snap(page, { path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" }, cdpBrowser);
               shotTaken = true;
             };
-            const result = await Promise.race([work(), deadline]).catch((problem: unknown) => problem);
-            if (result === hung || result instanceof Error) {
-              const detail = result === hung ? `did not finish its checks in ${pageDeadline / 1000} s` : `stopped while checking larger text: ${(result as Error).message.split("\n")[0]}`;
-              findings.push({ site: target.site, page: target.page, width, height, theme, defaultFontSize: textSize.defaultFontSize, rule: "not-ready", element: "the page", detail, gated: false, ...(result === hung ? { timedOut: true as const } : {}), dpr: dprAt(width) });
+            let failed: string | undefined;
+            const result = await Promise.race([work(), deadline]).catch((problem: unknown) => {
+              failed = problem instanceof Error ? problem.message.split("\n")[0] : String(problem);
+              return hung;
+            });
+            if (result === hung) {
+              const detail = failed === undefined ? `did not finish its checks in ${pageDeadline / 1000} s` : `stopped while checking larger text: ${failed}`;
+              findings.push({ site: target.site, page: target.page, width, height, theme, defaultFontSize: textSize.defaultFontSize, rule: "not-ready", element: "the page", detail, gated: false, ...(failed === undefined ? { timedOut: true as const } : {}), dpr: dprAt(width) });
             }
           } finally {
             clearTimeout(timer);
