@@ -440,6 +440,16 @@ export function chromeFindings(panes?: readonly Element[]): ReadingChromeFinding
           const maxMove = Math.min(scrollTop, safeBottom - content.raw.bottom);
           if (minMove <= maxMove) continue;
         }
+        const surface = styleOf(cover);
+        const alpha = Number(surface.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/)[3] ?? "1");
+        if (alpha >= 0.6 && /blur\(/.test(surface.backdropFilter) && scrollsWithPane(content.element, content.raw)) {
+          const safeTop = topBand?.clearBoundary ?? view.top;
+          const safeBottom = bottomBand?.clearBoundary ?? view.bottom;
+          const above = Math.min(scrollTop, box.top - content.raw.bottom, safeBottom - content.raw.bottom);
+          const below = Math.max(-remaining, box.bottom - content.raw.top, safeTop - content.raw.top);
+          if (Math.max(-remaining, safeTop - content.raw.top) <= above ||
+            below <= Math.min(scrollTop, safeBottom - content.raw.bottom)) continue;
+        }
         seen.add(content.element);
         found.push({
           measure: "chromeOcclusion", pane: path(pane), element: path(cover), content: path(content.element), paneHeightPx,

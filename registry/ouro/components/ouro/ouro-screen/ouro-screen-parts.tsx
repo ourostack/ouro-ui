@@ -5,6 +5,7 @@ import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ConfirmDialogSurface } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
 import { DialogClose } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
+import { SheetFrame, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
 import { tabClass } from "@/registry/ouro/components/ouro/tab-bar/tab-bar-styles";
 import { fillColors, type ComposedNode, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
@@ -18,6 +19,60 @@ import { toast, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
+
+/** Stops are fixed for the lifetime of an opening; content height remains adaptive. */
+const sheetStops: Record<string, SheetSnapPoint[] | undefined> = { partial: [0.7, 1], full: [1] };
+
+/** A native sheet retained until its exit finishes. @internal */
+export function ScreenSheet({ node, there, active, pendingClose, trigger, onClose, onGone, footer, children }: {
+  node: ComposedNode;
+  there: boolean;
+  active: boolean;
+  pendingClose: boolean;
+  trigger: RefObject<HTMLElement | null>;
+  onClose: () => Promise<void>;
+  onGone: () => void;
+  footer: ReactNode;
+  children: ReactNode;
+}): JSX.Element {
+  const [away, setAway] = useState(false);
+  const [down, setDown] = useState(false);
+  const height = String(node.props.height ?? "content");
+  const [opened, setOpened] = useState(height);
+  const opener = useRef(trigger.current);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const marker = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    if (active) opener.current = trigger.current;
+  }, [active, trigger]);
+  const open = there && active && !away && !pendingClose;
+  if (down && opened !== height) setOpened(height);
+  if (down && open) setDown(false);
+  useEffect(() => {
+    if (down && !there) onGone();
+  });
+  return <><span ref={marker} hidden /><SheetFrame
+    key={opened}
+    title={(node.props["@label"] ?? node.props.title) as string}
+    hideTitle={node.props.hideTitle === true}
+    description={node.props.description as string | undefined}
+    closeLabel={(node.props.closeLabel as string | undefined) ?? "Close"}
+    side="bottom"
+    snapPoints={sheetStops[opened]}
+    open={open}
+    finalFocus={() => {
+      const current = marker.current?.closest('[data-ouro="ouro-screen"]')?.querySelector<HTMLElement>('[data-tab][aria-current="page"]');
+      return returnFocusTo(opener.current?.isConnected && !opener.current.closest("[hidden], [inert]") ? opener.current : current ?? null, anchor.current?.closest<HTMLElement>('[role="dialog"]'));
+    }}
+    onOpenChange={(next) => {
+      if (next || !open) return;
+      setAway(true);
+      void onClose().finally(() => setAway(false));
+    }}
+    onOpenChangeComplete={(next) => setDown(!next)}
+    footer={footer}
+  ><span ref={anchor} hidden />{children}</SheetFrame></>;
+}
 
 /** A tree-owned confirmation: only the app's next tree closes it. @internal */
 export function ScreenConfirmDialog({ node, active, trigger, onEvent }: {
@@ -102,10 +157,10 @@ export function ScreenTabIcon({ name }: { name: string }): JSX.Element {
 
 /** One of the screen's main destinations, using its word as its name. @internal */
 export function ScreenTab({ node, current, onSelect }: { node: ComposedNode; current: boolean; onSelect: (event: MouseEvent) => void }): JSX.Element {
-  return <button type="button" data-ouro-control="ouro-screen" data-ouro-part="tab" data-tab={node.id} aria-current={current ? "page" : undefined} onClick={onSelect} className={cn(tabClass, "min-h-14 cursor-pointer border-0 bg-transparent py-1 font-[inherit] pointer-coarse:min-h-ouro-11 md:rounded-ouro-inner")}>
+  return <button type="button" data-slot="ouro-screen-tab" data-ouro-control="ouro-screen" data-ouro-part="tab" data-tab={node.id} aria-current={current ? "page" : undefined} onClick={onSelect} className={cn(tabClass, "min-h-14 cursor-pointer border-0 bg-transparent py-1 font-[inherit] pointer-coarse:min-h-ouro-11 md:rounded-ouro-inner")}>
     <TouchTarget />
     <ScreenTabIcon name={(node.props.icon ?? "list") as string} />
-    <span className="max-w-full text-center text-xs leading-tight font-semibold wrap-anywhere">{node.props.label as string}</span>
+    <span data-slot="ouro-screen-tab-label" className="max-w-full text-center text-xs leading-tight font-semibold wrap-anywhere">{node.props.label as string}</span>
   </button>;
 }
 

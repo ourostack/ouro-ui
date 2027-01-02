@@ -1065,6 +1065,19 @@ describe("findOverlaps", () => {
     ]);
   });
 
+  it("recognizes a sticky wrapper's solid child backing while still finding see-through headings", () => {
+    render(`
+      <section style="position:relative">
+        <div style="position:sticky;top:0"><header style="background:white"><h1 style="margin:0;line-height:24px">Solid title</h1></header></div>
+        <p style="margin:-24px 0 0;line-height:24px">Covered row</p>
+      </section>
+      <section style="position:relative">
+        <div style="position:sticky;top:0"><header><h1 style="margin:0;line-height:24px">Clear title</h1></header></div>
+        <p style="margin:-24px 0 0;line-height:24px">Colliding row</p>
+      </section>`);
+    expect(findOverlaps().map((issue) => issue.element)).toEqual(['h1 "Clear title" × p "Colliding row"']);
+  });
+
   it("passes text of one block, nested blocks, different sections, covered rows, hidden, clipped and allowed text", async () => {
     const url = await picture(100, 100);
     render(`

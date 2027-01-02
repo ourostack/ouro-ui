@@ -222,6 +222,32 @@ function Confirmation({ busy = false, large = false }: { busy?: boolean; large?:
   return <OuroScreen catalog={catalog} components={{}} tree={tree} onEvent={(event) => event.id === "delete" ? tree : confirmationBase} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
 }
 
+function NativeSheetGallery({ height, footer = false, large = false }: { height: "content" | "partial" | "full"; footer?: boolean; large?: boolean }) {
+  useLayoutEffect(() => {
+    if (!large) return;
+    const previous = document.documentElement.style.fontSize;
+    document.documentElement.style.fontSize = "200%";
+    return () => { document.documentElement.style.fontSize = previous; };
+  }, [large]);
+  const base = useMemo(() => node("cookbooks", "Screen.Page", { title: "Cookbooks" }, [
+    node("choose", "Screen.Button", { label: "Choose a cookbook" }),
+  ]), []);
+  const opened = useMemo(() => ({ ...base, children: [...base.children, node("cookbook", "Screen.Sheet", {
+    title: "Choose a cookbook", height, description: "Keep tonight's recipe somewhere easy to find.",
+    ...(footer && { footer: ["save"] }),
+  }, [
+    node("weeknight", "Screen.Button", { label: "Weeknight dinners", variant: "outline" }),
+    node("weekend", "Screen.Button", { label: "Weekend cooking", variant: "outline" }),
+    ...(footer ? [node("save", "Screen.Button", { label: "Save recipe" })] : []),
+  ])] }), [base, footer, height]);
+  const [tree, setTree] = useState(opened);
+  return <OuroScreen catalog={catalog} tree={tree} onEvent={(event) => {
+    const next = event.id === "cookbook" || event.id === "save" ? base : opened;
+    setTree(next);
+    return next;
+  }} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+}
+
 const meta = {
   title: "Display/OuroScreen",
   component: OuroScreen,
@@ -335,4 +361,44 @@ export const ConfirmationBusy: Story = {
 export const ConfirmationLargestText: Story = {
   render: () => <Confirmation large />,
   parameters: { layout: "fullscreen" },
+};
+
+export const NativeSheetContent: Story = {
+  render: () => <NativeSheetGallery height="content" />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-content" } },
+};
+
+export const NativeSheetPartial: Story = {
+  render: () => <NativeSheetGallery height="partial" />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-partial" } },
+};
+
+export const NativeSheetFull: Story = {
+  render: () => <NativeSheetGallery height="full" />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-full" } },
+};
+
+export const NativeSheetFooter: Story = {
+  render: () => <NativeSheetGallery height="partial" footer />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-footer" } },
+};
+
+export const NativeSheetContentLargestText: Story = {
+  render: () => <NativeSheetGallery height="content" large />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-content-largest-text" } },
+};
+
+export const NativeSheetPartialLargestText: Story = {
+  render: () => <NativeSheetGallery height="partial" large />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-partial-largest-text" } },
+};
+
+export const NativeSheetFullLargestText: Story = {
+  render: () => <NativeSheetGallery height="full" large />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-full-largest-text" } },
+};
+
+export const NativeSheetFooterLargestText: Story = {
+  render: () => <NativeSheetGallery height="partial" footer large />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-footer-largest-text" } },
 };
