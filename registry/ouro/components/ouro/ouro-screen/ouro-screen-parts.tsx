@@ -146,9 +146,7 @@ function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLEleme
     const rest = element.previousElementSibling as HTMLElement;
     let keyboard = 0;
     let lift = 0;
-    let stays = true;
-    let placed = "";
-    let padding: string | undefined;
+    let placed: string | undefined;
     let release: (() => void) | undefined;
     let tall = window.innerHeight;
     // What has focus, if a person can see it. Somebody who has scrolled away from it isn't taken back to it.
@@ -156,39 +154,37 @@ function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLEleme
     const look = () => {
       const focused = document.activeElement!;
       const box = focused.getBoundingClientRect();
-      const end = stays && !element.contains(focused) ? element.getBoundingClientRect().top : window.innerHeight - lift;
-      seen = whole.contains(focused) && box.bottom > top.getBoundingClientRect().bottom && box.top < end ? focused : null;
+      // What the footer hides counts as seen, so that it comes clear when the footer moves.
+      seen = whole.contains(focused) && box.bottom > top.getBoundingClientRect().bottom && box.top < window.innerHeight - lift ? focused : null;
     };
     const follow = () => {
       const { offsetTop, height } = window.visualViewport!;
+      const stays = !element.hasAttribute("data-scrolls");
       // While a keyboard is up the browser can also move what shows of the window down over the rest of it.
       lift = Math.min(keyboard, Math.max(0, window.innerHeight - offsetTop - height));
       element.style.setProperty("--ouro-screen-keyboard", `${lift}px`);
-      element.style.setProperty("--ouro-screen-footer-room", stays ? `${element.offsetHeight + keyboard - lift}px` : "0px");
-      element.toggleAttribute("data-parted", stays && rest.getBoundingClientRect().bottom - element.getBoundingClientRect().top > 0.5);
+      element.style.setProperty("--ouro-screen-footer-room", `${stays ? element.offsetHeight + keyboard - lift : 0}px`);
+      element.toggleAttribute("data-parted", stays && Math.round(rest.getBoundingClientRect().bottom - element.getBoundingClientRect().top) > 0);
     };
     const place = () => {
       keyboard = keyboardHeight();
       // Before it is measured: without the home bar's space it is less tall.
       element.toggleAttribute("data-keyboard", keyboard > 0);
       const room = { height: window.innerHeight, keyboard, top: top.offsetHeight, content: rest.offsetHeight, footer: element.offsetHeight };
-      ({ stays } = pageFooterPlace(room));
+      const { stays } = pageFooterPlace(room);
       element.toggleAttribute("data-scrolls", !stays);
       // One that comes after the rest is at the bottom of what the keyboard leaves when everything fits there.
       whole.style.minHeight = stays ? "" : `calc(100dvh - ${keyboard}px)`;
-      const covered = `${keyboard + (stays ? room.footer : 0)}px`;
-      if (covered !== padding) {
-        release?.();
-        release = holdScrollPaddingEnd(covered);
-        padding = covered;
-      }
+      release?.();
+      release = holdScrollPaddingEnd(`${keyboard + (stays ? room.footer : 0)}px`);
       follow();
       // What the page holds can change without moving the footer, and then the page stays where it is.
       // Nor does it move when a browser's own toolbars come and go, as they do while a person scrolls: that changes the home bar's space too.
       const now = JSON.stringify([keyboard, room.top, (element.firstElementChild as HTMLElement).offsetHeight, stays]);
       const resized = Math.abs(room.height - tall) > KEYBOARD;
       if (now === placed && !resized) return;
-      if (seen && seen === document.activeElement) seen.scrollIntoView({ block: "nearest", behavior: "instant" });
+      const focused = document.activeElement!;
+      if (focused === seen) focused.scrollIntoView({ block: "nearest", behavior: "instant" });
       placed = now;
       tall = room.height;
     };
@@ -200,19 +196,12 @@ function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLEleme
     const sized = new ResizeObserver(place);
     for (const part of [top, rest, element]) sized.observe(part);
     const viewport = window.visualViewport!;
-    for (const target of [window, viewport]) {
-      target.addEventListener("resize", place);
-      // Stryker disable next-line ObjectLiteral,BooleanLiteral: it only tells the browser that the listener never stops a scroll.
-      target.addEventListener("scroll", scrolled, { passive: true });
-    }
-    whole.addEventListener("focusin", look);
+    const heard: [EventTarget, string, () => void][] = [[window, "resize", place], [viewport, "resize", place], [window, "scroll", scrolled], [viewport, "scroll", scrolled], [whole, "focusin", look]];
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: it only tells the browser that the listener never stops a scroll.
+    for (const [target, type, listener] of heard) target.addEventListener(type, listener, { passive: true });
     return () => {
       sized.disconnect();
-      for (const target of [window, viewport]) {
-        target.removeEventListener("resize", place);
-        target.removeEventListener("scroll", scrolled);
-      }
-      whole.removeEventListener("focusin", look);
+      for (const [target, type, listener] of heard) target.removeEventListener(type, listener);
       whole.style.minHeight = "";
       release?.();
     };
@@ -295,19 +284,11 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
 }
 
 /** WebKit leaves something that takes focus behind the bar or the footer there, as the window shows that place. */
-function useComeClear(page: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
-    const whole = page.current!;
-    const focused = ({ target }: FocusEvent) => {
-      // What is pressed stays under the finger, and what takes focus out of sight is left there.
-      if (!["", "keyboard"].includes(lastPress())) return;
-      const { top, bottom } = (target as Element).getBoundingClientRect();
-      if (bottom > 0 && top < window.innerHeight) (target as Element).scrollIntoView({ block: "nearest", behavior: "instant" });
-    };
-    // Not React's own: an app's part is drawn by a root of its own, whose focus doesn't reach the page's handlers.
-    whole.addEventListener("focusin", focused);
-    return () => whole.removeEventListener("focusin", focused);
-  }, [page]);
+function comeClear({ target }: FocusEvent): void {
+  // What is pressed stays under the finger, and what takes focus out of sight is left there.
+  if (!["", "keyboard"].includes(lastPress())) return;
+  const { top, bottom } = (target as Element).getBoundingClientRect();
+  if (bottom > 0 && top < window.innerHeight) (target as Element).scrollIntoView({ block: "nearest", behavior: "instant" });
 }
 
 /** What {@link ScreenPage} takes. @internal */
@@ -355,7 +336,9 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
   const colors = fill === undefined ? undefined : fillColors(fill, moreContrast);
   useDocument(bar, { title, fill: colors?.fill, refreshable, bare });
   useFooter(page, bar, foot, { on: Boolean(footer), bare });
-  useComeClear(page);
+  // Not React's own: an app's part is drawn by a root of its own, whose focus doesn't reach the page's handlers. It goes with the element.
+  // Stryker disable next-line ArrayDeclaration: the ref is the same object for the page's life, so any constant list runs this effect once.
+  useEffect(() => page.current!.addEventListener("focusin", comeClear), [page]);
   usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
   return (

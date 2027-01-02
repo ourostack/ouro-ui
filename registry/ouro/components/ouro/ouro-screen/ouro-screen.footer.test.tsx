@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
@@ -38,6 +39,13 @@ async function mount(tree: ComposedNode) {
   return { root, show };
 }
 
+/** Scrolls by this much, and waits until the page has heard of it. */
+async function scroll(by: number) {
+  const scrolled = new Promise((resolve) => window.addEventListener("scroll", resolve, { once: true }));
+  window.scrollBy(0, by);
+  await scrolled;
+}
+
 let covered = 0;
 let moved = 0;
 let scale = 1;
@@ -68,6 +76,27 @@ afterEach(async () => {
 });
 
 describe("the footer of OuroScreen's page", () => {
+  // First in this file, as nothing may have been pressed yet.
+  it("scrolls what takes focus behind the bar or the footer clear where the browser leaves it, before the first press and after a key", async () => {
+    await page.viewport(390, 700);
+    await mount(screen([...rows(0, 9), node("name", "App.Name"), ...rows(10, 40)]));
+    await expect.poll(endPadding).toBe(`${part("footer").offsetHeight}px`);
+    await expect.poll(() => document.documentElement.style.getPropertyValue("scroll-padding-top")).toBe("44px");
+    const field = document.querySelector<HTMLInputElement>("[data-field]")!;
+    for (const press of ["", "keyboard"]) {
+      if (press) await userEvent.keyboard("{Shift}");
+      expect(lastPress()).toBe(press);
+      await scroll(box(field).bottom - 690);
+      field.focus({ preventScroll: true });
+      expect(box(field).bottom).toBe(box(part("footer")).top);
+      field.blur();
+      await scroll(box(field).top - 10);
+      field.focus({ preventScroll: true });
+      expect(box(field).top).toBe(box(part("bar")).bottom);
+      field.blur();
+    }
+  });
+
   it("is at the bottom from margin to margin when everything fits, and doesn't move when what is above it grows", async () => {
     await page.viewport(390, 700);
     const { show } = await mount(screen(rows(0, 3)));
@@ -179,6 +208,12 @@ describe("the footer of OuroScreen's page", () => {
       named(label).focus({ preventScroll: true });
       expect(window.scrollY).toBe(500);
     }
+    for (const [label, edge, at] of [["Share", "bottom", 0], ["Last", "top", 700]] as const) {
+      window.scrollBy(0, box(named(label))[edge] - at);
+      expect(box(named(label))[edge]).toBe(at);
+      named(label).focus({ preventScroll: true });
+      expect(box(named(label))[edge]).toBe(at);
+    }
   });
 
   it("leaves the page where it is when a person presses a field that is partly behind the bar", async () => {
@@ -212,6 +247,18 @@ describe("the footer of OuroScreen's page", () => {
     }
   });
 
+  it("scrolls the field a person is in clear when a footer comes in over it", async () => {
+    await page.viewport(390, 700);
+    const held = [...rows(0, 9), node("name", "App.Name"), ...rows(10, 40)];
+    const { show } = await mount(screen(held, []));
+    const field = document.querySelector<HTMLInputElement>("[data-field]")!;
+    field.focus({ preventScroll: true });
+    await scroll(box(field).top - 655);
+    await show(screen(held));
+    await expect.poll(() => box(field).bottom).toBe(box(part("footer")).top);
+    expect(document.activeElement).toBe(field);
+  });
+
   it("keeps the row a person is on in place when rows come in above it, with the footer's parts anywhere in the tree", async () => {
     await page.viewport(390, 700);
     const tree = (from: number) => ({ ...screen(rows(from, 40)), children: [order, ...rows(from, 40)] });
@@ -228,13 +275,17 @@ describe("the footer of OuroScreen's page", () => {
       await page.viewport(390, 700);
       await mount(screen([node("name", "App.Name"), ...rows(0, 30)]));
       const height = part("footer").offsetHeight;
+      // Undoes the page's scroll padding for the footer's own button, so that focus there doesn't scroll the page.
+      const undone = () => getComputedStyle(named("Order")).scrollMarginBottom;
       await expect.poll(() => box(part("footer")).bottom).toBe(700);
       keyboard(300);
       expect(box(part("footer")).bottom).toBe(400);
+      expect(undone()).toBe(`-${height}px`);
       expect(part("footer").hasAttribute("data-keyboard")).toBe(true);
       expect(endPadding()).toBe(`${300 + height}px`);
       keyboard(300, 120);
       expect(box(part("footer")).bottom).toBe(520);
+      expect(undone()).toBe(`-${height + 120}px`);
       keyboard(300, 320);
       expect(box(part("footer")).bottom).toBe(700);
       keyboard(0);
@@ -285,6 +336,21 @@ describe("the footer of OuroScreen's page", () => {
       }
     });
 
+    it("counts a field just under the keyboard or the bar as scrolled away from", async () => {
+      await page.viewport(390, 700);
+      await mount(screen([...rows(0, 9), node("name", "App.Name"), ...rows(10, 60)]));
+      const field = document.querySelector<HTMLInputElement>("[data-field]")!;
+      field.focus();
+      keyboard(300);
+      for (const [edge, at] of [["top", 400], ["bottom", 44]] as const) {
+        await scroll(box(field)[edge] - at);
+        expect(box(field)[edge]).toBe(at);
+        keyboard(0);
+        keyboard(300);
+        expect(box(field)[edge]).toBe(at);
+      }
+    });
+
     it("leaves the page where a person scrolled it when the browser's toolbars go, and follows the field in a much lower window", async () => {
       await page.viewport(390, 700);
       await mount(screen([...rows(0, 7), node("name", "App.Name"), ...rows(8, 60)]));
@@ -292,15 +358,10 @@ describe("the footer of OuroScreen's page", () => {
       await expect.poll(() => document.documentElement.style.getPropertyValue("scroll-padding-top")).toBe("44px");
       const field = document.querySelector<HTMLInputElement>("[data-field]")!;
       field.focus();
-      const scroll = async (by: number) => {
-        const scrolled = new Promise((resolve) => window.addEventListener("scroll", resolve, { once: true }));
-        window.scrollBy(0, by);
-        await scrolled;
-      };
       await scroll(box(field).top - box(part("bar")).bottom + 20);
       const at = window.scrollY;
       const height = vi.spyOn(window, "innerHeight", "get");
-      height.mockReturnValue(760);
+      height.mockReturnValue(850);
       // Where a toolbar was, there is now the home bar.
       part("footer").style.paddingBottom = "42px";
       window.dispatchEvent(new Event("resize"));
@@ -360,6 +421,22 @@ describe("the footer of OuroScreen's page", () => {
       keyboard(240);
       expect(part("footer").hasAttribute("data-scrolls")).toBe(true);
       expect(box(part("footer")).bottom).toBe(Math.max(393 - 240, box(part("content")).bottom + part("footer").offsetHeight));
+      keyboard(0);
+      expect(box(part("footer")).bottom).toBe(393);
+    });
+
+    it("leaves the page as tall as the window, and hears nothing more, once it goes", async () => {
+      await page.viewport(852, 393);
+      const held = [words("words", "Mint")];
+      const { show } = await mount(screen(held));
+      await expect.poll(() => box(part("footer")).bottom).toBe(393);
+      const gone = part("footer");
+      keyboard(240);
+      expect(gone.style.getPropertyValue("--ouro-screen-keyboard")).toBe("240px");
+      await show(screen(held, []));
+      expect(box(document.querySelector('[data-slot="ouro-screen-page"]')!).height).toBe(393);
+      keyboard(240, 100);
+      expect(gone.style.getPropertyValue("--ouro-screen-keyboard")).toBe("240px");
     });
   });
 
