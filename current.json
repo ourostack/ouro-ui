@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T06:00:32.781Z",
+  "generatedAt": "2027-01-02T06:36:21.950Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.34.0",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.34.0"
+      "tag": "v0.35.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -305,14 +305,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.34.0",
+          "latest": "v0.35.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.34.0",
+          "latest": "v0.35.0",
           "behind": true
         }
       ],
@@ -453,7 +453,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.32.0",
-          "latest": "v0.34.0",
+          "latest": "v0.35.0",
           "behind": true
         },
         {
@@ -514,21 +514,21 @@
     },
     {
       "repo": "ourostack/poopalz",
-      "state": "pr",
+      "state": "scheduled",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.1506",
+          "current": "v1.3.1513",
           "latest": "v1.3.1514",
           "behind": true
         },
         {
           "file": "pages/android/app/build.gradle.kts",
           "follows": "android",
-          "current": "0.32.0",
+          "current": "0.35.0",
           "latest": "v0.35.0",
-          "behind": true
+          "behind": false
         },
         {
           "file": "pages/iphone/project.yml",
@@ -547,10 +547,7 @@
           "behind": false
         }
       ],
-      "pr": {
-        "number": 797,
-        "url": "https://github.com/ourostack/poopalz/pull/797"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
