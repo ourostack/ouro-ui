@@ -524,7 +524,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     live.current.raw = raw;
     const { catalog } = live.current.drawing!;
     for (const item of waiting.current) {
-      item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && !!screenEventProblems(catalog, withVisibleTab(raw, live.current.visibleTab), item.message, item.drawn).length;
+      item.refused ||= [raw, item.drawn].some((tree) => inExact(catalog, tree, item.message.id)) && !!screenEventProblems(catalog, latestForEvent(raw, item.message, live.current.visibleTab), item.message, item.drawn).length;
     }
   },
   // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
@@ -539,7 +539,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       const { drawing: newest, raw, onEvent: handle } = live.current;
       if (gone.current || item.refused) return;
       try {
-        if (screenEventProblems(newest!.catalog, withVisibleTab(raw!, live.current.visibleTab), message, drawn).length) return;
+        if (screenEventProblems(newest!.catalog, latestForEvent(raw!, message, live.current.visibleTab), message, drawn).length) return;
         const next = await handle(message);
         if (gone.current) return;
         const found = answerProblems(live.current.drawing!, next);
@@ -660,6 +660,10 @@ function withVisibleTab(tree: ComposedNode, tab: string | null): ComposedNode {
   return { ...tree, props: { ...tree.props, current: tab } };
 }
 
+// A select must not hide a cover by validating against the page it would reveal.
+const latestForEvent = (tree: ComposedNode, event: ScreenEventMessage, tab: string | null): ComposedNode =>
+  event.id === tree.id ? tree : withVisibleTab(tree, tab);
+
 const drawnInTab = (drawing: Drawing, tab: string): Drawing => ({ ...drawing, tree: withVisibleTab(drawing.tree, tab) });
 
 function pageWithoutMovedNodes(node: ComposedNode, tab: string, owners: ReadonlyMap<string, string>): ComposedNode {
@@ -710,12 +714,16 @@ function TabsDrawing({ pen, live }: { pen: Pen; live: boolean }): JSX.Element {
       window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
-    const own = ++revision.current;
     const origin = drawnInTab(pages.get(current)?.drawing ?? chosen?.origin ?? drawing, current);
+    const message: ScreenEventMessage = { id: tree.id, event: "select", value: { tab }, origin: pressOrigin(event) };
+    // Cached tab names can be older. Check the visible target here, and the requested name against the latest root.
+    if (screenEventProblems(origin.catalog, origin.tree, message, origin.tree).some((problem) => problem.path === "/id")) return;
+    if (screenEventProblems(drawing.catalog, drawing.tree, message, origin.tree).length) return;
+    const own = ++revision.current;
     pending.current = own;
     showTab(tab);
     setChosen({ tab, origin });
-    void send({ id: tree.id, event: "select", value: { tab }, origin: pressOrigin(event) }, origin).then(() => {
+    void send(message, origin).then(() => {
       if (pending.current !== own) return;
       pending.current = null;
       setChosen(null);

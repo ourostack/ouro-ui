@@ -138,6 +138,65 @@ describe("OuroScreen's main tabs", () => {
     await expect.element(page.getByRole("dialog", { name: "Question" })).toBeVisible();
   });
 
+  it("refuses a tab activated behind its page's sheet without changing the visible page", async () => {
+    const covered = tabs("feed", [tab("feed", "Feed", [sheet("toilet", "The Toilet", [
+      node("question", "App.Sheet", { title: "Question" }),
+    ])]), me()]);
+    const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => covered);
+    const { host } = await mount(covered, onEvent);
+    await expect.element(page.getByRole("dialog", { name: "Question" })).toBeVisible();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-tab="me"]')!.click());
+    expect(current()).toBe("feed");
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it("keeps a retained page's sheet blocking its navigation when the newest tree omits that page", async () => {
+    const question = tab("me", "Me", [sheet("mine", "My page", [node("question", "App.Sheet", { title: "Question" })])]);
+    const slow = app();
+    const { host, render } = await mount(tabs("feed", [feed(), question]), slow.onEvent);
+    await userEvent.click(page.getByRole("button", { name: "Me", exact: true }));
+    await expect.element(page.getByRole("dialog", { name: "Question" })).toBeVisible();
+    await render(tabs("feed", [feed(), tab("me", "Me")]));
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-tab="feed"]')!.click());
+    expect(current()).toBe("me");
+    expect(slow.onEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it("checks newly published tab names against the latest tree rather than a retained page's older tree", async () => {
+    const slow = app();
+    const { render } = await mount(tabs(), slow.onEvent);
+    await userEvent.click(page.getByRole("button", { name: "Me", exact: true }));
+    const next = tabs("feed", [feed(), tab("me", "Me"), tab("pals", "Pals", [sheet("friends", "Friends")])]);
+    await render(next);
+    await userEvent.click(page.getByRole("button", { name: "Pals" }));
+    expect(current()).toBe("pals");
+    await slow.answer(next);
+    expect(slow.onEvent).toHaveBeenCalledTimes(2);
+    expect(slow.onEvent.mock.calls[1]![0].value).toEqual({ tab: "pals" });
+    await slow.answer(tabs("pals", next.children));
+  });
+
+  it("allows a visible page action while a hidden page named by the host is covered", async () => {
+    const slow = app();
+    const pals = tab("pals", "Pals", [sheet("friends", "Friends")]);
+    const { render } = await mount(tabs("feed", [feed(), me(), pals]), slow.onEvent);
+    const covered = tabs("feed", [tab("feed", "Feed", [sheet("toilet", "The Toilet", [
+      node("question", "App.Sheet", { title: "Question" }),
+    ])]), me(), pals]);
+    await userEvent.click(page.getByRole("button", { name: "Me", exact: true }));
+    await render(covered);
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await userEvent.click(page.getByRole("button", { name: "Pals" }));
+    await userEvent.click(page.getByRole("button", { name: "Me", exact: true }));
+    await slow.answer(covered);
+    expect(slow.onEvent).toHaveBeenCalledTimes(2);
+    expect(slow.onEvent.mock.calls[1]![0].id).toBe("save");
+    expect(current()).toBe("me");
+    await slow.answer(covered);
+    await slow.answer(covered);
+    await slow.answer(tabs("me", covered.children));
+  });
+
   it("keeps each page's document scroll and typed text through switches and an omitted page", async () => {
     await page.viewport(390, 700);
     document.documentElement.style.setProperty("overflow-anchor", "none");
