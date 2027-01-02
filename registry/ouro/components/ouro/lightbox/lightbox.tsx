@@ -307,8 +307,8 @@ interface ViewerProps {
 }
 
 /**
- * Steps the viewer with the arrow keys, in reading order, from anywhere in it, by pressing the
- * carousel's own Previous or Next, and goes to the first or the last image with Home or End. A key
+ * Steps the viewer with the arrow keys, in reading order, from anywhere in it, and goes to the
+ * first or the last image with Home or End. A key
  * with a modifier, or one typed into a field in a caption, is left alone.
  */
 function stepWithKeys(event: KeyboardEvent<HTMLElement>, reduced: boolean): void {
@@ -339,7 +339,7 @@ function stepWithKeys(event: KeyboardEvent<HTMLElement>, reduced: boolean): void
   }
   const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
   const part = (key === "ArrowRight") !== rtl ? "next" : "previous";
-  event.currentTarget.querySelector<HTMLButtonElement>(`[data-ouro-control="carousel"][data-ouro-part="${part}"]`)!.click();
+  stepCarousel(event.currentTarget, part);
 }
 
 /** Below this, zooming in would show almost nothing more. */
@@ -686,9 +686,11 @@ function beside(target: EventTarget): boolean {
   return !(target as Element).closest("img, figcaption, button, a, input, [data-ouro-lightbox-zoom-view], [data-ouro-lightbox-header], [data-ouro-dialog-title]");
 }
 
-/** Presses the carousel's own Previous or Next, which a fitted viewer hides behind its own on the picture's corner. */
-function pressCarousel(header: HTMLElement, part: "previous" | "next"): void {
-  header.parentElement!.querySelector<HTMLButtonElement>(`[data-ouro-control="carousel"][data-ouro-part="${part}"]`)!.click();
+/** Steps the carousel even when its settled-position button is still disabled during a scroll. */
+function stepCarousel(viewer: HTMLElement, part: "previous" | "next"): void {
+  viewer.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!.dispatchEvent(
+    new CustomEvent<1 | -1>("ouro-carousel-step", { detail: part === "next" ? 1 : -1 }),
+  );
 }
 
 /** How far the fitted viewer's buttons sit in from the picture's corner, in pixels. */
@@ -890,7 +892,7 @@ function LightboxViewer({
         </div>
         {total > 1 && !fit && position}
         {fit ? (
-          // Every control in one glass group on the picture's corner; Previous and Next press the carousel's own.
+          // Every control in one glass group on the picture's corner.
           <ButtonGroup label={label} glass="sm">
             {total > 1 && (
               <>
@@ -903,7 +905,7 @@ function LightboxViewer({
                   data-ouro-part="previous"
                   data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === 0}
-                  onClick={() => pressCarousel(header.current!, "previous")}
+                  onClick={() => stepCarousel(header.current!.parentElement!, "previous")}
                 >
                   <ChevronIcon back />
                 </Button>
@@ -917,7 +919,7 @@ function LightboxViewer({
                   data-ouro-part="next"
                   data-ouro-scroll-affordance-in-dialog=""
                   disabled={!loop && chosen === total - 1}
-                  onClick={() => pressCarousel(header.current!, "next")}
+                  onClick={() => stepCarousel(header.current!.parentElement!, "next")}
                 >
                   <ChevronIcon />
                 </Button>

@@ -124,6 +124,56 @@ afterEach(async () => {
 });
 
 describe("Carousel structure", () => {
+  it("keeps focus in the carousel when a focused pager link is removed or hidden", async () => {
+    const deck = (count: number) => <Carousel label="Photos" pagerHref={(index) => `#photo-${index}`}>{photos(count)}</Carousel>;
+    const screen = await render(deck(5));
+    const links = () => [...screen.carousel.querySelectorAll<HTMLAnchorElement>('[data-ouro-part="page"]')];
+    links()[4]!.focus();
+    await screen.rerender(deck(3));
+    expect(document.activeElement).toBe(links()[2]);
+    links()[2]!.focus();
+    await screen.rerender(deck(1));
+    expect(screen.carousel.contains(document.activeElement)).toBe(true);
+    const outside = document.createElement("button");
+    document.body.append(outside);
+    mounted.push(outside);
+    outside.focus();
+    await screen.rerender(deck(5));
+    await screen.rerender(deck(1));
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it("does not take focus from another carousel's pager when it changes", async () => {
+    const deck = (count: number) => (
+      <>
+        <Carousel label="First" pagerHref={(index) => `#first-${index}`}>{photos(3)}</Carousel>
+        <Carousel label="Second" pagerHref={(index) => `#second-${index}`}>{photos(count)}</Carousel>
+      </>
+    );
+    const screen = await render(deck(5));
+    const first = screen.host.querySelector<HTMLElement>('[aria-label="First"]')!;
+    const link = first.querySelector<HTMLAnchorElement>('[data-ouro-part="page"]')!;
+    link.focus();
+    await screen.rerender(deck(3));
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("keeps focus in the outer carousel when its pager is removed and a hidden slide contains another pager", async () => {
+    const deck = (pager: boolean) => (
+      <Carousel label="Outer" pagerHref={pager ? (index) => `#outer-${index}` : undefined}>
+        <div>First</div>
+        <Carousel label="Inner" pagerHref={(index) => `#inner-${index}`}>{photos(2)}</Carousel>
+        <div>Last</div>
+      </Carousel>
+    );
+    const screen = await render(deck(true));
+    const outer = screen.carousel;
+    const controls = outer.querySelector<HTMLElement>(":scope > [data-ouro-carousel-buttons]")!;
+    controls.querySelectorAll<HTMLAnchorElement>('[data-ouro-part="page"]')[2]!.focus();
+    await screen.rerender(deck(false));
+    expect(document.activeElement).toBe(outer);
+  });
+
   it("is a named carousel region of slides named by their position", async () => {
     const { carousel, slides } = await render(<Carousel label="Recipe photos">{photos(3)}</Carousel>);
     expect(carousel.tagName).toBe("SECTION");

@@ -141,6 +141,99 @@ afterEach(async () => {
 });
 
 describe("Lightbox fit", () => {
+  it("leaves focus with the dialog when a caption control is blurred before it removes itself", async () => {
+    let remove = () => {};
+    function Caption() {
+      const [removed, setRemoved] = useState(false);
+      useLayoutEffect(() => { remove = () => setRemoved(true); }, []);
+      return removed ? null : <button>Caption action</button>;
+    }
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={[{ ...images[0]!, caption: <Caption /> }, images[1]!]} open onOpenChange={() => {}} fit />);
+    await settled();
+    await openingOver();
+    const button = popup()!.querySelector<HTMLButtonElement>("figcaption button")!;
+    button.focus();
+    await act(async () => {
+      button.blur();
+      flushSync(remove);
+    });
+    expect(document.activeElement).toBe(popup());
+  });
+
+  it.each([["button", 0], ["keyboard", 0], ["button", 1], ["keyboard", 1]] as const)(
+    "reverses an in-flight fitted move by %s from image %i",
+    async (input, start) => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={images} open index={start} onOpenChange={() => {}} fit />);
+    await settled();
+    const dialog = popup()!;
+    const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+    const position = () => dialog.querySelector("[data-ouro-lightbox-position]")!.textContent;
+    const originalScrollTo = viewport.scrollTo.bind(viewport);
+    const requests: ScrollToOptions[] = [];
+    viewport.scrollTo = ((options: ScrollToOptions) => requests.push(options)) as typeof viewport.scrollTo;
+    const outward = start === 0 ? "next" : "previous";
+    const reverse = start === 0 ? "previous" : "next";
+    const key = start === 0 ? "ArrowLeft" : "ArrowRight";
+    const underway = start === 0 ? "2 of 2" : "1 of 2";
+    const home = start === 0 ? "1 of 2" : "2 of 2";
+    try {
+      await act(async () => headerButton(outward).click());
+      await expect.poll(position).toBe(underway);
+      expect(requests).toHaveLength(1);
+      await act(async () => {
+        if (input === "button") headerButton(reverse).click();
+        else viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+      await expect.poll(position).toBe(home);
+      expect(requests).toHaveLength(2);
+    } finally {
+      viewport.scrollTo = originalScrollTo;
+    }
+  });
+
+  it.each([["button", 0], ["keyboard", 0], ["button", 1], ["keyboard", 1]] as const)(
+    "reverses a real fitted scroll by %s from image %i",
+    async (input, start) => {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+      const draw = appPage();
+      await draw(<Lightbox label="Photos" images={images} open index={start} onOpenChange={() => {}} fit />);
+      await settled();
+      const dialog = popup()!;
+      const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+      const outward = start === 0 ? "next" : "previous";
+      const back = start === 0 ? "previous" : "next";
+      const key = start === 0 ? "ArrowLeft" : "ArrowRight";
+      const reversed = new Promise<void>((resolve) => {
+        viewport.addEventListener("scroll", () => {
+          flushSync(() => {
+            if (input === "button") headerButton(back).click();
+            else viewport.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+          });
+          resolve();
+        }, { once: true });
+      });
+      await act(async () => headerButton(outward).click());
+      await reversed;
+      await expect.poll(() => dialog.querySelector("[data-ouro-lightbox-position]")!.textContent).toBe(start === 0 ? "1 of 2" : "2 of 2");
+      await expect.poll(() => Math.abs(viewport.scrollLeft - (start === 0 ? 0 : viewport.scrollWidth - viewport.clientWidth))).toBeLessThan(1);
+    },
+  );
+
+  it.each([0, 1])("ignores arrow keys in a looping fitted viewer with %s images", async (count) => {
+    const changed = vi.fn();
+    const draw = appPage();
+    await draw(<Lightbox label="Photos" images={images.slice(0, count)} open onOpenChange={() => {}} onIndexChange={changed} fit loop />);
+    await settled();
+    const viewport = popup()!.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+    viewport.focus();
+    await userEvent.keyboard("{ArrowLeft}{ArrowRight}");
+    expect(changed).not.toHaveBeenCalled();
+    expect(viewport.scrollLeft).toBe(0);
+  });
+
   it("draws no panel, and a press beside the image dismisses it, but not one on the image, the caption or a button", async () => {
     const host = await render(true);
     await userEvent.click(thumbnail(host));
