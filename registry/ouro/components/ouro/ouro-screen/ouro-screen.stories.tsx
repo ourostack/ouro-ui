@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -55,6 +55,45 @@ function PlannerScreen() {
     setDay(next);
     setTree(moved);
     return moved;
+  }} onProblems={() => {}} /></div>;
+}
+
+function signIn(text = "", edit = "0") {
+  return node("sign-in", "Card", {}, [
+    node("title", "Heading", { text: "Sign in", level: 2 }),
+    node("address", "Screen.TextField", { label: "Email or phone number", type: "email", placeholder: "maya@example.com", description: "We'll send you a six-digit code.", text, edit }),
+    node("send", "Screen.Button", { label: "Send code" }),
+  ]);
+}
+
+function SignInScreen() {
+  const [tree, setTree] = useState(() => signIn());
+  const address = useRef("");
+  return <div style={{ maxWidth: 420 }}><OuroScreen catalog={catalog} tree={tree} onEvent={({ event, value }) => {
+    if (event === "change") address.current = String(value!.text);
+    const next = event === "change"
+      ? signIn(address.current, String(value!.edit))
+      : node("sign-in", "Card", {}, [node("title", "Heading", { text: "Check your messages", level: 2 }), node("sent", "Text", { text: `We sent a code to ${address.current}.` })]);
+    setTree(next);
+    return next;
+  }} onProblems={() => {}} /></div>;
+}
+
+function code(text = "", edit = "0", error?: string) {
+  return node("check", "Card", {}, [
+    node("title", "Heading", { text: "Check your messages", level: 2 }),
+    node("code", "Screen.OtpField", { label: "Six-digit code", description: "We sent it to maya@example.com.", text, edit, ...(error && { error }) }),
+  ]);
+}
+
+/** Takes 123456, and clears any other full code. */
+function CodeScreen() {
+  const [tree, setTree] = useState(() => code());
+  return <div style={{ maxWidth: 420 }}><OuroScreen catalog={catalog} tree={tree} onEvent={({ value }) => {
+    const [text, edit] = [String(value!.text), String(value!.edit)];
+    const next = text === "123456" ? node("in", "Heading", { text: "You're in", level: 2 }) : text.length < 6 ? code(text, edit) : code("", edit, "That code didn't match.");
+    setTree(next);
+    return next;
   }} onProblems={() => {}} /></div>;
 }
 
@@ -139,6 +178,12 @@ export const Recipe: Story = { parameters: { screenshot: { name: "ouro-screen-re
 
 /** An app's own part keeps what a person typed when the tree moves it from one card to another. */
 export const MovingPart: Story = { render: () => <PlannerScreen />, parameters: { screenshot: { name: "ouro-screen-moving-part" } } };
+
+/** A field in the tree: typing shows at once, and the app has every word before the press or Return that follows it. */
+export const TextFieldInTree: Story = { render: () => <SignInScreen />, parameters: { screenshot: { name: "ouro-screen-text-field" } } };
+
+/** A one-time code in the tree: the app hears a full code with no button to press, and clears a wrong one. */
+export const CodeFieldInTree: Story = { render: () => <CodeScreen />, parameters: { screenshot: { name: "ouro-screen-otp-field" } } };
 
 /** A whole page: its title in a bar that stays at the top, over what it holds in the theme's margins. */
 export const Page: Story = {
