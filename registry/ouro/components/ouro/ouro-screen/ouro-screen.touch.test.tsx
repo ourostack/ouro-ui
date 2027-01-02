@@ -97,6 +97,22 @@ describe("pulling a page down", () => {
     expect(onEvent).not.toHaveBeenCalled();
   });
 
+  it("follows a finger whose moves the browser no longer lets it cancel, without trying to", async () => {
+    const { host, symbol } = await open(pageOf());
+    const target = host.querySelector('[data-slot="item"]')!;
+    const finger = (clientY: number) => new Touch({ identifier: 1, target, clientX: 200, clientY });
+    for (const cancelable of [true, false]) {
+      target.dispatchEvent(new TouchEvent("touchstart", { touches: [finger(300)], bubbles: true, cancelable: true }));
+      const move = new TouchEvent("touchmove", { touches: [finger(440)], bubbles: true, cancelable });
+      const cancel = vi.spyOn(move, "preventDefault");
+      target.dispatchEvent(move);
+      expect(cancel).toHaveBeenCalledTimes(cancelable ? 1 : 0);
+      expect(symbol.hasAttribute("data-armed")).toBe(true);
+      target.dispatchEvent(new TouchEvent("touchcancel", { bubbles: true }));
+      await expect.poll(() => symbol.style.visibility).toBe("hidden");
+    }
+  });
+
   it("leaves a sideways touch, one the app handled, and one that starts lower in the page alone", async () => {
     const { host, onEvent, symbol } = await open(pageOf({}, 40));
     await commands.touchDrag({ from: [100, 300], to: [300, 330], steps: 6 });

@@ -264,10 +264,14 @@ export function e2eFiles(rootDir = root) {
 
 const SWEEP = /^site\/e2e\/(sameness|states)-[\w-]+\.spec\.ts$/;
 
-/** The sweep specs (cross-page sameness and state sweeps), which run in their own shards beside the e2e ones. */
-export function sweepFiles(rootDir = root) {
+/**
+ * The sweep specs (cross-page sameness and state sweeps), which run in their own shards beside the e2e ones. With an
+ * `engine`, those that sweep in it: a sameness spec names its one engine, and a state sweep runs in both.
+ */
+export function sweepFiles(rootDir = root, engine = undefined) {
+  if (engine !== undefined && !["chromium", "webkit"].includes(engine)) throw new Error(`No sweep runs in ${engine}: name chromium or webkit.`);
   const dir = join(rootDir, "site/e2e");
-  return existsSync(dir) ? treeFiles(dir).map((file) => `site/e2e/${file}`).filter((file) => SWEEP.test(file)).sort() : [];
+  return existsSync(dir) ? treeFiles(dir).map((file) => `site/e2e/${file}`).filter((file) => SWEEP.test(file) && (engine === undefined || !/\/sameness-/.test(file) || file.includes(`-${engine}`))).sort() : [];
 }
 
 /**
@@ -466,7 +470,7 @@ function main([command, ...args]) {
     return 0;
   }
   if (command === "sweeps") {
-    console.log(shardKeys(sweepFiles(), parseShard(args[0]), readTimings("e2e")).join("\n"));
+    console.log(shardKeys(sweepFiles(root, args[1]), parseShard(args[0]), readTimings("e2e")).join("\n"));
     return 0;
   }
   if (command === "install-e2e" || command === "install") {
