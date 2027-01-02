@@ -2503,6 +2503,47 @@ it.each([
 
 
 
+it.each([
+  [1, "", "20"],
+  [3, "", "20"],
+  [3, "transform:scale(1.5);transform-origin:0 0", "100%"],
+  [3, "transform:scale(1.5);transform-origin:0 0;vector-effect:non-scaling-stroke", "20"],
+] as const)("attributes overflowing SVG badge strokes with %s surface copies, %s, width %s", async (copies, svgStyle, width) => {
+  const restore = forceSquircleFallback();
+  try {
+    const root = render(Array.from({ length: copies }, (_, index) => `<div id="svg-badge-${index}" class="rounded-ouro-xl" style="position:absolute;left:${index * 140}px;top:0;width:80px;height:80px;clip-path:none">
+      <div class="rounded-ouro-xl" style="position:absolute;inset:0;background:#579;clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')"></div>
+      <span style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:flex">
+        <svg viewBox="0 0 18 18" width="18" height="18" style="display:block;overflow:visible">
+          <rect width="18" height="18" rx="6" fill="#b44939" opacity="0"/>
+        </svg>
+      </span>
+    </div>`).join(""));
+    // The badge fill is held transparent so it cannot report first and hide the stroke-ownership failure.
+    expect(await findSquirclePaint()).toEqual([]);
+    const index = Math.floor(copies / 2);
+    const svg = root.querySelector(`#svg-badge-${index} svg`)!;
+    svg.setAttribute("style", `display:block;overflow:visible;${svgStyle}`);
+    // Keep only the cap's outer quadrant: every painted pixel is beyond the SVG's client rectangle.
+    svg.insertAdjacentHTML("beforeend", `<defs><clipPath id="stroke-quadrant-${index}"><rect x="18" y="18" width="20" height="20"/></clipPath></defs>
+      <path d="M18 18L18 18" fill="none" stroke="#f40" stroke-width="${width}" stroke-linecap="round" style="${svgStyle.includes("non-scaling-stroke") ? "vector-effect:non-scaling-stroke" : ""}" clip-path="url(#stroke-quadrant-${index})"/>`);
+    const issues = await findSquirclePaint();
+    expect(issues.filter(({ element }) => element.includes("#svg-badge")).map(({ element }) => element)).toEqual([`div#svg-badge-${index}.rounded-ouro-xl`]);
+    expect(issues.find(({ element }) => element.includes("#svg-badge"))!.detail).toContain("bottom right");
+    if (svgStyle === "") {
+      svg.querySelector("path")!.removeAttribute("clip-path");
+      svg.querySelector("rect")!.removeAttribute("opacity");
+      expect((await findSquirclePaint()).map(({ element }) => element)).toContain(`div#svg-badge-${index}.rounded-ouro-xl`);
+      svg.querySelector("rect")!.setAttribute("opacity", "0");
+    }
+    svg.querySelector("path")!.remove();
+    svg.querySelector("defs")!.remove();
+    expect(await findSquirclePaint()).toEqual([]);
+  } finally {
+    restore();
+  }
+}, paintTimeout);
+
 function outlinedSurface() {
   const root = render(`<div style="position:relative;width:160px;height:120px">
     <div class="surface rounded-ouro-xl" style="position:absolute;inset:0;background:white"></div>

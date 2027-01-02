@@ -1,0 +1,1 @@
+- Ouro check attributes SVG strokes beyond their client rectangles when checking squircle paint, including an overflowing badge's round cap ([regression](../test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::attributes overflowing SVG badge strokes with %s surface copies, %s, width %s)")).
