@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T04:08:43.183Z",
+  "generatedAt": "2027-01-02T04:35:34.209Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -19,8 +19,8 @@
     },
     "windows": {
       "name": "Ouro UI for Windows",
-      "tag": "v0.31.0",
-      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.31.0"
+      "tag": "v0.32.0",
+      "url": "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.32.0"
     },
     "android": {
       "name": "Ouro UI for Android",
@@ -176,33 +176,30 @@
     },
     {
       "repo": "ourostack/flow-review",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 999ba50",
-          "label": "the 1 Jan build",
+          "current": "commit f8f4877",
+          "label": "the 2 Jan build",
           "latest": "v1.3.1513",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "core",
-          "current": "commit 637bf54",
-          "label": "the 1 Jan build",
+          "current": "commit 30bc451",
+          "label": "the 2 Jan build",
           "latest": "v1.18.43",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 1166,
-        "url": "https://github.com/ourostack/flow-review/pull/1166"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/friends",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -220,7 +217,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 1146,
+        "url": "https://github.com/ourostack/friends/pull/1146"
+      }
     },
     {
       "repo": "ourostack/hackamore",
@@ -305,14 +305,14 @@
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.31.0",
+          "latest": "v0.32.0",
           "behind": true
         },
         {
           "file": "src/FixtureApp/FixtureApp.csproj",
           "follows": "windows",
           "current": "0.27.0",
-          "latest": "v0.31.0",
+          "latest": "v0.32.0",
           "behind": true
         }
       ],
@@ -453,7 +453,7 @@
           "file": "engine/apps/windows/OuroCompanion.WinUI/OuroCompanion.WinUI.csproj",
           "follows": "windows",
           "current": "0.30.0",
-          "latest": "v0.31.0",
+          "latest": "v0.32.0",
           "behind": true
         },
         {
@@ -500,7 +500,7 @@
     },
     {
       "repo": "ourostack/ourostack.github.io",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -510,7 +510,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 85,
+        "url": "https://github.com/ourostack/ourostack.github.io/pull/85"
+      }
     },
     {
       "repo": "ourostack/poopalz",
