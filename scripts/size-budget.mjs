@@ -2,12 +2,8 @@
 // ceilings site/e2e/catalog.spec.ts holds the loaded pages to (CSS_CEILINGS), read from a build with no
 // browser, so fresh-main.mjs can check them on a merge of two pull requests in seconds. Judged the same way as
 // site/e2e/catalog.spec.ts's own CSS sizes (scripts/size-gate.mjs): this pull request's CSS fails for its own
-// growth past budget over its base (fresh-main.mjs merges the newest main in first, so that growth includes any
-// commit that landed on main since this pull request's own e2e job measured its base), and also, whatever its base,
-// when its CSS is over its ceiling: a ceiling main was already over before this pull request, or that another pull
-// request racing this one to main tips it over, still fails here, not only size-ceilings.yml's issue after CI on
-// main. With no base report to compare with (no CI run has fetched one, or this ran by hand), the ceiling alone
-// decides, as size-gate.mjs's judgeSizes does everywhere else.
+// growth past its base's exact ceiling and its own raises, while main is the commit those sizes are of. Once main has
+// moved, or its sizes aren't known, it only prints what it measured.
 //
 //   node scripts/size-budget.mjs [site/dist]
 import { readFileSync } from "node:fs";
@@ -82,7 +78,7 @@ export function measure(dist, ceilings) {
  * the pull request's own `e2e` job checks its raises against its actual base commit, while this gate catches any
  * combined ceiling or budget breach on the merged tree.
  */
-export function judgeBudget(results, { mode = gateMode(), baseFor = readBase, raises, budget }) {
+export function judgeBudget(results, { mode = gateMode(), baseFor = readBase, raises, budget, main = process.env.FRESH_MAIN }) {
   const byCheck = new Map();
   for (const { name, check } of pages) byCheck.set(check, [...(byCheck.get(check) ?? []), name]);
   const lines = [];
@@ -91,8 +87,10 @@ export function judgeBudget(results, { mode = gateMode(), baseFor = readBase, ra
   for (const [check, names] of byCheck) {
     const sizes = Object.fromEntries(names.map((name) => [`${name} CSS, gzip bytes`, { ...results.find((result) => result.name === name), budget }]));
     const base = baseFor(check);
-    // Without the exact sizes of the base nothing here says whose bytes are over, so e2e and the merge queue, which find out, decide.
-    const verdict = judgeSizes(sizes, { mode: base && !(base.origin?.behind > 0) ? mode : mode === "pull" ? "main" : mode, base, ...(raises === undefined ? {} : { raises }), own: false });
+    // Exact only when main is still the commit the base's sizes are of: a newer one may have raised a page, or put one over, and
+    // nothing here says by how much. Then this says the sizes, and e2e and the merge queue, which measure it, decide.
+    const exact = base && !(base.origin?.behind > 0) && !base.origin?.unread && (!main || !base.origin || base.origin.into === main);
+    const verdict = judgeSizes(sizes, { mode: exact || mode !== "pull" ? mode : "main", base, ...(raises === undefined ? {} : { raises }), own: false });
     lines.push(...verdict.lines);
     tips.push(...verdict.tips);
     if (!verdict.ok) ok = false;

@@ -78,7 +78,10 @@ export const FROZEN = {
   "settings-page JavaScript": 11649,
 };
 
-/** The raise files of pull requests that were open when "up to" came, whose figures to the byte read as up to 64 more. */
+/**
+ * The raise files of pull requests that were open when "up to" came, whose figures to the byte read as up to 64 more.
+ * They stay listed once merged: taken off, a file would read as an old figure, and what it measured would be lost.
+ */
 export const IN_FLIGHT = ["7639-round-after-squircle.md", "7647-exit-focus.md", "7664-immersive-controls.md", "7848-dialog-short-window.md", "7903-picture.md", "drawing-pad.md", "ideas-board.md", "screen-centered.md"];
 const IN_FLIGHT_SPARE = 64;
 
@@ -151,13 +154,15 @@ export function settle(size, was, { fixed, upTo } = none, commit) {
   const start = wasOver ? Math.max(exact, was.bytes) : exact;
   const grew = size.bytes - (was?.bytes ?? 0);
   // Its whole growth, not only the bytes past the ceiling: those spend room that a change ahead of it in the queue may use (#7247).
-  const limit = Math.max(start, allowed > 0 && was ? was.bytes + allowed : start + allowed);
+  const limit = Math.max(start, Math.min(was?.bytes ?? start, start) + allowed);
   const needed = size.bytes > start ? (was ? Math.max(size.bytes - start, grew) : size.bytes - start) : 0;
   const stays = Math.min(allowed, needed);
   give(stays);
   const settled = exact + stays;
   const over = size.bytes > settled ? { over: was?.over ?? commit ?? "unknown" } : {};
-  return { allowed, stays, limit, wasOver, row: { ...size, plain, settled, raises, ...(found > 0 ? { found } : {}), ...over } };
+  // What the raises taken out said: a file in their place has to say that much more before it lets this change add anything.
+  const replaced = sum(Object.fromEntries(Object.entries(before).map(([file, raise]) => [file, Math.max(0, raise.upTo - (upTo[file] ?? 0))])));
+  return { allowed, stays, limit, wasOver, replaced, row: { ...size, plain, settled, raises, ...(found > 0 ? { found } : {}), ...over } };
 }
 
 /** A report's row as `settle` reads one: a report from before "up to" has a ceiling and the figures added to it. */
@@ -185,8 +190,11 @@ export function raisesAt(commit, run = git) {
   return parseRaises(out.split("\n").filter((line) => line.startsWith(at)).map((line) => line.slice(at.length).split("\0")));
 }
 
-/** Whether the raises `after` let any of these sizes add more than the ones `before` did. */
-const raisesMore = (names, after, before) => names.some((name) => sum(after[name]?.upTo ?? {}) > sum(before[name]?.upTo ?? {}));
+/** Whether what the raise files say of any of these sizes changed. */
+const saysOther = (names, after, before) => {
+  const said = (raises, name) => JSON.stringify([raises[name]?.fixed ?? 0, Object.entries(raises[name]?.upTo ?? {}).toSorted(([a], [b]) => (a < b ? -1 : 1))]);
+  return names.some((name) => said(after, name) !== said(before, name));
+};
 
 /** Whether this is a pull request's own run, the only one that can name a figure: a merge group measures other changes' bytes too. */
 export function ownRun(env = process.env) {
@@ -262,13 +270,13 @@ export function judgeSizes(sizes, { mode, base, raises = readRaises(), own = own
       fail(`${name}: ${size.bytes} bytes, and nothing to compare with: the step that reads or measures the base commit's sizes left none. That is no fault of this page. Run this job again`);
       continue;
     }
-    const { allowed, stays, limit, wasOver } = settle(size, was, raises[name]);
+    const { allowed, stays, limit, wasOver, replaced } = settle(size, was, raises[name]);
     const grew = size.bytes - was.bytes;
-    const most = size.budget + Math.max(0, limit - was.ceiling);
+    const most = size.budget + Math.max(allowed, limit - was.ceiling);
     const behind = base.origin?.behind > 0 ? base.origin : null;
     const where = behind ? ` (measured at ${behind.commit.slice(0, 7)}, ${behind.behind} commit${behind.behind === 1 ? "" : "s"} before the commit this merges into; the growth includes theirs)` : "";
     const growth = `${grew >= 0 ? `${grew} more` : `${-grew} less`} than its base's ${was.bytes}${where}`;
-    const advice = raiseAdvice({ name, grew, own });
+    const advice = raiseAdvice({ name, grew, replaced, own });
     if (grew > most) fail(`${name}: ${size.bytes} bytes, ${growth}, over the ${most} a pull request may add. Make it smaller, or ${advice}${unread}`);
     else if (size.bytes > limit) {
       fail(`${name}: ${size.bytes} bytes, ${growth}, within the ${most} a pull request may add, but ${wasOver ? `still over its ceiling of ${was.settled}: its base was over too` : `past its ceiling of ${limit} for the first time: this pull request tips it over`}. ${grew > 0 ? `${advice[0].toUpperCase()}${advice.slice(1)}, or make it smaller` : "It didn't grow, so its ceiling went down"}${unread}`);
@@ -283,9 +291,9 @@ export function judgeSizes(sizes, { mode, base, raises = readRaises(), own = own
  * What a change that adds too much is told to do. Its own run names the growth it measured and a figure at most 65 bytes above
  * it, since the same change measures a few bytes differently on each main. A merge group measures other changes' bytes too.
  */
-function raiseAdvice({ name, grew, own }) {
+function raiseAdvice({ name, grew, replaced, own }) {
   if (!own) return "update the branch from main once what is ahead of it has merged: its own run then names the raise to write, if it needs one";
-  return `say why in this change's own file in ceiling-raises/, as \`ceiling-raise: ${name} up to +${Math.ceil((grew + 16) / 50) * 50} <why>\`: this run measured +${grew}`;
+  return `say why in this change's own file in ceiling-raises/, as \`ceiling-raise: ${name} up to +${Math.ceil((grew + 16) / 50) * 50 + replaced} <why>\`: this run measured +${grew}${replaced > 0 ? `, and +${replaced} is what the raises it takes out said` : ""}`;
 }
 
 /**
@@ -391,8 +399,8 @@ const settleAll = (sizes, was, raises, commit) => Object.fromEntries(Object.entr
 
 /**
  * The exact sizes of the commit merged into, `into`, for a check: from a report of it, or carried forward from an earlier
- * one. `measure(commit)` builds a commit and returns the check's sizes there. It is asked only for the commits that raised a
- * size since that report, the one before each, and `into` when this change (`raises`) raises one or there is no report.
+ * one. `measure(commit)` builds a commit and returns the check's sizes there. It is asked only for the commits that changed a
+ * raise since that report, the one before each, and `into` when this change (`raises`) changes one or there is no report.
  */
 export async function exactBase(found, into, { raises, raisesOf, measure }) {
   const at = (report, commit, behind) => Object.defineProperty(report, "origin", { value: { commit, behind, into }, enumerable: false });
@@ -406,7 +414,6 @@ export async function exactBase(found, into, { raises, raisesOf, measure }) {
   }
   let state = Object.fromEntries(Object.entries(found.report).map(([name, row]) => [name, exactRow(row)]));
   const names = Object.keys(state);
-  const said = Object.fromEntries(Object.entries(state).map(([name, row]) => [name, { upTo: Object.fromEntries(Object.entries(row.raises).map(([file, raise]) => [file, raise.upTo])) }]));
   if (found.behind === 0) return at(state, into, 0);
   // Read even when nothing was raised: it leaves `into` in the checkout, where judgeRun may have to build it.
   const newest = raisesOf(into);
@@ -418,18 +425,17 @@ export async function exactBase(found, into, { raises, raisesOf, measure }) {
     state = settleAll(await measure(found.path[place]), state, then, since(found.path[place], { commit: found.path[measured] ?? found.commit }, measured - place - 1));
     measured = place;
   };
-  if (raisesMore(names, newest, said)) {
-    let before = said;
-    for (let place = found.behind - 1; place >= 0; place -= 1) {
-      const then = raisesOf(found.path[place]);
-      if (raisesMore(names, then, before)) {
-        await step(place + 1);
-        await step(place);
-      }
-      before = then;
+  // One commit at a time: a raise taken out and another put in look like no change from end to end.
+  let before = raisesOf(found.commit);
+  for (let place = found.behind - 1; place >= 0; place -= 1) {
+    const then = raisesOf(found.path[place]);
+    if (saysOther(names, then, before)) {
+      await step(place + 1);
+      await step(place);
     }
+    before = then;
   }
-  if (raisesMore(names, raises, newest)) await step(0);
+  if (saysOther(names, raises, newest)) await step(0);
   return at(state, found.path[measured] ?? found.commit, measured);
 }
 
@@ -461,6 +467,9 @@ export async function buildAndMeasure(commit, kind, deadline) {
   }
 }
 
+/** The builds judgeRun made in this process, which its checks share. */
+const lateBuilds = new Map();
+
 /**
  * Writes a run's report and judges it. A failure over an older base may be the bytes of the commits between, so before one
  * counts, the commit merged into is built and the sizes judged over that: nobody fails for bytes that aren't theirs.
@@ -481,7 +490,9 @@ export async function judgeRun(check, sizes, { dir = reportDir, mode = gateMode(
   const { into } = base.origin;
   log(`${check}: over, compared with an older commit. Building ${into.slice(0, 9)}, which this merges into, to tell whose bytes they are.`);
   try {
-    base = settleAll((await build(into, check === "patterns" ? "patterns" : "site", Date.now() + LATE_BUILD_MS))[check], base, raisesOf(into), since(into, base.origin, base.origin.behind - 1));
+    const kind = check === "patterns" ? "patterns" : "site";
+    if (!lateBuilds.has(`${kind} ${into}`) || build !== buildAndMeasure) lateBuilds.set(`${kind} ${into}`, build(into, kind, Date.now() + LATE_BUILD_MS));
+    base = settleAll((await lateBuilds.get(`${kind} ${into}`))[check], base, raisesOf(into), since(into, base.origin, base.origin.behind - 1));
   } catch (error) {
     return unmeasured(`Main's own ${check} sizes could not be measured, so nothing says whose bytes put a size over: ${String(error.message ?? error).split("\n")[0]}`);
   }
@@ -535,12 +546,12 @@ export async function writeBaseReports(checks, github, { dir = reportDir, run = 
       const base = await exactBase(found[i], into, {
         raises,
         raisesOf: memo((commit) => {
-          fetched([into, ...(found[i].path ?? []).slice(1)].join(" "));
+          fetched([into, ...(found[i].path ?? []).slice(1), ...(found[i].behind > 0 ? [found[i].commit] : [])].join(" "));
           return raisesAt(commit, run);
         }),
         measure: async (commit) => {
           if (!build) throw new Error("this step builds nothing");
-          fetched([into, ...(found[i].path ?? []).slice(1)].join(" "));
+          fetched([into, ...(found[i].path ?? []).slice(1), ...(found[i].behind > 0 ? [found[i].commit] : [])].join(" "));
           return (await builds(`${check === "patterns" ? "patterns" : "site"} ${commit}`))[check];
         },
       });

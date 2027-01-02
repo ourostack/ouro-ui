@@ -90,13 +90,13 @@ test("a page's linked stylesheets are read from its built HTML", () => {
   ]);
 });
 
-test("judgeBudget lets newer main commits' raises count, which this pull request can't be blamed for, and still fails a page past every raise", () => {
-  const name = "home CSS, gzip bytes";
+test("the merge with main judges only while main is the commit the base's sizes are of: a newer one's raise or overrun is no fault of this pull request", () => {
   const results = pages.map((page) => ({ name: page.name, bytes: 100, ceiling: 200, ok: true }));
-  const row = { bytes: 62_423, ceiling: 61_588, budget: 512, settled: 62_423, raises: { "main.md": { upTo: 850, measured: 835 } } };
-  const baseFor = (check) => Object.fromEntries(pages.filter((page) => page.check === check).map((page) => [`${page.name} CSS, gzip bytes`, page.name === "home" ? row : { bytes: 100, ceiling: 200, budget: 512, settled: 200, raises: {} }]));
-  const judge = (bytes) => judgeBudget(results.map((result) => (result.name === "home" ? { ...result, bytes, ceiling: 61_588 } : result)), { mode: "pull", baseFor, raises: { [name]: { fixed: 0, extra: 0, upTo: { "main.md": 850, "newer.md": 50 } } }, budget: 512 });
-  assert.equal(judge(62_423 + 50).ok, true, "a commit that reached main since the base was measured raised it by up to 50");
-  assert.equal(judge(62_423 + 51).ok, false, "a page past that fails on the merged tree");
-  assert.equal(judge(62_423).ok, true);
+  const judge = (bytes, main) => {
+    const baseFor = (check) => Object.defineProperty(Object.fromEntries(pages.filter((page) => page.check === check).map((page) => [`${page.name} CSS, gzip bytes`, { bytes: 100, ceiling: 200, budget: 512, settled: 200, raises: {} }])), "origin", { value: { commit: "m1", behind: 0, into: "m1" }, enumerable: false });
+    return judgeBudget(results.map((result) => (result.name === "home" ? { ...result, bytes } : result)), { mode: "pull", baseFor, raises: {}, budget: 512, main }).ok;
+  };
+  assert.equal(judge(200, "m1"), true);
+  assert.equal(judge(201, "m1"), false, "a page over its ceiling fails on the merged tree");
+  assert.equal(judge(201, "m2"), true, "main moved: e2e and the merge queue measure it");
 });

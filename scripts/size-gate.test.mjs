@@ -407,6 +407,49 @@ test("renaming, splitting or merging raise files says nothing new, and keeps wha
   assert.deepEqual([edited.allowed, edited.row.settled], [150, 69_854], "a merged raise that says more lets its change add the difference");
 });
 
+test("a raise pays for growth past the budget on a page far under its ceiling, and adds no room there", () => {
+  const badge = { bytes: 33_356, ceiling: 38_912, budget: 512 };
+  const base = { [page]: { ...badge, settled: 38_912, raises: {} } };
+  const grown = { [page]: { ...badge, bytes: 36_451 } };
+  const [failure] = judgeSizes(grown, { mode: "pull", base, own: true }).failures;
+  assert.match(failure, /3095 more .* over the 512 .*up to \+3150 <why>`: this run measured \+3095$/);
+  assert.equal(judgeSizes(grown, { mode: "pull", base, raises: filesOf({ "a.md": 3_150 }), own: true }).ok, true);
+  assert.equal(settle(grown[page], base[page], filesOf({ "a.md": 3_150 })[page]).row.settled, 38_912);
+});
+
+test("a change that takes a merged raise out is told a figure that counts it, and one that passes never leaves main over", () => {
+  const was = mainAfter(raiser).at(-1).report;
+  const redo = (most) => judgeSizes(sized(69_701 + 252), { mode: "pull", base: was, raises: filesOf({ "redo.md": most }), own: true });
+  const figure = Number(redo(900).failures[0].match(/up to \+(\d+) <why>`: this run measured \+252, and \+750 is what the raises it takes out said/)[1]);
+  assert.equal(redo(figure).ok, true);
+  for (const files of [{ "redo.md": figure }, { "raiser.md": 700, "redo.md": 320 }, { "raiser.md": 750, "redo.md": 300 }]) {
+    for (let bytes = 69_500; bytes < 70_200; bytes += 1) {
+      const raises = filesOf(files);
+      const { row } = settle(sized(bytes)[page], was[page], raises[page]);
+      if (judgeSizes(sized(bytes), { mode: "pull", base: was, raises }).ok) assert.ok(row.bytes <= row.settled, `${bytes} passes and is over ${row.settled}`);
+    }
+  }
+  const lowered = { [page]: { bytes: START.bytes + 284, ceiling: START.constant - 189, budget: 512 } };
+  const { row, limit } = settle(lowered[page], { ...sized(START.bytes)[page], plain: START.constant, settled: START.constant, raises: {} }, filesOf({ "a.md": 300 })[page]);
+  assert.ok(lowered[page].bytes > limit || row.bytes <= row.settled);
+});
+
+test("a raise taken out and another put in since the last report are measured one by one", async () => {
+  const commits = mainAfter(raiser);
+  const then = (adds, files) => {
+    const last = commits.at(-1);
+    const next = { sha: `c${commits.length}`, bytes: last.bytes + adds, files };
+    next.report = { [page]: settle(sized(next.bytes)[page], last.report[page], filesOf(files)[page], next.sha).row };
+    commits.push(next);
+  };
+  then(-648, {});
+  then(200, { "c.md": 250 });
+  then(50, { "c.md": 250 });
+  assert.equal(commits.at(-1).report[page].settled, 69_306);
+  for (const behind of [0, 1, 2, 3, null]) assert.equal((await verdict(commits, behind, 50)).ok, false, `${behind} behind`);
+  for (const behind of [0, 1, 2, 3]) assert.equal((await verdict(commits, behind, 3)).ok, true, `${behind} behind, and what fits passes`);
+});
+
 test("lowering a ceiling under its page fails, though the page didn't grow", () => {
   const base = { [page]: { ...sized(START.bytes)[page], settled: START.constant, raises: {} } };
   assert.equal(judgeSizes({ [page]: { ...sized(START.bytes)[page], ceiling: 69_000 } }, { mode: "pull", base }).ok, false);

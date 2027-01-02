@@ -50,7 +50,7 @@ function mergeInProgress(cwd, git) {
 /**
  * Merges the remote's newest `branch` into the checkout's head and runs each command in it, again
  * for a newer main when it moved meanwhile. Returns `{ ok, tested, attempts }`, `tested` being the
- * commit of main it last merged.
+ * commit of main it last merged. Each command reads that commit as FRESH_MAIN.
  */
 export async function freshMain({ cwd = process.cwd(), remote = "origin", branch = "main", commands, attempts = 6, git = runGit, wait = sleep, log = console.log }) {
   const head = git(cwd, "rev-parse", "HEAD");
@@ -77,7 +77,7 @@ export async function freshMain({ cwd = process.cwd(), remote = "origin", branch
     }
     for (const command of commands) {
       log(`> ${command.join(" ")}`);
-      const result = spawnSync(command[0], command.slice(1), { cwd, stdio: "inherit" });
+      const result = spawnSync(command[0], command.slice(1), { cwd, stdio: "inherit", env: { ...process.env, FRESH_MAIN: tested } });
       if (result.status !== 0) {
         log(`${command.join(" ")} fails on this pull request merged with main at ${tested}.`);
         return { ok: false, tested, attempts: attempt };
