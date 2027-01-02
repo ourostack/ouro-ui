@@ -3182,6 +3182,89 @@ it("batches disjoint plain surfaces in one viewport and isolates any leaking pee
   }
 }, paintTimeout);
 
+it("isolates wrapped inline paint even when a child fills its fragments' bounding box", async () => {
+  const root = render(`<div style="width:100px;font:14px/20px monospace">
+    <span id="inline" style="position:relative;background:#579;border-radius:8px;corner-shape:squircle;--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px"><br>one two three four five six seven eight nine ten<br>more text</span>
+  </div>`);
+  const inline = root.querySelector<HTMLElement>("#inline")!;
+  const rect = inline.getBoundingClientRect();
+  const fragments = [...inline.getClientRects()];
+  expect(fragments.length).toBeGreaterThan(1);
+  inline.insertAdjacentHTML("beforeend", `<span style="position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:#f40"></span>`);
+  const found = (await findSquirclePaint()).map(({ element }) => element);
+  expect(found).toEqual(["span#inline"]);
+}, paintTimeout);
+
+it("rechecks a surface that leaves the viewport between visibility and batch preparation", async () => {
+  const shape = "background:#579;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="surface" style="position:relative;width:100px;height:60px;${shape}"><div style="position:absolute;inset:0;background:#f40"></div></div>`);
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const rect = surface.getBoundingClientRect();
+  const hit = document.elementsFromPoint.bind(document);
+  let checks = 0;
+  let moved = false;
+  const spy = vi.spyOn(document, "elementsFromPoint").mockImplementation((x, y) => {
+    const result = hit(x, y);
+    if (x === rect.right - 1 && y === (rect.top + rect.bottom) / 2 && ++checks === 2) {
+      surface.style.transform = `translateY(${innerHeight}px)`;
+      moved = true;
+    }
+    return result;
+  });
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual([]);
+    expect(moved).toBe(true);
+    surface.style.transform = "none";
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#surface"]);
+  } finally {
+    spy.mockRestore();
+  }
+}, paintTimeout);
+
+it("reads an early peer in its own turn after another capture moves it off screen", async () => {
+  const shape = "background:#579;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="first" style="position:absolute;width:100px;height:60px;box-shadow:0 1px 2px #0003;${shape}"></div>
+    <div id="peer" style="position:absolute;left:200px;width:100px;height:60px;${shape}"><div style="position:absolute;inset:0;background:#f40"></div></div>
+    <div style="position:absolute;top:${innerHeight * 3}px;width:100px;height:60px;${shape}"></div>`);
+  root.style.position = "absolute";
+  const peer = root.querySelector<HTMLElement>("#peer")!;
+  const capture = state.__ouroPaintCapture!;
+  let moved = false;
+  state.__ouroPaintCapture = (clip) => {
+    if (!moved) {
+      peer.style.top = `${innerHeight * 2}px`;
+      moved = true;
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#peer"]);
+    expect(moved).toBe(true);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it("keeps a leaking peer in lone verification when another peer becomes batchable after drift", async () => {
+  const card = (id: string, extra = "", shadow = "") =>
+    `<div id="${id}" style="position:relative;width:80px;height:60px;background:#eef4fa;border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px;${shadow}">${extra}</div>`;
+  const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
+  const root = render(`<div style="display:flex;gap:12px;padding:12px">${card("a", leak)}${card("b", "", "box-shadow:0 1px 2px #0003")}${card("c", leak)}${card("d")}</div>`);
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    if (captures === 1) root.querySelector<HTMLElement>("#b")!.style.boxShadow = "none";
+    if (captures === 3) root.querySelector<HTMLElement>("#a")!.style.width = "81px";
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#a", "div#c"]);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it.each(["clean", "corner leak", "without a notch", "square count", "moving badge", "vanishing notch", "failed mask", "failed badge capture"] as const)("batches notched SVG badges without hiding %s paint", async (kind) => {
   forceSquircleFallback();
   const notch = "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')";

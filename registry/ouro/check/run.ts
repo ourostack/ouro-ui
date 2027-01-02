@@ -595,7 +595,7 @@ const dprAt = (width: number) => (width <= 3072 ? 2 : 1);
 const MAX_CLOSE_UPS = 40;
 const TABS = 4;
 // How many painted surfaces one tab judges: a page with more is split into slices of about this size in tabs of their own, so no one tab carries a heavy page's whole paint scan.
-const PAINT_SLICE = 1000;
+const PAINT_SLICE = 200;
 // How many paint scans run at once in a shard, across its pages and their slices: each is screenshot-bound CPU work in a browser, so more than the machine has cores only makes every one of them slower.
 export const turnsOf = (slots: number) => {
   let free = Math.max(1, slots);
