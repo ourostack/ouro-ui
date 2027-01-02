@@ -3,18 +3,10 @@ import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { auditPage } from "./audit";
-import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
+import { assetHashes, type BuildEntry, distGzip, distHashes, initialFiles, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
 import { effectiveCeiling, gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
 import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
-
-interface BuildEntry {
-  file: string;
-  src?: string;
-  isEntry?: boolean;
-  imports?: string[];
-  dynamicImports?: string[];
-}
 
 function buildManifest(): Record<string, BuildEntry> {
   return JSON.parse(readFileSync(resolve("site/dist/.vite/manifest.json"), "utf8")) as Record<string, BuildEntry>;
@@ -35,26 +27,6 @@ function lazyFiles(manifest: Record<string, BuildEntry>, key: string, initial: s
   };
   visit(key);
   return [...files];
-}
-
-/**
- * The JavaScript a page needs before it is interactive: the client entry's static closure and its
- * page module's (site/src/app.tsx loads the module after the first paint, then hydrates).
- */
-function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "docs"): string[] {
-  const entry = Object.entries(manifest).find(([key, value]) => key === "index.html" && value.isEntry);
-  if (!entry) throw new Error("No production client entry in the build manifest");
-  const files = new Set<string>();
-  const visit = (key: string) => {
-    const item = manifest[key];
-    if (!item) throw new Error(`Missing build manifest dependency: ${key}`);
-    if (files.has(item.file)) return;
-    files.add(item.file);
-    for (const dependency of item.imports ?? []) visit(dependency);
-  };
-  visit(entry[0]);
-  visit(`src/pages/${kind}.tsx`);
-  return [...files].sort();
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -122,15 +122,49 @@ const settings = node("settings", "Screen.Page", { title: "Settings" }, [
   node("share", "Screen.Button", { label: "Share", variant: "soft" }),
 ]);
 
-/** The page at twice the browser's text size, as somebody who needs it sets it. */
-function LargestText({ tree }: { tree: ComposedNode }) {
+const welcomeCatalog = screenCatalog({
+  "App.Hand": { description: "A waving hand.", namedBy: "label", props: { label: { description: "What it shows.", required: true, type: { kind: "string" } } } },
+});
+const welcomeParts = { "App.Hand": ({ node: { props } }: OuroScreenPartProps) => <span role="img" aria-label={String(props.label)} style={{ fontSize: "4rem", lineHeight: 1 }}>👋</span> };
+
+function welcome(words: { title: string; hand: string; question: string; change: string; later: string; most: string; minute: string }) {
+  return node("welcome", "Screen.Page", { title: words.title }, [
+    node("intro", "Screen.Centered", {}, [
+      node("hand", "App.Hand", { label: words.hand }),
+      node("question", "Heading", { text: words.question, level: 2 }),
+      node("change", "Text", { text: words.change }),
+      node("later", "Screen.Button", { label: words.later, variant: "plain" }),
+    ]),
+    node("card", "Card", {}, [node("most", "Text", { text: words.most })]),
+    node("minute", "Text", { text: words.minute, tone: "muted" }),
+  ]);
+}
+
+const welcomeEnglish = welcome({ title: "Welcome", hand: "A waving hand", question: "How would you like to be reminded to cook dinner?", change: "You can change this later in Settings.", later: "Not now", most: "Most people like the evening.", minute: "It takes a minute." });
+const welcomeArabic = welcome({ title: "أهلاً بك", hand: "يد تلوّح", question: "كيف تحب أن نذكرك بتحضير العشاء كل يوم في البيت؟", change: "يمكنك تغيير هذا لاحقاً.", later: "ليس الآن", most: "معظم الناس يفضلون المساء.", minute: "يستغرق الأمر دقيقة." });
+
+/** A welcome page at a phone's width, where its title needs two lines. */
+function Welcome({ tree }: { tree: ComposedNode }) {
+  return <div style={{ maxWidth: 390 }}><OuroScreen catalog={welcomeCatalog} tree={tree} components={welcomeParts} onEvent={() => tree} onProblems={() => {}} /></div>;
+}
+
+/** What it holds at twice the browser's text size, as somebody who needs it sets it. */
+function AtLargestText({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const { style } = document.documentElement;
     const before = style.fontSize;
     style.fontSize = "200%";
     return () => { style.fontSize = before; };
   }, []);
-  return <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+  return children;
+}
+
+function LargestText({ tree }: { tree: ComposedNode }) {
+  return <AtLargestText>
+    <div data-ouro-allow="giant-text" data-ouro-allow-why="The story shows the text size a person set for themselves.">
+      <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />
+    </div>
+  </AtLargestText>;
 }
 
 const meta = {
@@ -183,4 +217,61 @@ export const PageLargestText: Story = {
 export const PageOwnColorLargestText: Story = {
   render: () => <LargestText tree={visits(3, { title: "Notifications and sounds", fill: "#6b3f1d", layout: "edge" })} />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color-largest-text" } },
+};
+
+/** A welcome page with its picture, title and words in the middle. The card and the line under them start where they always do. */
+export const Centered: Story = {
+  render: () => <Welcome tree={welcomeEnglish} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-centered" } },
+};
+
+/** The same page at the largest text size: more lines, all of them whole and in the middle. */
+export const CenteredLargestText: Story = {
+  render: () => <AtLargestText><Welcome tree={welcomeEnglish} /></AtLargestText>,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-centered-largest-text" } },
+};
+
+/** The same page in Arabic, which is read from the right. */
+export const CenteredArabic: Story = {
+  render: () => <div dir="rtl" lang="ar"><Welcome tree={welcomeArabic} /></div>,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-centered-arabic" } },
+};
+
+const scoops = ["Lemon", "Lime", "Mint", "Cherry", "Plum", "Fig", "Pear", "Hazelnut", "Honey", "Ginger", "Coffee", "Cocoa", "Almond", "Apricot"];
+
+/** A page's main button, which stays at the bottom while the flavours scroll under it. */
+function flavours(count: number, line?: string) {
+  return node("flavours", "Screen.Page", { title: "Flavour of the week", layout: "edge", footer: line ? ["order", "later", "line"] : ["order"] }, [
+    ...scoops.slice(0, count).map((title, index) => node(title, "Screen.Item", { title, description: `Tub ${index + 1}` })),
+    node("order", "Screen.Button", { label: "Order" }),
+    ...(line ? [node("later", "Screen.Button", { label: "Decide later", variant: "plain" }), node("line", "Text", { text: line, tone: "muted" })] : []),
+  ]);
+}
+
+const firstRun = node("reminders", "Screen.Page", { title: "Reminders", hideTitle: true, footer: ["later", "line"] }, [
+  node("heading", "Heading", { text: "One last thing", level: 1 }),
+  node("words", "Text", { text: "A reminder on Friday evening, so you don't miss the market." }),
+  node("set-up", "Screen.Button", { label: "Set it up" }),
+  node("later", "Screen.Button", { label: "Not now", variant: "plain" }),
+  node("line", "Text", { text: "You can do it later in Settings", tone: "muted" }),
+]);
+
+const shownAs = (tree: ComposedNode) => <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+
+/** A page whose main button stays at the bottom while the rest scrolls under it. */
+export const PageFooter: Story = {
+  render: () => shownAs(flavours(14)),
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-footer", forcedColors: true } },
+};
+
+/** A page without a bar, as in an app's first run: its title names it for a screen reader only. Its footer is at the bottom though everything fits. */
+export const PageNoBar: Story = {
+  render: () => shownAs(firstRun),
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-no-bar" } },
+};
+
+/** At the largest text size a footer with two buttons and a long line would leave too little of the window, so it comes after the rest. */
+export const PageFooterLargestText: Story = {
+  render: () => <LargestText tree={flavours(5, "You can change what you ordered until the market opens on Saturday morning. Your tub is set aside until noon, and you pay when you pick it up.")} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-footer-largest-text" } },
 };

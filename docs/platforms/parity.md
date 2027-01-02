@@ -16,13 +16,13 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Android:** [ourostack/ouro-ui-android v0.37.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.37.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.37.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.35.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.35.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.36.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.36.0")
 
-Component names: Web has 156 of 169, Apple has 39 of 169, Android has 35 of 169, Windows has 39 of 169.[^matrix]
+Component names: Web has 158 of 170, Apple has 39 of 170, Android has 35 of 170, Windows has 40 of 170.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; Apple 107 not built yet, 14 covered, 9 not needed; Android 111 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 14 covered, 9 not needed; Android 112 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -90,7 +90,7 @@ Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; App
 | [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not built yet | Not built yet | Not built yet |
 | [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not built yet | Not built yet | Not built yet |
 | [button-group](https://ui.ouroboros.bot/docs/button-group/) | `button-group` | Not built yet | Not built yet | Not built yet |
-| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | Not built yet |
+| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | `OuroOtpField` |
 | [file-field](https://ui.ouroboros.bot/docs/file-field/) | `file-field` | Not built yet | Not built yet | Not built yet |
 | [color-field](https://ui.ouroboros.bot/docs/color-field/) | `color-field` | Not built yet | Not built yet | Not built yet |
 | [swipe-actions](https://ui.ouroboros.bot/docs/swipe-actions/) | `swipe-actions` | Not built yet | `OuroSwipeActions` | `OuroSwipeActions` |
@@ -184,12 +184,13 @@ Components with no name there: Web 9 not built yet, 4 covered, 0 not needed; App
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not built yet | `OuroUpdateSurface` | `OuroUpdateSurface` |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
 | [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
+| [reaction-ring](https://ui.ouroboros.bot/docs/reaction-ring/) | `reaction-ring` | Not built yet | `OuroReactionRing` | Not built yet |
+| [reaction](https://ui.ouroboros.bot/docs/reaction/) | `reaction` | Not built yet | Not built yet | Not built yet |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
 | centered | Not built yet | Not built yet | `OuroCentered` | `OuroCentered` |
 | ideas-board | Not built yet | Not built yet | `OuroIdeasBoard` | Not built yet |
 | page | Not built yet | Not built yet | `OuroPage` | `OuroPage` |
-| reaction-ring | Not built yet | Not built yet | `OuroReactionRing` | Not built yet |
 | screen | Not built yet | Not built yet | `OuroScreen` | `OuroScreen` |
 | ideas | Not built yet | Not built yet | Not built yet | `OuroIdeas` |
 | list-button | Covered by tab-bar, whose item it is | Not built yet | Covered by tab-bar, whose item it is | `OuroListButton` |
@@ -241,6 +242,8 @@ The pieces parts are made from. A platform has a piece when its own tests run co
 
 The parts web has that another platform hasn't built yet, in the order to build them: first a part one of our products uses on web and needs on a platform it also has an app on, then the parts more of our products use.[^needs] The list below is filled in when the site is built.[^needs-pages]
 
+A daily workflow keeps an issue in each kit for the parts an app needs there now.[^needs-daily] A part of an app's own screen (core's `Screen.*`) counts as needed when an app's shared pages use it on a platform whose kit can't draw it. Its issue names those pages and goes first.[^needs-screens]
+
 <!-- part-needs:start (filled in by node scripts/part-needs.mjs --render when the site is built) -->
 
 [See the list on the site](https://ui.ouroboros.bot/docs/platforms/parity/#what-to-build-next).
@@ -274,6 +277,8 @@ The [remaining web files and regeneration steps](../../AGENTS.md#adding-a-compon
 [^no-results]: scripts/parity-matrix.mjs; scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::the parity page separates implementation names and claim mappings from case-pass results)
 [^foundations]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::a platform has a piece when its own test loads the shared cases, and a source name is no proof) verify:testExists(scripts/parity-matrix.test.mjs::the pieces table says which platforms run a piece's shared cases)
 [^needs]: scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a part an app needs now comes first, then the parts more products use, then the later in web's order)
+[^needs-daily]: .github/workflows/part-needs.yml verify:fileLine(.github/workflows/part-needs.yml, /- cron: "43 6 \* \* \*"/)
+[^needs-screens]: scripts/screen-parts.mjs; scripts/part-needs.mjs verify:testExists(scripts/part-needs.test.mjs::a screen part an app waits for gets an issue that names the pages, or its open issue says so and goes first)
 [^needs-pages]: .github/workflows/pages.yml verify:testExists(scripts/workflows.test.mjs::Pages fills in what to build next from the newest adoption ledger, before the site builds)
 [^exports]: scripts/gen-docs.test.mjs verify:testExists(scripts/gen-docs.test.mjs::an export with no @group, or an unknown one, fails the generator with the fix) verify:testExists(scripts/gen-docs.test.mjs::a component doc has purpose, import, example, props, and use-instead guidance)
 [^windows]: scripts/parity-matrix.test.mjs verify:testExists(scripts/parity-matrix.test.mjs::Windows's components are the Ouro<Name> controls that derive from a XAML control, under web's name)

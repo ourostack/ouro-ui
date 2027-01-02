@@ -10,6 +10,8 @@ import { DescriptionList } from "@/registry/ouro/components/ouro/description-lis
 import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
 import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
+import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
+import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
@@ -22,7 +24,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
-import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
+import { keepPlace, pageParts, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Props passed to an app's screen component. */
@@ -90,9 +92,13 @@ const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
 /** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
+/** In a centred group, what fills a column still does, and its own words, its buttons and badges and an app's parts are in the middle. */
+const centeredClass = "[&>:not([data-slot=badge],[data-slot=button],[data-slot=ouro-screen-heading],[data-slot=ouro-screen-text])]:self-stretch";
+/** Core's limit for words, until text is past one and a half times its usual size and needs the window's width. */
+const centeredWordsClass = "max-w-[min(100%,max(560px,(1rem-24px)*9999))]";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.Centered", "Screen.ReactionRing", "Screen.Reaction"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -499,7 +505,11 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * Use `ComposedSurface` instead for a card an agent sends.
  *
  * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
- * sets the document's title and `theme-color`.
+ * sets the document's title and `theme-color`. Its `footer` stays at the bottom of the window, above an on-screen
+ * keyboard, and comes after the rest of the page when it would leave less than half of the window for that.
+ * @claim "Its `footer` stays at the bottom of the window" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > is at the bottom from margin to margin when everything fits, and doesn't move when what is above it grows)
+ * @claim "above an on-screen keyboard" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > with an on-screen keyboard > sits on the keyboard, also while what shows of the window moves, and goes back down with it)
+ * @claim "comes after the rest of the page when" registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.footer.test.tsx::the footer of OuroScreen's page > with an on-screen keyboard > comes after the rest on a phone on its side, at the bottom when little is there, and keeps a press in progress)
  * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
  * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
  *
@@ -714,7 +724,7 @@ async function reportFailure(error: unknown, onError: OuroScreenProps["onError"]
 type Send = (event: ScreenEventMessage, drawn: Drawing) => Promise<void>;
 
 // React keeps a component's state only while its parent stays the same, and a screen's tree may give a part another
-// parent. So the tree draws a slot where each `App.` part goes, and the parts themselves are one flat list, keyed by
+// parent. So the tree draws a slot for each app part and reaction ring, and the parts themselves are one flat list, keyed by
 // node id. Each part's element is moved into its slot before any part's layout effects run. React never adds, moves or
 // removes that element itself: it only handles the hidden div it started in. A portal for each part would
 // keep the state too, but React would then tell handlers around the screen of one click once for every part around it.
@@ -722,7 +732,7 @@ function ScreenDrawing({ drawing, send, sendTyped, parts }: Omit<Pen, "screen">)
   const screen = useId();
   const live = useLive();
   const pen: Pen = { drawing, send, sendTyped, screen, parts };
-  const drawn = appNodes(drawing.tree);
+  const drawn = keptNodes(drawing.tree);
   return <>
     {draw(drawing.tree, pen)}
     {live && drawn.length > 0 && <div hidden>
@@ -745,8 +755,8 @@ const useLive = () => useSyncExternalStore(
   () => false,
 );
 
-/** The tree's `App.` nodes, a parent before the ones inside it. */
-const appNodes = (node: ComposedNode): ComposedNode[] => [...(node.component.startsWith("App.") ? [node] : []), ...node.children.flatMap(appNodes)];
+/** Stateful parts, a parent before the ones inside it. */
+const keptNodes = (node: ComposedNode): ComposedNode[] => [...(node.component.startsWith("App.") || node.component === "Screen.ReactionRing" ? [node] : []), ...node.children.flatMap(keptNodes)];
 
 function fill(slot: Element, kept: Kept): void {
   if (kept.host.parentNode === slot) return;
@@ -905,6 +915,11 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
   const keepFocus = useKeptFocus(id, pen.parts);
   return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+}
+
+function ScreenReaction({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const keepFocus = useKeptFocus(id, pen.parts);
+  return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
 }
 
 const boxesIn = (control: HTMLElement) => [...control.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
@@ -1088,17 +1103,35 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   return p.pressable === true ? <Item {...row} onSelect={press} buttonRef={keepFocus} /> : <Item {...row} />;
 }
 
-function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+function PageNode({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
+  const { id, props: p } = node;
+  const { footer, rest } = pageParts(node);
+  const show = (child: ComposedNode) => draw(child, pen);
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)} footer={footer.length > 0 && footer.map(show)}>{rest.map(show)}</ScreenPage>;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
+  if (node.component === "Screen.ReactionRing") {
+    const p = node.props;
+    const centre = node.children.find((child) => child.id === p.centre);
+    const reactions = node.children.filter((child) => child !== centre).map((child) => ({
+      id: child.id,
+      label: (child.props["@label"] ?? child.props.label) as string,
+      emoji: child.props.emoji as string,
+      mine: child.props.mine === true,
+      disabled: child.props.disabled === true,
+    }));
+    return <ReactionRing label={(p["@label"] ?? p.label) as string} closeLabel={p.closeLabel as string | undefined} open={p.open === true} disabled={p.disabled === true} centre={centre && draw(centre, pen)} reactions={reactions} onPress={(id, event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
+  }
   const Part = pen.drawing.parts[node.component]!;
   return <Part node={node} emit={(event, value, origin) => void pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
 }
 
-function draw(node: ComposedNode, pen: Pen): ReactNode {
+const holdsNothing = (node: ComposedNode): boolean => node.component === "Screen.Centered" && node.children.every(holdsNothing);
+
+/** `centered` is for a centred group's own children: what is inside them stays as it was. */
+function draw(node: ComposedNode, pen: Pen, centered = false): ReactNode {
   const p = node.props;
   const label = p["@label"] as string | undefined;
   const children = () => node.children.map((child) => draw(child, pen));
@@ -1111,12 +1144,12 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     }
     case "Stack":
       return p.direction === "horizontal"
-        ? <Row key={key} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
+        ? <Row key={key} aria-label={label} wrap justify={centered ? "center" : undefined} gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
         : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
-      return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
+      return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
-      return <Text key={key} data-slot="ouro-screen-text" aria-label={label} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
+      return <Text key={key} data-slot="ouro-screen-text" aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
     case "Image":
       return <AspectRatio key={key} ratio={aspects[String(p.aspect ?? "landscape")]!}><img src={p.url as string} alt={label ?? p.description as string} /></AspectRatio>;
     case "Badge":
@@ -1140,8 +1173,13 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <ScreenOtpField key={key} node={node} label={label} pen={pen} />;
     case "Screen.Item":
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Centered":
+      // Hidden rather than left out: what keeps a reader's place pairs elements with the tree by their position.
+      return <Stack key={key} align="center" gap={gaps[String(p.gap)]} hidden={holdsNothing(node)} className={centeredClass} data-ouro-allow="heading-hierarchy" data-ouro-allow-why="The title here is the page's message, drawn large on purpose; the page's own title sits in its bar at the bar's size.">{node.children.map((child) => draw(child, pen, true))}</Stack>;
     case "Screen.Page":
       return <PageNode key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Reaction":
+      return <ScreenReaction key={key} node={node} label={label} pen={pen} />;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.

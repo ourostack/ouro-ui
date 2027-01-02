@@ -21,6 +21,8 @@ import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
 import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
+import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
@@ -40,6 +42,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import avatarSpec from "./fixtures/hx-components/avatar.spec.json";
 import badgeSpec from "./fixtures/hx-components/badge.spec.json";
+import centeredSpec from "./fixtures/a2ui/screen/centered.spec.json";
 import cardSpec from "./fixtures/hx-components/card.spec.json";
 import composerSpec from "./fixtures/hx-components/composer.spec.json";
 import descriptionListSpec from "./fixtures/hx-components/description-list.spec.json";
@@ -50,6 +53,8 @@ import pageSpec from "./fixtures/hx-components/page.spec.json";
 import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
 import progressSpec from "./fixtures/hx-components/progress.spec.json";
 import reactionBarSpec from "./fixtures/hx-components/reaction-bar.spec.json";
+import reactionSpec from "./fixtures/hx-components/reaction.spec.json";
+import reactionRingSpec from "./fixtures/hx-components/reaction-ring.spec.json";
 import segmentedControlSpec from "./fixtures/hx-components/segmented-control.spec.json";
 import selectSpec from "./fixtures/hx-components/select.spec.json";
 import separatorSpec from "./fixtures/hx-components/separator.spec.json";
@@ -80,7 +85,7 @@ interface Case {
   id: string;
   props: Record<string, unknown>;
   slots?: Record<string, string>;
-  agent: { role?: string; name?: string };
+  agent: { role?: string; name?: string; children?: { role: string; name: string }[] };
   focusOrder?: Stop[];
 }
 interface Spec {
@@ -95,7 +100,17 @@ const split = (text: string) => text.split(";").map((part) => part.trim());
 const wordsCatalog = screenCatalog({ "App.Words": { description: "What the page holds.", props: { text: { description: "Its words.", required: true, type: { kind: "string" } } } } });
 const wordsParts = { "App.Words": ({ node }: OuroScreenPartProps) => <button type="button" data-slot="content">{String(node.props.text)}</button> };
 
+/** What draws each role a centred group's case holds; the kit has no Screen.Picture yet, so an image is the app's own part. */
+const centeredParts: Record<string, string> = { image: "App.Picture", heading: "Heading", text: "Text", button: "Screen.Button" };
+const pictureCatalog = screenCatalog({ "App.Picture": { description: "A picture.", namedBy: "label", props: { label: { description: "What it shows.", required: true, type: { kind: "string" } } } } });
+const pictureParts = { "App.Picture": ({ node }: OuroScreenPartProps) => <span role="img" aria-label={String(node.props.label)} /> };
+
 const renderers: Record<string, (c: Case) => ReactNode> = {
+  centered: (c) => {
+    const held = c.agent.children!.map(({ role, name }): ComposedNode => ({ id: role, component: centeredParts[role]!, props: role === "image" || role === "button" ? { label: name } : { text: name }, children: [] }));
+    const tree: ComposedNode = { id: "group", component: "Screen.Centered", props: c.props as ComposedNode["props"], children: held };
+    return <OuroScreen catalog={pictureCatalog} tree={tree} components={pictureParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+  },
   page: (c) => {
     const tree: ComposedNode = { id: "page", component: "Screen.Page", props: c.props as ComposedNode["props"], children: [{ id: "content", component: "App.Words", props: { text: c.slots!.content! }, children: [] }] };
     return <OuroScreen catalog={wordsCatalog} tree={tree} components={wordsParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
@@ -234,6 +249,30 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       value={typeof c.props.value === "number" ? c.props.value : null}
       max={c.props.max as number | undefined}
       showValue={c.props.showValue === true}
+    />
+  ),
+  reaction: (c) => (
+    <Reaction
+      label={String(c.props.label)}
+      emoji={String(c.props.emoji)}
+      mine={c.props.mine === true}
+      disabled={c.props.disabled === true}
+      onPress={() => {}}
+    />
+  ),
+  "reaction-ring": (c) => (
+    <ReactionRing
+      label={String(c.props.label)}
+      closeLabel={c.props.closeLabel as string | undefined}
+      open={c.props.open === true}
+      disabled={c.props.disabled === true}
+      centre={c.slots?.centre}
+      reactions={c.slots!.content!.split(", ").map((label) => ({
+        id: label,
+        label,
+        emoji: label === "Raised hands" ? "🙌" : "🔥",
+      }))}
+      onPress={() => {}}
     />
   ),
   "reaction-bar": (c) => (
@@ -388,6 +427,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "avatar": avatarSpec as Spec,
   "badge": badgeSpec as Spec,
   "card": cardSpec as Spec,
+  "centered": centeredSpec as Spec,
   "composer": composerSpec as Spec,
   "description-list": descriptionListSpec as Spec,
   "field": fieldSpec as Spec,
@@ -396,7 +436,9 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "item-group": itemGroupSpec as Spec,
   "page-header": pageHeaderSpec as Spec,
   "progress": progressSpec as Spec,
+  "reaction": reactionSpec as Spec,
   "reaction-bar": reactionBarSpec as Spec,
+  "reaction-ring": reactionRingSpec as Spec,
   "segmented-control": segmentedControlSpec as Spec,
   "select": selectSpec as Spec,
   "separator": separatorSpec as Spec,
@@ -408,7 +450,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "centered", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction", "reaction-bar", "reaction-ring", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {
@@ -476,6 +518,27 @@ describe("core's HX component cases", () => {
         await act(async () => root.render(renderers[name]!(c)));
 
         const expected = specs[name]!.platforms?.web?.focusOrder?.[c.id] ?? c.focusOrder!;
+        if (name === "reaction-ring" && c.props.open === true && c.props.disabled !== true) {
+          // The content slot contains multiple stops, and the modal keeps focus inside its portal.
+          const stops = expected.flatMap((stop) => stop.slot === "content"
+            ? c.slots!.content!.split(", ").map((label) => ({ role: "button", name: label }))
+            : [stop]);
+          await expect.poll(() => document.querySelector('[role="dialog"]')).not.toBeNull();
+          const dialog = document.querySelector('[role="dialog"]')!;
+          await expect.poll(() => document.activeElement && describeStop(document.activeElement, stops[0]!)).toEqual(stops[0]);
+          for (const stop of stops) {
+            expect(dialog.contains(document.activeElement)).toBe(true);
+            expect(describeStop(document.activeElement!, stop)).toEqual(stop);
+            await pressTab();
+          }
+          expect(describeStop(document.activeElement!, stops[0]!)).toEqual(stops[0]);
+          for (const stop of [...stops].reverse()) {
+            await pressTab({ shift: true });
+            expect(dialog.contains(document.activeElement)).toBe(true);
+            expect(describeStop(document.activeElement!, stop)).toEqual(stop);
+          }
+          return;
+        }
         before.focus();
         const forward: Stop[] = [];
         for (const stop of expected) {
