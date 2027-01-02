@@ -1975,6 +1975,34 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
 }, paintTimeout);
 
+it.each(["clean", "leaking", "still changing"] as const)("rereads a surface that resizes during capture and is %s afterward", async (kind) => {
+  forceSquircleFallback();
+  const root = render('<style>.leaking { clip-path:none !important }</style><div id="surface" class="rounded-ouro-2xl" style="position:relative;width:220px;height:48px;background:#579;box-shadow:0 2px 4px #0003"></div>');
+  root.style.cssText += ";display:flex;align-items:center;height:300px";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let resized = false;
+  state.__ouroPaintCapture = async (clip) => {
+    if (!resized || kind === "still changing") {
+      surface.style.height = `${resized ? parseFloat(surface.style.height) + 1 : 228}px`;
+      if (kind === "leaking") {
+        surface.classList.add("leaking");
+        surface.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+      }
+      resized = true;
+    }
+    return capture(clip);
+  };
+  try {
+    if (kind === "still changing") await expect(findSquirclePaint()).rejects.toThrow("could not capture a stable corner on div#surface");
+    else expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(kind === "leaking" ? ["div#surface.rounded-ouro-2xl.leaking"] : []);
+    expect(resized).toBe(true);
+    expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it("separates a clipped curve's neighboring edge pixels from an exposed fill", async () => {
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:15.4px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
   const surface = root.querySelector<HTMLElement>("#surface")!;
@@ -4417,7 +4445,7 @@ it("reads a covered surface again when a later surface's capture removes its cov
   }
 }, paintTimeout);
 
-it.each(["covered", "popups", "returning"] as const)("never passes a surface in a shared round for lying under a bar or being cut off by its scroller (%s)", async (part) => {
+it.each(["covered", "popups", "returning", "returning slides", "returning stagger"] as const)("never passes a surface in a shared round for lying under a bar or being cut off by its scroller (%s)", async (part) => {
   const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
   const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
   const card = (id: string, inside = "") => `<div id="${id}" style="position:relative;width:100px;height:60px;background:#eef4fa;${shape}">${inside}</div>`;
@@ -4439,6 +4467,7 @@ it.each(["covered", "popups", "returning"] as const)("never passes a surface in 
     return (await findSquirclePaint()).map((issue) => issue.element);
   };
   const gap = `<div style="height:${innerHeight - 160}px"></div>`;
+  const below = `<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div>`;
   const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
   const follow = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - scrollY}px`; };
   try {
@@ -4501,11 +4530,10 @@ it.each(["covered", "popups", "returning"] as const)("never passes a surface in 
       expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
       document.removeEventListener("scroll", followPane, true);
     }
-    if (part === "returning") {
+    if (part === "returning slides") {
       // One that slides back, at once or after a delay, is read once it is there, and one still sliding after 3 s is left out, though
       // the end of its slide is so slow that it looks still. One that jumps back with a
       // countdown running on it is read, as are two that fade out where they are, and one whose top alone is cut off.
-      const below = `<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div>`;
       const away = `translateY(${innerHeight}px)`;
       for (const [property, gone, back, found] of [
         ["transform", away, "600ms linear", ["div#i"]],
@@ -4525,6 +4553,8 @@ it.each(["covered", "popups", "returning"] as const)("never passes a surface in 
         expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:${property === "opacity" ? 200 : 100}px;overflow:auto${back === "0s" && gone === away ? ";animation:ouro-test-countdown 60s linear" : ""}">${space}${property === "opacity" ? card("h") : ""}${card("i", top)}</div><style>@keyframes ouro-test-countdown { to { --left: 0 } }</style>`)).toEqual(found);
         removeEventListener("scroll", slide);
       }
+    }
+    if (part === "returning stagger") {
       // Two that fade back at different times are each read once they show, so the first's round doesn't settle the second.
       const stagger = () => {
         for (const [id, back] of [["h", "100ms"], ["i", "1200ms"]] as const) {
@@ -4541,6 +4571,8 @@ it.each(["covered", "popups", "returning"] as const)("never passes a surface in 
       const filled = faded("i", 260).replace("background:#eef4fa;", "");
       expect(await scan(`${below}${faded("h", 130)}${filled}`)).toEqual(["div#h", "div#i"]);
       removeEventListener("scroll", stagger);
+    }
+    if (part === "returning") {
       // A bar that is hidden after a scroll is settled in the round before it. Its own shots, the only ones that start at it, never match.
       let turns = 0;
       const hide = () => { if (scrollY > 10) root.classList.add("scrolled"); };
