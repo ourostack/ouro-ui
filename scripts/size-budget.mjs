@@ -13,6 +13,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
+import { evaluateExpr } from "./ceiling-fold.mjs";
 import { gateMode, judgeSizes, readBase } from "./size-gate.mjs";
 
 /** Each page measured: its built HTML, its ceiling kind, the size-gate.mjs check it is judged with, and, for the
@@ -33,7 +34,7 @@ export const pages = [
 export function readCeilings(spec) {
   const line = spec.match(/const CSS_CEILINGS = \{([^}]*)\}/)?.[1];
   if (!line) throw new Error("catalog.spec.ts has no CSS_CEILINGS.");
-  return Object.fromEntries([...line.matchAll(/(\w+):\s*(\d+)(\s*\*\s*1024)?/g)].map(([, kind, n, kib]) => [kind, Number(n) * (kib ? 1024 : 1)]));
+  return Object.fromEntries([...line.matchAll(/(\w+):\s*([^,]+)/g)].map(([, kind, bytes]) => [kind, evaluateExpr(bytes)]));
 }
 
 /** The pull request's CSS growth budget, catalog.spec.ts's CSS_MARGIN, in bytes. */
