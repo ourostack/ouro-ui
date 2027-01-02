@@ -1975,6 +1975,34 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
 }, paintTimeout);
 
+it.each(["clean", "leaking", "still changing"] as const)("rereads a surface that resizes during capture and is %s afterward", async (kind) => {
+  forceSquircleFallback();
+  const root = render('<style>.leaking { clip-path:none !important }</style><div id="surface" class="rounded-ouro-2xl" style="position:relative;width:220px;height:48px;background:#579;box-shadow:0 2px 4px #0003"></div>');
+  root.style.cssText += ";display:flex;align-items:center;height:300px";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let resized = false;
+  state.__ouroPaintCapture = async (clip) => {
+    if (!resized || kind === "still changing") {
+      surface.style.height = `${resized ? parseFloat(surface.style.height) + 1 : 228}px`;
+      if (kind === "leaking") {
+        surface.classList.add("leaking");
+        surface.innerHTML = '<div style="position:absolute;inset:0;background:#f40"></div>';
+      }
+      resized = true;
+    }
+    return capture(clip);
+  };
+  try {
+    if (kind === "still changing") await expect(findSquirclePaint()).rejects.toThrow("could not capture a stable corner on div#surface");
+    else expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(kind === "leaking" ? ["div#surface.rounded-ouro-2xl.leaking"] : []);
+    expect(resized).toBe(true);
+    expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it("separates a clipped curve's neighboring edge pixels from an exposed fill", async () => {
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:15.4px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
   const surface = root.querySelector<HTMLElement>("#surface")!;
