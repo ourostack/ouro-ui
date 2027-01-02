@@ -416,4 +416,10 @@ test("the pre-push hook prints how to time new tests for the pushed branch, name
   const broken = push(commit());
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stderr, /Could not check whether every shared test has a recorded time/);
+
+  const unwritable = spawnSync(process.execPath, ["--input-type=module", "-e", `import { untimedTests } from ${JSON.stringify(pathToFileURL(join(process.cwd(), "scripts/pre-push.mjs")).href)}; console.log(untimedTests(${JSON.stringify(untimed)}, "fade", ${JSON.stringify(dir)}));`], {
+    encoding: "utf8", env: { ...process.env, TMPDIR: join(dir, "missing"), TEMP: join(dir, "missing"), TMP: join(dir, "missing") },
+  });
+  assert.equal(unwritable.status, 0, unwritable.stderr);
+  assert.match(unwritable.stdout, /^Could not check/);
 });

@@ -179,8 +179,9 @@ export function untimedTests(sha, branch, cwd = root) {
   if (tree.status !== 0) return unknown;
   const paths = tree.stdout.toString().split("\0");
   if (!paths.includes("scripts/shard.mjs")) return "";
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ouro-pre-push-times-")));
+  let dir = "";
   try {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), "ouro-pre-push-times-")));
     const needed = paths.filter((path) => path === ".gitignore" || path === "scripts/shard-timings.json" || /^scripts\/[^/]+\.mjs$/.test(path));
     const archive = git("archive", "--format=tar", sha, "--", ...needed);
     if (archive.status !== 0 || spawnSync("tar", ["-xf", "-"], { cwd: dir, input: archive.stdout }).status !== 0) return unknown;
@@ -192,8 +193,11 @@ export function untimedTests(sha, branch, cwd = root) {
     if (result.status === 0) return result.stdout.trim();
     // 2 is its usage message: a commit from before it had this command.
     return result.status === 2 ? "" : unknown;
+  } catch {
+    // A full disk, for one.
+    return unknown;
   } finally {
-    removeTemporary(dir);
+    if (dir) removeTemporary(dir);
   }
 }
 
