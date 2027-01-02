@@ -229,11 +229,13 @@ export function Writer({ ideas, snap }: PartProps): JSX.Element {
   return (
     <div data-slot="ideas-board-writer" ref={useMergedRef(handoff, paper)} className="flex flex-col gap-4">
       <Paper>
+        {/* A square focus outline stays outside the unpadded writing area. */}
         <div
           data-slot="ideas-board-writing"
           className={cn(
             handwritingClass,
             "grid grid-cols-[minmax(0,1fr)] items-start *:[grid-area:1/1] [&_textarea]:[font-family:inherit] [&_textarea]:text-[1.5rem] [&_textarea]:leading-[1.25] [&_textarea]:font-semibold [&_textarea]:placeholder:font-normal [&_textarea]:caret-[#c8001e] forced-colors:[&_textarea]:outline forced-colors:[&_textarea]:outline-solid forced-colors:[&_textarea]:outline-[CanvasText]",
+            isWriting && "[&_textarea]:rounded-none",
           )}
         >
           {/* Room for the longest question, so the paper stays as tall while they change and once the person writes. */}
