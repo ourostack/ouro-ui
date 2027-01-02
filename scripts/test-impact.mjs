@@ -492,12 +492,12 @@ export function installShards(components, root = repoRoot) {
 
 /**
  * The browser shards a reduced run plans, as the matrix's JSON list and its count: twelve while it renders the stories of a
- * third of the component folders or fewer, else the eighteen a full run has. Every shard runs a slice of the same shared
+ * third of the component folders or fewer, else the twenty-two a full run has. Every shard runs a slice of the same shared
  * suites whatever it selected (vitestArgs), so a smaller share of folders means less to slice, and fewer containers boot.
  */
 export function browserShards(rendered, root = repoRoot) {
   const total = new Set(readFolders(root).keys()).size;
-  const count = foldersFor(rendered, root).length * 3 > total ? 18 : 12;
+  const count = foldersFor(rendered, root).length * 3 > total ? 22 : 12;
   return { count, list: JSON.stringify(Array.from({ length: count }, (_, index) => index + 1)) };
 }
 

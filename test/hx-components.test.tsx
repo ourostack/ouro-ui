@@ -17,6 +17,7 @@ import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
+import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
 import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
@@ -34,6 +35,7 @@ import { Reorderable } from "@/registry/ouro/components/ouro/reorderable/reorder
 import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
 import { UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
+import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import avatarSpec from "./fixtures/hx-components/avatar.spec.json";
@@ -44,6 +46,7 @@ import descriptionListSpec from "./fixtures/hx-components/description-list.spec.
 import fieldSpec from "./fixtures/hx-components/field.spec.json";
 import itemSpec from "./fixtures/hx-components/item.spec.json";
 import itemGroupSpec from "./fixtures/hx-components/item-group.spec.json";
+import pageSpec from "./fixtures/hx-components/page.spec.json";
 import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
 import progressSpec from "./fixtures/hx-components/progress.spec.json";
 import reactionBarSpec from "./fixtures/hx-components/reaction-bar.spec.json";
@@ -77,7 +80,7 @@ interface Case {
   id: string;
   props: Record<string, unknown>;
   slots?: Record<string, string>;
-  agent: { name?: string };
+  agent: { role?: string; name?: string };
   focusOrder?: Stop[];
 }
 interface Spec {
@@ -89,7 +92,14 @@ interface Spec {
 
 const split = (text: string) => text.split(";").map((part) => part.trim());
 
+const wordsCatalog = screenCatalog({ "App.Words": { description: "What the page holds.", props: { text: { description: "Its words.", required: true, type: { kind: "string" } } } } });
+const wordsParts = { "App.Words": ({ node }: OuroScreenPartProps) => <button type="button" data-slot="content">{String(node.props.text)}</button> };
+
 const renderers: Record<string, (c: Case) => ReactNode> = {
+  page: (c) => {
+    const tree: ComposedNode = { id: "page", component: "Screen.Page", props: c.props as ComposedNode["props"], children: [{ id: "content", component: "App.Words", props: { text: c.slots!.content! }, children: [] }] };
+    return <OuroScreen catalog={wordsCatalog} tree={tree} components={wordsParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+  },
   button: (c) => (
     <Button tone={c.props.tone as "primary"} variant={c.props.variant as "soft"} onClick={() => {}}>
       {String(c.props.label ?? c.agent.name)}
@@ -137,7 +147,13 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
     </Badge>
   ),
   card: (c) => (
-    <Card title={String(c.props.title)} description={String(c.props.description)} action={<Button variant="soft">{c.slots!.action}</Button>}>
+    <Card
+      title={String(c.props.title)}
+      description={c.props.description as string | undefined}
+      variant={c.props.variant as "outline" | "plain" | undefined}
+      size={c.props.size as "md" | "sm" | undefined}
+      action={c.slots!.action && <Button variant="soft">{c.slots!.action}</Button>}
+    >
       <a href="#content" data-slot="content">{c.slots!.content}</a>
     </Card>
   ),
@@ -187,15 +203,23 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       <FieldControl />
     </Field>
   ),
-  item: (c) => (
-    <Item
-      title={String(c.props.title)}
-      description={String(c.props.description)}
-      mediaSize={c.props.mediaSize as "icon"}
-      actions={c.slots?.actions ? <Badge>{c.slots.actions}</Badge> : undefined}
-      {...(c.id === "pressable-with-badge" ? { onSelect: () => {} } : {})}
-    />
-  ),
+  item: (c) => {
+    // A slot core's focus order names holds a control; any other holds words.
+    const part = (slot: "content" | "actions") => {
+      const words = c.slots?.[slot];
+      return words && (c.focusOrder!.some((stop) => stop.slot === slot) ? <button type="button" data-slot={slot}>{words}</button> : <Badge>{words}</Badge>);
+    };
+    return (
+      <Item
+        title={String(c.props.title)}
+        description={String(c.props.description)}
+        mediaSize={c.props.mediaSize as "icon"}
+        content={part("content")}
+        actions={part("actions")}
+        {...(c.agent.role === "button" ? { onSelect: () => {} } : {})}
+      />
+    );
+  },
   "item-group": (c) => (
     <ItemGroup label={String(c.props.label)} empty={c.props.empty as string | undefined}>
       {c.slots?.items ? c.slots.items.split(", ").map((title) => <Item key={title} title={title} />) : undefined}
@@ -368,6 +392,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "description-list": descriptionListSpec as Spec,
   "field": fieldSpec as Spec,
   "item": itemSpec as Spec,
+  "page": pageSpec as Spec,
   "item-group": itemGroupSpec as Spec,
   "page-header": pageHeaderSpec as Spec,
   "progress": progressSpec as Spec,
@@ -383,7 +408,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {

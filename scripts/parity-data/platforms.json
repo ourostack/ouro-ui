@@ -161,12 +161,13 @@
         "name": "OuroToast",
         "web": "toast"
       }
-    ]
+    ],
+    "pieces": []
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.26.0",
-    "commit": "e3c536017acdb93cfb08f40b5663823598d358e0",
+    "tag": "v0.34.0",
+    "commit": "4a5bc94e75ad746c2ff9c49390df8a861bbdb375",
     "components": [
       {
         "name": "OuroBadge",
@@ -213,6 +214,10 @@
         "web": "field"
       },
       {
+        "name": "OuroIdeasBoard",
+        "web": "ideas-board"
+      },
+      {
         "name": "OuroItem",
         "web": "item"
       },
@@ -227,6 +232,10 @@
       {
         "name": "OuroMessageList",
         "web": "message-list"
+      },
+      {
+        "name": "OuroPage",
+        "web": "page"
       },
       {
         "name": "OuroPageHeader",
@@ -297,6 +306,9 @@
         "web": "update-surface"
       }
     ],
+    "pieces": [
+      "turn"
+    ],
     "claims": [
       "announce.urgency",
       "contrast.text",
@@ -314,8 +326,8 @@
   },
   "windows": {
     "repo": "ourostack/ouro-ui-windows",
-    "tag": "v0.26.0",
-    "commit": "bb2268f98faea3e113f215edf298cede1b9162cd",
+    "tag": "v0.35.0",
+    "commit": "6de6da0d42aec43c7d12dca536fa6dbc6d6c2d2f",
     "components": [
       {
         "name": "OuroBadge",
@@ -328,6 +340,10 @@
       {
         "name": "OuroCard",
         "web": "card"
+      },
+      {
+        "name": "OuroCentered",
+        "web": "centered"
       },
       {
         "name": "OuroCheckbox",
@@ -362,6 +378,10 @@
         "web": "field"
       },
       {
+        "name": "OuroIdeas",
+        "web": "ideas"
+      },
+      {
         "name": "OuroItem",
         "web": "item"
       },
@@ -384,6 +404,10 @@
       {
         "name": "OuroNavButton",
         "web": "nav-button"
+      },
+      {
+        "name": "OuroPage",
+        "web": "page"
       },
       {
         "name": "OuroPageHeader",
@@ -454,9 +478,16 @@
         "web": "text-field"
       },
       {
+        "name": "OuroTwoPages",
+        "web": "two-pages"
+      },
+      {
         "name": "OuroUpdateSurface",
         "web": "update-surface"
       }
+    ],
+    "pieces": [
+      "turn"
     ],
     "claims": [
       "announce.urgency",

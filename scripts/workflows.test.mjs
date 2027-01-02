@@ -18,6 +18,7 @@ import { entryProblems, expandInstallAliases, expiredWarning, failedPull, failed
 import { scratchDir } from "./scratch.mjs";
 import { GH_REFUSED, sandboxEnv } from "./sandbox.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
+import { howToTime } from "./shard.mjs";
 import { WINDOW, dispatchTitle } from "./sr-revert.mjs";
 import { treeFiles } from "./tree.mjs";
 
@@ -837,7 +838,7 @@ test("CI's browser jobs run in the pinned Playwright image without a browser ins
   assert.doesNotMatch(workflow("ci.yml"), /uses: \.\/\.github\/actions\/playwright-browsers|\bplaywright\s+install\b/);
   // The script tests that drive a browser run in the image; the others need none.
   assert.doesNotMatch(jobs.scripts, /container:|playwright-browsers/);
-  assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4\]$/m);
+  assert.match(jobs["scripts-browser"], /^ {8}shard: \[1, 2, 3, 4, 5, 6\]$/m);
   assert.match(jobs["scripts-browser"], /\$\(node scripts\/shard\.mjs scripts-browser "\$SHARD"\)/);
   assert.match(jobs.ci, /needs: \[plan, checks, release-rehearsal, attribution, design, feel-gate, browser, subsets, scripts, scripts-browser, check-node, check-node-merge, coverage, browser-fallback, screen-reader\]/);
   assert.match(jobs.ci, /"design=\$DESIGN"/);
@@ -1686,7 +1687,7 @@ test("Time tests, which the shard check names for a test with no time, runs by h
   assert.match(times, /^ {10}FILES: \$\{\{ inputs\.files \}\}\n {8}run: node scripts\/shard\.mjs time "\$FILES"$/m);
   assert.equal(times.split("inputs.files").length, 2);
   assert.match(times, /if: steps\.time\.outcome == 'success'\n {8}uses: [^\n]+\n {8}with:\n {10}name: timings\n {10}path: \.tmp\/timings\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error/);
-  assert.match(readFileSync(join(root, "scripts/shard.test.mjs"), "utf8"), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
+  assert.match(howToTime(["test/new.test.tsx"]), /gh workflow run time-tests\.yml --ref <branch> -f files=.*gh run download <run id> -n timings /);
 });
 
 test("the skeleton frame probe runs daily and by hand, never on a pull request or a push", () => {
@@ -2744,7 +2745,7 @@ function checkNames(block, id) {
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
   const excluded = [...(block.split(/^ {8}exclude:\n/m)[1] ?? "").matchAll(/^ {10}- (\w+): (\S+)\n {12}(\w+): (\S+)$/gm)].map(([, k1, v1, k2, v2]) => ({ [k1]: v1, [k2]: v2 }));
   combinations = combinations.filter((combination) => !excluded.some((exclusion) => Object.entries(exclusion).every(([key, value]) => combination[key] === value)));
-  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 18 || needs.plan.outputs.browser_shard_count || 18 }}", "18").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
+  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ needs.plan.outputs.full != 'false' && 22 || needs.plan.outputs.browser_shard_count || 22 }}", "22").replace("${{ needs.plan.outputs.full != 'false' && 10 || needs.plan.outputs.install_shard_count || 10 }}", "10").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
 }
 
 /** The condition of every job a push whose tree already passed skips (the plan's `tested`, scripts/ci-proof.mjs). */
@@ -2912,9 +2913,9 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.doesNotMatch(reduced.calls, /CALL pnpm/);
   assert.doesNotMatch(block, /Coverage of installed subsets/);
   const sub = ciJobs().subsets;
-  assert.equal(shardCount(sub), 5);
-  assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/5\)$/m);
-  assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/5$/m);
+  assert.equal(shardCount(sub), 2);
+  assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/2\)$/m);
+  assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/2$/m);
   const coverageStep = stepScript(sub, "Coverage of installed subsets");
   assert.match(sub, /JOB_ID: \$\{\{ job\.check_run_id \}\}/);
   assert.match(sub, /^ {6}actions: read/m);
@@ -2922,8 +2923,8 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.match(coverageStep, /unset GH_TOKEN\nscripts\/watchdog\.sh/);
   assert.match(coverageStep, /scripts\/watchdog\.sh "\$seconds" "\$RUNNER_TEMP\/watchdog\/report\.txt" node scripts\/subset-coverage\.mjs/);
   const subsets = coverageStep.replace(/^.*subset-watchdog-budget\.mjs.*\n/m, "").replace(/scripts\/watchdog\.sh "\$seconds" \S+ /, "");
-  assert.match(runStep(subsets, { FULL: "true", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/5$/m);
-  assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/5$/m);
+  assert.match(runStep(subsets, { FULL: "true", SHARD: "2/2" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/2$/m);
+  assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/2" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/2$/m);
   // Its coverage and timings go up for the ci job and the next split.
   assert.match(block, /^ {10}name: coverage-browser-\$\{\{ matrix\.shard \}\}\n {10}path: coverage\/coverage-final\.json\n/m);
   assert.match(block, /^ {10}name: timings-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/timings\/\n/m);
@@ -3215,9 +3216,9 @@ test("the conformance shards run only the checks' proofs on the first shard when
   assert.match(block, /^ {8}name: The checks prove they can fail\n {8}run: pnpm conformance -t "can fail"$/m);
   // The shard is the matrix entry over the matrix's size, and the job's name says the same count.
   assert.match(block, /^ {10}OURO_CONFORMANCE_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  // Four shards where a pull request or the merge queue checks every story, two on main; on a reduced pull request, the plan's
+  // Five shards where a pull request or the merge queue checks every story, two on main; on a reduced pull request, the plan's
   // count (one for a few stories, three for most: scripts/test-impact.mjs conformanceShards), else one.
-  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
   assert.match(ciJobs().plan, /^ {6}conformance_shards: \$\{\{ steps\.plan\.outputs\.conformance_shards \}\}$/m);
   assert.match(block, /^ {4}name: conformance \(\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}\)$/m);
 });
@@ -5983,11 +5984,17 @@ esac\n`, { mode: 0o755 });
   const both = run(spentQuota, "API rate limit exceeded for user ID 16390116.");
   assert.equal(both.status, 75, both.stderr);
   assert.match(both.stdout, /::notice::.*A later run opens it/);
-  for (const error of ["was submitted too quickly", "You have exceeded a secondary rate limit", "Resource not accessible by personal access token"]) {
-    const other = run(error);
-    assert.equal(other.status, 1, error);
-    assert.doesNotMatch(other.stderr, /api -X POST/, error);
-    assert.equal(run(spentQuota, error).status, 1, error);
+  const other = run("Resource not accessible by personal access token");
+  assert.equal(other.status, 1);
+  assert.doesNotMatch(other.stderr, /api -X POST/);
+  assert.equal(run(spentQuota, "Resource not accessible by personal access token").status, 1);
+  // A secondary limit pauses every write in the opener's name, so it isn't asked again at once and a later run opens it (2026-12-31).
+  for (const error of ["was submitted too quickly", "You have exceeded a secondary rate limit"]) {
+    const paused = run(error);
+    assert.equal(paused.status, 76, error);
+    assert.doesNotMatch(paused.stderr, /api -X POST/, error);
+    assert.match(paused.stdout, /::notice::.*A later run opens it/, error);
+    assert.equal(run(spentQuota, error).status, 75, error);
   }
 });
 
@@ -6012,6 +6019,8 @@ export -f gh`;
     assert.doesNotMatch(later.calls, /pr merge/, file);
     assert.equal(later.output.number, undefined, file);
     assert.notEqual(run({ REFUSED: "HTTP 502: Bad Gateway" }).status, 0, file);
+    // A secondary limit's pause is left to the next scheduled run too, so it doesn't turn main red (2026-12-31).
+    assert.equal(run({ APP_TOKEN: "", ARM_TOKEN: "", OPEN_TOKEN: "person", GH_TOKEN: "person", LEFT: "9", REFUSED: "GraphQL: was submitted too quickly (createPullRequest)" }).status, 0, file);
     if (file === "sync-brand.yml") continue;
     assert.match(stepBlock(text, "Start the pull request's CI, and fail when it has not started"), /steps\.pr\.outputs\.number != ''/, `${file} waits for no CI without a pull request`);
     // Without the app every call is the maintainer's, so nothing is tried on a spent quota.

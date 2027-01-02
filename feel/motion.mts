@@ -13,7 +13,7 @@ import { chromium, webkit, type Page, type Request } from "playwright";
 import { launchBrowser } from "../scripts/chromium-launch.mjs";
 import { buildAll, work } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
-import { motionWorkers } from "./motion-workers.mts";
+import { motionWorkers, passSlots } from "./motion-workers.mts";
 import { layoutAllowances } from "./layout-allowed.mts";
 import { componentModesUnproven, modesUnproven, notApplicable, sweptModes, type MotionMode } from "./motion-modes.mts";
 import type { RunResult } from "./probe/probe.ts";
@@ -373,11 +373,16 @@ const probe = internal || (values["reuse-build"] && existsSync(built) && existsS
 if (!internal) {
   const workerProcesses = motionWorkers();
   type ChildReply = { stories?: unknown; version?: unknown; allowed?: unknown; attempts?: Attempt[]; receivedAllowances?: boolean };
-  // With exactly two workers and both motion modes, a story's normal and reduced passes run side by side, one worker each,
-  // under one deadline from their launch, startup included; each pass keeps what it measured, and a pass the deadline cuts
-  // off is unmeasured on its own. Any other worker count or a single mode runs each story whole in one worker.
+  // With exactly two workers and both motion modes, a story's normal and reduced passes are workers of their own, started in
+  // story order as a slot frees, each under the story deadline from its own launch, startup included; each pass keeps what it
+  // measured, and a pass the deadline cuts off is unmeasured on its own. The Feel gate sends `freeSlot` when its stability
+  // sweep has ended, which adds that sweep's slot. Any other worker count or a single mode runs each story whole in one worker.
   const splitModes = workers === 2 && modes.length === 2 && modes.includes("normal") && modes.includes("reduced");
-  async function isolated(engine: string, pass?: { story: string; allowed: Allowances }, only?: MotionMode, deadline?: number): Promise<{ reply?: ChildReply; error?: string }> {
+  const slots = passSlots(workers);
+  process.on("message", (message: { freeSlot?: boolean }) => { if (message?.freeSlot === true) slots.grow(); });
+  // Listening must not hold the sweep open once its stories are done.
+  process.channel?.unref();
+  async function isolated(engine: string, pass?: { story: string; allowed: Allowances }, only?: MotionMode): Promise<{ reply?: ChildReply; error?: string }> {
     const args = ["--engine", engine, "--story-timeout", values["story-timeout"], "--width", values.width, "--height", values.height,
       pass ? "--internal-story" : "--internal-discover", "--modes", only ?? modes.join(",")];
     if (values.fixtures) args.push("--fixtures");
@@ -410,7 +415,7 @@ if (!internal) {
           if (process.env.FEEL_VERBOSE) console.error(`${engine}: terminated worker group ${child.pid}`);
         }
         finish({ error: `${pass ? "story" : "worker startup or discovery"} timed out after ${values["story-timeout"]} seconds` });
-      }, deadline === undefined ? storyTimeout : Math.max(0, deadline - Date.now()));
+      }, storyTimeout);
       child.once("error", (error) => finish({ error: String(error) }));
       child.once("exit", (code) => finish(reply ? { reply } : { error: `worker exited ${code}: ${output}` }));
       if (pass) child.send(pass.allowed, (error) => {
@@ -456,9 +461,10 @@ if (!internal) {
       if (process.env.FEEL_VERBOSE || completed % 25 === 0) console.log(`${engine}: ${completed}/${names.length} stories`);
     };
     if (splitModes) {
-      for (const story of names) {
-        const deadline = Date.now() + storyTimeout;
-        const results = await Promise.all(modes.map((mode) => isolated(engine, { story, allowed }, mode, deadline)));
+      // Queue every pass, then record in story order, whichever story ends first.
+      const passes = names.map((story) => ({ story, results: Promise.all(modes.map((mode) => slots.run(() => isolated(engine, { story, allowed }, mode)))) }));
+      for (const { story, results: running } of passes) {
+        const results = await running;
         for (const [index, result] of results.entries()) {
           if (result.reply?.attempts?.length) attempts.push(...result.reply.attempts);
           else attempts.push({ engine, story, motion: modes[index]!, interaction: "exercise", actions: {}, incomplete: [],
@@ -1828,8 +1834,8 @@ for (const engine of engines) {
              * What a press or a key may have shown is only a guess while no hover is known to show its kind: alike controls are
              * hovered for it until `ALIKE` show none. `skipped` names, from where the sweep ends, each control left out this way,
              * and says a guess once, naming only what was seen. Returns the last look and the names left out.
-             * Where no hover is known to show anything (a list whose bars all come late, or of one row), it goes back to the
-             * controls it left before something the page had set to happen did, `ALIKE` at most of each family, until `FRUITLESS` rests showed nothing.
+             * It also goes back to controls it left before something the page had set to happen did, even when another
+             * hover showed a bar already, `ALIKE` at most of each family, until `FRUITLESS` rests showed nothing.
              */
             async function visitLate(): Promise<{ last: Target[]; left: Set<string> }> {
               type Kind = { family: string; shape: string; shown: string; like: string; sure: Map<string, Set<string>>; places: string[]; said: Map<string, number> };
@@ -1976,8 +1982,7 @@ for (const engine of engines) {
                 }
               };
               const cutShort = async () => {
-                const known = new Set(kindsShown().filter((kind) => kind.places.length > 0).map(({ family }) => family));
-                return (await call<string[]>(service, "hoversCut")).filter((name) => hoveredAt.has(name) && !restedIn(name) && !known.has(shapeOf(name)));
+                return (await call<string[]>(service, "hoversCut")).filter((name) => hoveredAt.has(name) && !restedIn(name));
               };
               // A story that ticks by itself has every control noted, so what rests that show nothing cost has a limit of its own.
               const FRUITLESS = 2 * ALIKE;

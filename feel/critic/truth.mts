@@ -51,8 +51,8 @@ export interface SetAside {
 /** How many cases one call joins by cause: a command line holds only so much. */
 const CAUSES_AT_ONCE = 120;
 const IMAGE = /\.(jpe?g|png|webp)$/i;
-const said = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
-const squash = (s: string) => s.replace(/\s+/g, " ").trim();
+export const said = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
+export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 const fileOf = (at: string) => at.replace(/:[\d-]+$/, "");
 /** The path with its links followed, as far as it exists: on a Mac, /tmp is a link to /private/tmp. */
 const real = (path: string): string => {
@@ -100,7 +100,7 @@ export function toLines(items: unknown[], code: string): { lines: Line[]; unplac
 }
 
 /** Each item's answer by the number it gives under `key`; a number answered twice, or badly, has none. */
-function byNumber<T>(items: unknown[], key: string, count: number, read: (it: Record<string, unknown>) => T | null): (T | null)[] {
+export function byNumber<T>(items: unknown[], key: string, count: number, read: (it: Record<string, unknown>) => T | null): (T | null)[] {
   const answers = Array.from({ length: count }, () => [] as (T | null)[]);
   for (const raw of items) {
     const it = (raw ?? {}) as Record<string, unknown>;

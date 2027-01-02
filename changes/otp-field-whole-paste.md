@@ -1,0 +1,1 @@
+- Fix: `OtpField` puts a whole code pasted into any slot in place of the old one. It changed only the characters from that slot on, so a new code pasted over a wrong one stayed wrong.

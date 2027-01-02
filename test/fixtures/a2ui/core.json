@@ -1,26 +1,26 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.12",
+  "coreTag": "v1.18.43",
   "note": "Copied from ouro-ui-core at coreTag, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "registry/ouro/lib/ouro/a2ui-core.ts": {
       "from": "src/a2ui.mts",
       "bundled": {
-        "src/composed.mts": "4bcb47edd0a8f3ab9c6f087856520301aa07b238f396fbfea9c771cc22f65941",
+        "src/composed.mts": "ce7bf8452dde2dc5ecfa50b3c62fdd6c8ed46fd8506cb8f9349712191bedcb60",
         "src/mcp-app.mts": "b2ed9a335a2f231e7983e94764ae669f70fd1b4049b4e50370bb7bb8da624edd",
         "src/a2ui.mts": "ab4395390454311e13a47ac60d2361a5179f3e909366e1ed7cc576b07a730eee",
         "src/fluid.mts": "acb13275a362e4697d9c4673e23c59135847fd772951d28f241402f403572398",
-        "dist/composed/ouro-screen.mts": "f9ff2cfb06bd4f57c3f2e2cc31d06446f8d9c8a3f90b3e412396ea0961f8dd80"
+        "dist/composed/ouro-screen.mts": "84afef5321baf1a475289887a337116085410708f2307bfb76e4ef2e6c54915f"
       },
-      "sha256": "e2ad8ad9a6ab94fe5f07ea16d9eb88093f906bcf28474f7cb8cba74353e1ef73"
+      "sha256": "5590dd7415368ecfe74e18338fadd16496ead27671f0401ec3c76664c4770cd3"
     },
     "test/fixtures/a2ui/catalog.json": {
       "from": "standard/hx/a2ui/catalog.json",
-      "sha256": "08d53c6128a8536144e9b20cd62576589666e7d873ef967771ac29a657331a2a"
+      "sha256": "9cbff2bd9e122c4dcacdc5954362d1204a133a15e5f7d86e10ee7221bcf11eab"
     },
     "test/fixtures/a2ui/recipe.catalog.json": {
       "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-      "sha256": "4d348b13d924d898a85132547831045392047bdd0a717d04041778fc4ed8c016"
+      "sha256": "6d4944330c1debebf1a75768bddfc5d1a12fd80ca733d23888ff6faea37a41f2"
     },
     "test/fixtures/a2ui/cases/action-buttons.json": {
       "from": "standard/hx/a2ui/conformance/cases/action-buttons.json",
@@ -160,33 +160,37 @@
     },
     "test/fixtures/a2ui/screen/screens.cases.json": {
       "from": "dist/hx/screens.cases.json",
-      "sha256": "539f094d0dc0c94456ab643c8d7b4509b6fae720643099f63ba98a3844ebdef3"
+      "sha256": "e3e459ed52dcd1fbb75a2f29af68550c11d770d7dcd939ddcfd3c83f16b9a385"
     },
     "registry/ouro/lib/ouro/ouro-screen.mts": {
       "from": "dist/composed/ouro-screen.mts",
-      "sha256": "f9ff2cfb06bd4f57c3f2e2cc31d06446f8d9c8a3f90b3e412396ea0961f8dd80"
+      "sha256": "84afef5321baf1a475289887a337116085410708f2307bfb76e4ef2e6c54915f"
     },
     "registry/ouro/lib/ouro/ouro-composed.mts": {
       "from": "dist/composed/ouro-composed.mts",
-      "sha256": "4bcb47edd0a8f3ab9c6f087856520301aa07b238f396fbfea9c771cc22f65941"
+      "sha256": "ce7bf8452dde2dc5ecfa50b3c62fdd6c8ed46fd8506cb8f9349712191bedcb60"
     },
     "test/fixtures/a2ui/app-host.cases.json": {
       "from": "dist/hx/app-host.cases.json",
-      "sha256": "0ddaed334f68d0442697d6c7481790350072701f6e4beaec8c83266622089385"
+      "sha256": "becc801f8535d4211ef2cbae8ffdccecc90d57f40a84648d1024655f5940b727"
     },
     "registry/ouro/lib/ouro/app-host-core.ts": {
       "from": "dist/hx/ouro-app-host.mts",
       "bundled": {
-        "dist/hx/ouro-app-host.mts": "edae3cd73e5f47094674347c4a95b9a00a8800915ef038f0458e99564d1b05be"
+        "dist/hx/ouro-app-host.mts": "07c2421c0404043655324783c38d2680ccc48cf8af46d763002897bac2f86a7f"
       },
-      "sha256": "58b9ea717c24179b6837984b4bc0ef56b7f69d5ff558a74f16a1cd626574e991"
+      "sha256": "47fdb78042d80a30eb9e4479677369331fc6de951f2dcd6f22f60fd562e5e4ad"
     },
     "test/fixtures/a2ui/app-host-reference.ts": {
       "from": "src/app-host-reference.mts",
       "bundled": {
-        "src/app-host-reference.mts": "ce574dab5c68970d0dc13a1c950ede3f9d1186b62bc29516eba4c312a1ea27f8"
+        "src/app-host-reference.mts": "5529de07e465d0f6ad675639efbd1ea878234c63088553aba61234cd3c11bcd7"
       },
-      "sha256": "9c57f13ad6091e6a4de2e2573f023a045e14915d8203d303e6ef948e293bb365"
+      "sha256": "3e84867f63ff3b49b7f8b2214c6d8b368a7874cdfae0ec9b5b173d90a769c2de"
+    },
+    "test/fixtures/a2ui/cases/appearance.json": {
+      "from": "standard/hx/a2ui/conformance/cases/appearance.json",
+      "sha256": "877db094994343381873f528fe070f5f461f9252bb08dd701da05e6e989f40b4"
     }
   }
 }

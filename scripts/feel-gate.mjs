@@ -131,7 +131,7 @@ export const engines = ["chromium", "webkit"];
  * Stories one job sweeps for layout stability in one engine; a full sweep is `fullShards` jobs per engine.
  */
 export const storiesPerShard = 65;
-export const fullShards = 12;
+export const fullShards = 18;
 
 /**
  * Files every story reads, or that decide what the gate checks: a change to one sweeps every story, whatever
@@ -314,7 +314,10 @@ function changedBetween(base, head, root) {
   return diff.stdout.split("\n").filter(Boolean);
 }
 
-/** Browser slots per gate job. Only lend two to motion when one stability worker should finish first. */
+/**
+ * Browser slots per gate job. Only lend two to motion when one stability worker should finish first; motion gets that
+ * worker's slot too once stability has ended, so a job never runs more than three browsers and leaves none idle.
+ */
 export const stabilityWorkers = 3;
 const motionWorkers = 2;
 
@@ -331,13 +334,16 @@ function overlapSweeps(job, sweeps, seconds, folders) {
   return motion / motionWorkers >= perShard * 6;
 }
 
-function runSweep(args, workers) {
+/** Runs a sweep; `freeSlot`, when given, resolves once another browser slot is free for it, and the sweep is told. */
+function runSweep(args, workers, freeSlot) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [...args, "--reuse-build", "--workers", String(workers)], {
       cwd: repoRoot,
-      stdio: "inherit",
+      stdio: freeSlot ? ["inherit", "inherit", "inherit", "ipc"] : "inherit",
       env: { ...process.env, GITHUB_STEP_SUMMARY: "" },
     });
+    // A sweep that ended first needs no slot.
+    void freeSlot?.then(() => { if (child.connected) child.send({ freeSlot: true }, () => {}); });
     child.once("error", (error) => {
       console.error(error);
       done(1);
@@ -402,11 +408,11 @@ async function main(args) {
       return status === 0 && layout?.completed && layout.pass;
     });
     if (!overlap) await stability;
-    // Even after a finding, finish both sweeps. Distinct groups of motion measures share the same two slots.
+    // Even after a finding, finish both sweeps. Distinct groups of motion measures run one after another.
     const motion = [];
     let motionPassed = true;
     for (const sweep of sweeps) {
-      const status = await runSweep(sweep, motionWorkers);
+      const status = await runSweep(sweep, motionWorkers, stability);
       const report = publishReport(join(sweep[sweep.indexOf("--out") + 1], "motion-report"));
       if (report) motion.push(report);
       if (status !== 0 || !report?.pass) motionPassed = false;

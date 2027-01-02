@@ -14,6 +14,7 @@ import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
 import { Form } from "@/registry/ouro/components/ouro/form/form";
 import { formErrors } from "@/registry/ouro/lib/ouro/form-answer";
+import { onActionReport, reportAction } from "@/registry/ouro/lib/ouro/action-reports";
 import { measureInteraction, onInteraction } from "@/registry/ouro/lib/ouro/measure-interaction";
 
 const Untyped = <P,>(component: P) => component as unknown as (props: Record<string, unknown>) => null;
@@ -37,4 +38,9 @@ export const elements = [
 export const measured = () => {
   const stop = onInteraction(() => {});
   measureInteraction("probe", () => stop());
+};
+
+export const reported = () => {
+  const stop = onActionReport(() => {});
+  reportAction("probe", () => stop());
 };

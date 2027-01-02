@@ -28,7 +28,7 @@ export const scoped = [
   { pattern: /^scripts\/queue-requeue\.mjs$/, tiers: [], components: false, reason: "which dropped merge queue entries go back, which only a workflow and its Node script test run" },
   { pattern: /^scripts\/comment-utilities\.mjs$/, tiers: [], components: false, reason: "the comment-utilities check, which only its own Node script test runs" },
   {
-    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|lockfile-age|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|live-sites|live-site-requests|size-budget|agents-md-budget|release-api|release-candidate|release-commit|release-note|renamed-parts|release-proof|push-new-ref|release-handoff|release-wait|sr-revert|run-script-tests|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release|fetch-internal-names|install-outputs)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear)\.sh$|^scripts\/release-gh\/gh$/,
+    pattern: /^scripts\/(api-reserve|ceiling-ratchet|ceiling-fold|ci-budget|ci-fail-fast|ci-proof|ci-yield|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|lockfile-age|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|live-sites|live-site-requests|size-budget|agents-md-budget|release-api|release-candidate|release-commit|release-note|renamed-parts|release-proof|push-new-ref|release-handoff|release-wait|sr-revert|run-script-tests|run-tests-in-order|script-tests|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|fetch-newest-release|fetch-internal-names|install-outputs)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear)\.sh$|^scripts\/release-gh\/gh$/,
     tiers: [],
     components: false,
     reason: "a CI or release helper that only the workflows and the Node script tests run",
@@ -85,6 +85,7 @@ export const scoped = [
   { pattern: /^scripts\/ouro-census\//, tiers: [], components: false, reason: "the Ouro AX census, which only its Node script test (scripts/ouro-census.test.mjs) runs" },
   { pattern: /^scripts\/ax-claim-sets\.(json|mjs)$/, tiers: [], components: false, reason: "the Ouro AX claim-set history, which only its Node script test and the adoption ledger read" },
   { pattern: /^\.github\/agents-md-budget\.json$/, tiers: [], components: false, reason: "AGENTS.md's byte budget, which only its Node script test reads (scripts/agents-md-budget.test.mjs)" },
+  { pattern: /^scripts\/page-pictures\.mjs$/, tiers: [], components: false, reason: "the page of an app's shared pages side by side, which only the page-pictures.yml workflow that apps call and its Node script test run" },
   { pattern: /^scripts\/page-needs\.mjs$/, tiers: [], components: false, reason: "the list of pages an app still has to draw, which only the page-needs.yml workflow that apps call and its Node script test run" },
   { pattern: /^scripts\/claims-urls\.json$/, tiers: [], components: false, reason: "the claim URL list, which only the Node script tests read" },
   { pattern: /^scripts\/fixtures\/interactive-components\.json$/, tiers: [], components: false, reason: "the list of interactive components, which only its Node script test (scripts/control-matrix.test.mjs) reads" },
@@ -120,7 +121,7 @@ export const scoped = [
   },
   hxSpecTests,
   { pattern: /^test\/same-screen\//, tiers: ["browser"], components: false, reason: "core's list journey screen and its reader, which only test/same-screen.test.tsx imports" },
-  { pattern: /^test\/app-host-walk\.ts$/, tiers: ["browser"], components: true, reason: "the made-up host inputs, which only app-host-model.test.ts imports" },
+  { pattern: /^test\/app-host-(walk|worker)\.ts$/, tiers: ["browser"], components: true, reason: "the made-up host inputs and the Worker the app-host tests run, which only those tests import" },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
 ];
