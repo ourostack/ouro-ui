@@ -17,8 +17,6 @@ const notYet = new Map([
   ["From the last question to the tabs", "Screen.Tabs"],
   ["A second page during a fade fades in over both", "Screen.Tabs"],
   ["A third page after going back: the one fading out stays as it is, and doesn't come up again", "Screen.Tabs"],
-  ["A page with no bar: focus goes to the page itself, and its footer can be used from the first moment", "hideTitle and footer"],
-  ["A page with no bar and a heading of its own: focus goes to the heading", "hideTitle and footer"],
 ]);
 
 const catalog = screenCatalog();
@@ -38,7 +36,8 @@ async function show(tree: ComposedNode) {
 
 const pages = () => [...host!.querySelectorAll<HTMLElement>('[data-slot="ouro-screen-page"]')];
 const nodeOf = (id: string) => pages().map((element) => element.querySelector<HTMLElement>(`[data-ouro-screen-node="${id}"]`)).find(Boolean)!;
-const titleOf = (element: HTMLElement) => element.querySelector<HTMLElement>("h1")!;
+/** What a case calls the page itself: its title, or the page where it hides that. */
+const startOf = (element: HTMLElement) => element.querySelector<HTMLElement>('[data-slot="ouro-screen-page-title"]') ?? element.querySelector<HTMLElement>("main")!;
 const fades = () => pages().flatMap((element) => element.getAnimations());
 
 /** Stops a fade in its first frame, so a slow machine can't end it before a test holds it. */
@@ -93,13 +92,15 @@ describe("core's fades", () => {
         else await act(() => commands.emulateMedia({ reducedMotion: "reduce" }));
         await expect.poll(() => pages().length).toBe(step.pages.length);
         const now = pages()[step.pages.indexOf(step.current)]!;
-        expect(titleOf(now).textContent).toBe(current!.props.title);
+        expect(document.title).toBe(current!.props.title);
         expect(pages().filter((element) => !element.inert)).toEqual([now]);
         expect([...now.querySelectorAll("[data-ouro-screen-node]")].map((element) => element.getAttribute("data-ouro-screen-node"))).toEqual(step.uses);
         for (const [id, text] of Object.entries(step.typed ?? {})) expect((nodeOf(id) as HTMLInputElement).value).toBe(text);
-        const goal = step.focus && (step.focus === step.current ? titleOf(now) : nodeOf(step.focus));
+        const goal = step.focus && (step.focus === step.current ? startOf(now) : nodeOf(step.focus) ?? now.querySelector("h1"));
         if (step.focus !== undefined) expect(focused.mock.results.map(({ value }) => value as EventTarget)).toEqual(goal ? [goal] : []);
         if (goal) expect(document.activeElement).toBe(goal);
+        const named = current!.children.find(({ id, component }) => id === step.focus && component === "Heading");
+        if (named) expect(goal).toHaveTextContent(named.props.text as string);
         const at = document.activeElement as HTMLElement;
         expect([...host!.querySelectorAll<HTMLElement>("button, input")].filter((control) => {
           control.focus();
