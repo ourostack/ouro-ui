@@ -7,10 +7,10 @@ import type { PageIssue } from "./size-check.ts";
 // the page and reports any line of text that collides with another line of text, or with a picture, inside the same
 // section. Sticky headings are checked where they sit at each scroll position. Text that belongs to one block (its own
 // lines, or a block and the blocks inside it) never counts against itself; text a line clamp or overflow cuts away
-// doesn't count, nor does the part of a picture a clipping box cuts away; an opaque sticky or fixed bar, and an opaque
-// overlay (an open dialog, menu, listbox, popover or tooltip, or a panel of 120×48 or more floating fixed or absolute,
-// not a badge), covers what is under it rather than colliding with it; and a label on an opaque backing of its own (a
-// chip on a picture) reads.
+// doesn't count, nor does the part of a picture a clipping box cuts away; an opaque sticky or fixed bar, whose fill may
+// be on a box directly in it as large as the bar, and an opaque overlay (an open dialog, menu, listbox, popover or tooltip, or a
+// panel of 120×48 or more floating fixed or absolute, not a badge), covers what is under it rather than colliding with
+// it; and a label on an opaque backing of its own (a chip on a picture) reads.
 // An element opts out with data-ouro-allow="overlap" and data-ouro-allow-why="<reason>", or, in an app whose own rules
 // keep data-ouro-* for Ouro's components, data-overlap-ignore="<reason>", which stays; art drawn as a backdrop behind
 // words needs it.
@@ -73,20 +73,33 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
     }
     return box;
   };
-  // The layer an element is drawn on, when it covers what is under it: the nearest sticky or fixed bar with a fill, or
-  // with an opaque one on a box between it and the element, or the nearest overlay with an opaque fill in either place. Text on one layer and text on
-  // another don't collide: the one on top hides the other.
+  // The layer an element is drawn on, when it covers what is under it: the nearest sticky or fixed bar with a fill, on
+  // it or on a box directly in it that fills it, or the nearest overlay with an opaque fill on it or on a box between it
+  // and the element. Text on one layer and text on another don't collide: the one on top hides the other.
   // data-ouro=tooltip covers Ouro's own Tooltip popup, which carries no role=tooltip of its own and, under 120x48, misses
   // the floating-panel fallback below.
   const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [popover], [data-popover]";
+  const opaqueFill = (node: Element) => {
+    const [, , , alpha = "1"] = getComputedStyle(node).backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
+    return Number(alpha) >= 0.9;
+  };
+  // A sticky wrapper often has no fill, and holds the bar that has one.
+  const filledInside = (bar: Element) => {
+    const around = bar.getBoundingClientRect();
+    return [...bar.children].some((child) => {
+      const box = child.getBoundingClientRect();
+      const style = getComputedStyle(child);
+      const painted = style.visibility === "visible" && Number(style.opacity) >= 0.9;
+      return painted && opaqueFill(child) && box.left <= around.left + slack && box.right >= around.right - slack && box.top <= around.top + slack && box.bottom >= around.bottom - slack;
+    });
+  };
   const coverOf = (el: Element) => {
     let opaque = false;
     for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent";
-      const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
-      opaque ||= filled && Number(alpha) >= 0.9;
-      if ((style.position === "sticky" || style.position === "fixed") && (filled || opaque)) return node;
+      opaque ||= opaqueFill(node);
+      if ((style.position === "sticky" || style.position === "fixed") && (filled || filledInside(node))) return node;
       const box = node.getBoundingClientRect();
       const floating = (style.position === "absolute" || style.position === "fixed") && box.width >= 120 && box.height >= 48;
       if (opaque && (node.matches(overlay) || floating)) return node;
