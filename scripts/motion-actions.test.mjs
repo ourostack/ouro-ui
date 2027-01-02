@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -230,6 +231,27 @@ test("the baseline times each gated component's motion sweep in its slower engin
   assert.deepEqual(secondsFrom([...run(2000, 4000), ...run(3000, 6000)], ["menu"], 2), { menu: 5 });
   const withSeconds = updated(undefined, {}, undefined, "2026-12-09", undefined, { menu: 5 });
   assert.deepEqual(JSON.parse(format(withSeconds)).seconds, { menu: 5 });
+});
+
+test("a branch that adds a component merges cleanly with one that times every other component again", () => {
+  const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
+  const sorted = (values) => Object.fromEntries(Object.entries(values).sort(([a], [b]) => (a < b ? -1 : 1)));
+  const adds = (name) => ({ seconds, sources: measuredOn, ...rest }) => ({ ...rest, seconds: sorted({ ...seconds, [name]: 11 }), sources: sorted({ ...measuredOn, [name]: "0123456789abcdef" }) });
+  const sweepsAgain = ({ seconds, sources: measuredOn, ...rest }) => ({
+    ...rest,
+    seconds: Object.fromEntries(Object.entries(seconds).map(([name, value]) => [name, value + 1])),
+    sources: Object.fromEntries(Object.entries(measuredOn).map(([name, value]) => [name, [...value].reverse().join("")])),
+  });
+  const dir = scratchDir("ouro-motion-merge-");
+  const file = (name, value) => {
+    writeFileSync(join(dir, name), format(value));
+    return join(dir, name);
+  };
+  for (const name of ["a-new-part", "menu-new-part"]) {
+    const merged = spawnSync("git", ["merge-file", "-p", file("ours", adds(name)(baseline)), file("base", baseline), file("theirs", sweepsAgain(baseline))], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    assert.equal(merged.status, 0, `adding ${name} conflicts`);
+    assert.equal(merged.stdout, format(adds(name)(sweepsAgain(baseline))));
+  }
 });
 
 test("comparing two baselines sums each action over a story attempt's controls, so a rename is equal, new reach rises and lost work falls", () => {
