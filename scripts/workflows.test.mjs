@@ -1922,6 +1922,14 @@ test("Pages writes the other kits' newest releases into the parity matrix before
   assert.match(pages, /if \[ "\$code" = 2 \]; then\n\s+echo "The other kits' newest releases could not be read[^\n]*>> "\$GITHUB_STEP_SUMMARY"\n\s+elif \[ "\$code" != 0 \]; then\n\s+exit "\$code"\n\s+fi\n/);
 });
 
+test("Part needs runs every day, writes issues only from the default branch, and checks out every file its script reads", () => {
+  const text = workflow("part-needs.yml");
+  assert.match(text, /schedule:\n {4}- cron: "\d*[1-9] \d+ \* \* \*"/);
+  assert.match(text, /MODE: \$\{\{ \(github\.event_name == 'schedule' \|\| github\.ref_name == github\.event\.repository\.default_branch\) && '--file' \|\| '--say' \}\}/);
+  assert.match(text, /pull-requests: read/, "or a part an open pull request draws gets a second issue");
+  for (const path of ["/scripts", "/.gitignore", "/registry/ouro/components/ouro/*/component.json", "/test/*.test.ts"]) assert.ok(text.includes(`            ${path}\n`), path);
+});
+
 test("Pages fills in what to build next from the newest adoption ledger, before the site builds", () => {
   const pages = workflow("pages.yml");
   const ledger = pages.indexOf("node scripts/adoption/take-newest.mjs");
@@ -2990,10 +2998,25 @@ test("a pull request's fan-out waits on the yield job, so a merge group starved 
   const jobs = ciJobs();
   assert.match(jobs.yield, /^ {4}if: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
   // The runs measured on 2026-12-06: a full run's ~250 jobs, nearly all in these.
-  for (const id of ["browser", "subsets", "quarantined-files", "site-build", "e2e-shard", "sweep-shard", "latency-shard", "themes-shard", "conformance-shard", ...installPreps]) {
+  for (const id of ["browser", "subsets", "quarantined-files", "e2e-shard", "sweep-shard", "latency-shard", "themes-shard", "conformance-shard", ...installPreps]) {
     assert.match(jobs[id], /^ {4}needs: \[plan, yield\]$/m, `${id} waits on the yield job`);
     assert.match(jobs[id], /^ {4}if: \$\{\{ !cancelled\(\) && /m, `${id} runs when the yield job is skipped`);
   }
+});
+
+test("a pull request's page sizes are judged on the built site beside the yield job, before its shards take runners, and the e2e shard still judges them", () => {
+  const jobs = ciJobs();
+  const build = jobs["site-build"];
+  // One job in front of the ~230 that wait: a raise a few bytes off used to be read out of an e2e shard after they had run (#8009).
+  assert.match(build, /^ {4}needs: \[plan\]$/m);
+  assert.match(build, /^ {4}permissions:\n {6}contents: read\n {6}actions: read/m);
+  const judge = build.split(/\n(?= {6}(?:- |#))/).find((step) => step.includes("size-early.mjs"));
+  assert.match(judge, /^ {8}if: github\.event_name == 'pull_request' && needs\.plan\.outputs\.heavy != 'skip'$/m, "a change that skips the e2e shards skips this");
+  assert.match(judge, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/size-early\.mjs$/m);
+  assert.doesNotMatch(judge, /continue-on-error/);
+  const order = ["run: pnpm site:build", "size-early.mjs", "Brand audit of the built site"].map((text) => build.indexOf(text));
+  assert.deepEqual(order, order.toSorted((a, b) => a - b));
+  assert.match(jobs["e2e-shard"], /run: node scripts\/size-gate\.mjs base closure page-css shell-css/);
 });
 
 test("the design shards check the dist the site-build job builds from the same tree, named by that tree, and never build the site themselves", () => {
