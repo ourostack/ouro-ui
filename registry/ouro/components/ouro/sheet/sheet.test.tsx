@@ -1079,6 +1079,25 @@ describe("dragging (Chromium)", () => {
     expect(durations.at(-1)).toBe("0.15s");
   });
 
+  chromiumOnly("fades a snap backdrop when a flick dismisses the sheet", async () => {
+    const sheet = await openUncontrolled({ snapPoints: [0.7, 1] });
+    const layer = backdrop()!;
+    const maximum = Number(getComputedStyle(layer).getPropertyValue("--ouro-backdrop-max"));
+    await expect.poll(() => Number(getComputedStyle(layer).opacity)).toBeCloseTo(maximum, 2);
+    const fast = ms(getComputedStyle(layer).getPropertyValue("--ouro-duration-fast"));
+    const durations: number[] = [];
+    const observe = (event: TransitionEvent) => {
+      if (event.propertyName === "opacity" && layer.hasAttribute("data-ending-style")) {
+        durations.push(ms(getComputedStyle(layer).transitionDuration));
+      }
+    };
+    layer.addEventListener("transitionrun", observe);
+    await flickSheet(sheet.offsetHeight * 0.2, 40);
+    await expect.poll(() => popup()).toBeNull();
+    layer.removeEventListener("transitionrun", observe);
+    expect(durations).toContain(fast);
+  });
+
   chromiumOnly("keeps Tab inside the sheet, wrapping from the last control to the first", async () => {
     await render(
       <Sheet title="Pick" trigger={<Button>Open</Button>}>
