@@ -12,17 +12,17 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Web:** this repository
 
-- **Apple:** [ourostack/ouro-ui-apple v1.27.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.27.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.27.0")
+- **Apple:** [ourostack/ouro-ui-apple v1.30.1](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.30.1 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.30.1")
 
 - **Android:** [ourostack/ouro-ui-android v0.34.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.34.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.34.0")
 
 - **Windows:** [ourostack/ouro-ui-windows v0.36.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.36.0")
 
-Component names: Web has 158 of 170, Apple has 39 of 170, Android has 34 of 170, Windows has 40 of 170.[^matrix]
+Component names: Web has 158 of 170, Apple has 40 of 170, Android has 34 of 170, Windows has 40 of 170.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 107 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -183,7 +183,7 @@ Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; App
 | [tree-row](https://ui.ouroboros.bot/docs/tree-row/) | `tree-row` | Not built yet | Not built yet | Not built yet |
 | [update-surface](https://ui.ouroboros.bot/docs/update-surface/) | `update-surface` | Not built yet | `OuroUpdateSurface` | `OuroUpdateSurface` |
 | [fluid-surface](https://ui.ouroboros.bot/docs/fluid-surface/) | `fluid-surface` | Not built yet | Not built yet | Not built yet |
-| [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
+| [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | `OuroRing` | `OuroRing` | `OuroRing` |
 | [reaction-ring](https://ui.ouroboros.bot/docs/reaction-ring/) | `reaction-ring` | Not built yet | `OuroReactionRing` | Not built yet |
 | [reaction](https://ui.ouroboros.bot/docs/reaction/) | `reaction` | Not built yet | Not built yet | Not built yet |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
@@ -234,7 +234,7 @@ The pieces parts are made from. A platform has a piece when its own tests run co
 | Spring settling | [`spring.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/spring.cases.json) | Not yet | Not yet | Not yet | Not yet |
 | Haptics | [`haptics.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/haptics.cases.json) | Not yet | Not yet | Not yet | Not yet |
 | Gestures | [`gestures.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/gestures.cases.json) | Not yet | Not yet | Not yet | Not yet |
-| Rotation | [`turn.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/turn.cases.json) | Runs them | Not yet | Runs them | Runs them |
+| Rotation | [`turn.cases.json`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/turn.cases.json) | Runs them | Runs them | Runs them | Runs them |
 
 <!-- parity-matrix:end -->
 
