@@ -5,7 +5,6 @@ import { cleanupPage, renderPage } from "../../test/render";
 import { coverage, readCoverage } from "../hx/coverage";
 import { ANDROID_PAGES, PLATFORM_PATHS, WINDOWS_PAGES } from "../paths";
 import { redirects, routes } from "../routes";
-import kits from "./kits.json";
 
 afterEach(async () => {
   await cleanupPage();
@@ -54,23 +53,33 @@ describe("platform pages", () => {
     expect(routes.find((route) => route.path === `/${platform}/ax/`)?.title).toBe(`Ouro AX for ${name}`);
   });
 
-  it("every component the Windows page counts is a control in the parity matrix", () => {
-    const matrix = new Set(platforms.windows.components.map((component) => component.name));
-    expect(kits.windows.components.filter((name) => !matrix.has(`Ouro${name}`))).toEqual([]);
+  it("lists every control the parity matrix has on the Windows and Android HX pages", async () => {
+    for (const platform of ["windows", "android"] as const) {
+      await renderPage(`/${platform}/hx/`);
+      const listed = [...document.querySelectorAll(`section[aria-labelledby='${platform}-controls'] code`)].map((code) => code.textContent);
+      expect(listed.sort()).toEqual(platforms[platform].components.map((component) => component.name).sort());
+      const codes = document.querySelectorAll(`section[aria-labelledby='${platform}-controls'] code`);
+      expect(codes.item(0).getBoundingClientRect().top).toBe(codes.item(1).getBoundingClientRect().top);
+    }
   });
 
-  it("every component the Android page counts is a composable in the parity matrix", () => {
-    const matrix = new Set(platforms.android.components.map((component) => component.name));
-    expect(kits.android.components.filter((name) => !matrix.has(`Ouro${name}`))).toEqual([]);
+  it("puts Windows publish prerequisites before actions and makes release verification optional", async () => {
+    await renderPage("/windows/start/");
+    const setup = document.querySelector('[data-ouro="hero"]');
+    expect(setup?.textContent).toContain("EnableMsixTooling");
+    expect(setup?.textContent).toContain("the published app crashes when it opens");
+    const optional = page.getByRole("heading", { name: "Optional: check where a release came from" }).element();
+    expect(optional.closest("ol")).toBeNull();
+    expect(document.querySelector(".platform-steps")?.textContent).not.toContain("gh attestation");
   });
 
   it("reads the parity matrix's component rows, and counts what each platform has", () => {
     const read = readCoverage(
-      "### Components\n\n| Component | Web | Apple | Android | Windows |\n|---|---|---|---|---|\n| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | Not yet | `OuroButton` |\n| nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |\n\n### Claims\n",
+      "### Component implementations (source names only)\n\n| Component | Web name | Apple name | Android name | Windows name |\n|---|---|---|---|---|\n| [button](https://ui.ouroboros.bot/docs/button/) | `button` | `OuroButton` | Not built yet | `OuroButton` |\n| nav-button | Covered by tabs, whose tab it is | Doesn't apply: a reason | Not built yet | `OuroNavButton` |\n\n### Claim mappings (not test results)\n",
     );
     expect(read.rows).toEqual([
-      { name: "button", web: "button", apple: "OuroButton", android: null, windows: "OuroButton" },
-      { name: "nav-button", web: null, apple: null, android: null, windows: "OuroNavButton" },
+      { name: "button", web: "button", apple: "OuroButton", android: null, windows: "OuroButton", gaps: { android: "Not built yet" } },
+      { name: "nav-button", web: null, apple: null, android: null, windows: "OuroNavButton", gaps: { web: "Covered by tabs", apple: "Doesn't apply", android: "Not built yet" } },
     ]);
     expect(read.counts).toEqual({ web: 1, apple: 1, windows: 2, android: 0 });
     expect(coverage.counts.windows).toBe(platforms.windows.components.length);

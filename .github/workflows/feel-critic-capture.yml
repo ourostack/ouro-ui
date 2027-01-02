@@ -1,0 +1,96 @@
+name: Feel critic capture
+on:
+  # The files feel/critic/pr-frames.mjs takes a picture for: any other pull request built the site to capture nothing.
+  pull_request:
+    paths:
+      - registry/ouro/components/ouro/**
+      - site/src/docs/demos/*.demo.tsx
+permissions:
+  contents: read
+concurrency:
+  group: feel-critic-capture-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      # A checkout that stalls or fails is cleared and tried again, twice, with the steps ci.yml uses (#1765).
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &checkout-stalled
+        name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 1 minute or failed; checking out once more (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &checkout-stalled-again
+        name: actions/checkout stalled again; clear it for a last try (#1765)
+        if: steps.checkout-again.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled again::Its fetch ran past 1 minute or failed; checking out a last time (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+      - name: Capture changed component pages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory site/dist > "$RUNNER_TEMP/feel-site.log" 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4173/ > /dev/null
+          node feel/critic/pr-frames.mjs capture "$BASE" "$HEAD" "$RUNNER_TEMP/feel-critic-frames" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Capture status
+        if: failure()
+        run: echo "Capture failed; no complete review is available." >> "$GITHUB_STEP_SUMMARY"
+      - if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feel-critic-frames
+          path: ${{ runner.temp }}/feel-critic-frames/
+          if-no-files-found: ignore

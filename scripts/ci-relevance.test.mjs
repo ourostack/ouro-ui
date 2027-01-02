@@ -156,6 +156,7 @@ const namedButUnread = {
   },
   installs: {},
   "install-current": {
+    "scripts/current/owed.mjs ../../site/src/apple/feel-checks.json": "Ouro Feel's catalog, which only the daily Owed run (owed-sweep.yml) loads; the install test never runs owed.mjs",
     "scripts/current/pins.mjs plugins/desk": "a folder in ourostack/desk, read over the API, not one of this repository",
   },
   heavy: {},
@@ -173,9 +174,15 @@ const namedButUnread = {
     "site/scripts/family-drift.mjs site/scripts/brand.test.mjs": "the canonical drift check, which the family policy test reads but the site build does not",
     "site/scripts/family-drift.mjs site/scripts/family-drift.test.mjs": "the family policy regression test, which the site build does not run",
     ...Object.fromEntries(
-      ["registry/ouro/e2e/ouro/", "registry/ouro/e2e/screen-reader/", "registry/ouro/lib/ouro/testing/", "registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx"].map((path) => [
+      ["registry/ouro/e2e/ouro/", "registry/ouro/e2e/screen-reader/", "registry/ouro/lib/ouro/testing/"].map((path) => [
         `scripts/registry.mts ${path}`,
         "which item ships a test file, in registry.json's -tests items, whose files no page shows",
+      ]),
+    ),
+    ...Object.fromEntries(
+      ["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/squircle-hosts.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/theme/focus-ring-scope.test.tsx"].map((path) => [
+        `scripts/repo-only.mjs ${path}`,
+        "a test of this repository's own theme, listed because no item ships it and no page shows it",
       ]),
     ),
     "scripts/registry.mts registry/ouro/e2e/mcp-app-host/": "the repository-only specs, which no item ships and no page shows",
@@ -185,6 +192,7 @@ const namedButUnread = {
     "scripts/registry.mts feel/transition-check.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/overlaps.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/move-context.ts": "the source of the ouro-feel-probe item's script, which no page shows",
+    "scripts/registry.mts feel/probe/hard-cut.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     "scripts/registry.mts feel/probe/motion.ts": "the source of the ouro-feel-probe item's script, which no page shows",
     ...Object.fromEntries(
       ["chapter-one", "chapter-three", "chapter-two", "stage"].map((spec) => [`site/scripts/stage-census.mts site/e2e/${spec}.spec.ts`, "the control census, which only its Node test runs, not the site build"]),
@@ -312,10 +320,11 @@ test("Ouro Current reaches the install test and no browser, design or heavy tier
     assert.equal(runs("install-current", [path]), true, path);
     for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
   }
-  for (const path of ["scripts/run-jobs.mjs", "scripts/retry.sh"]) {
-    assert.equal(runs("install-current", [path]), true, path);
-    for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, [path]), false, `${target} ${path}`);
-  }
+  assert.equal(runs("install-current", ["scripts/run-jobs.mjs"]), true);
+  for (const target of ["browser", "screens", "installs", "heavy"]) assert.equal(runs(target, ["scripts/run-jobs.mjs"]), false, target);
+  // The install test fetches the release tag through it (scripts/namespace.sh, #7533).
+  for (const target of ["installs", "install-current"]) assert.equal(runs(target, ["scripts/retry.sh"]), true, target);
+  for (const target of ["browser", "screens", "heavy"]) assert.equal(runs(target, ["scripts/retry.sh"]), false, target);
 });
 
 test("the platform parity data reaches the site and the heavy tier but no install and no component's tests", () => {

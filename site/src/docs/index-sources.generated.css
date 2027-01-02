@@ -46,6 +46,14 @@
 @source not "../../../registry/ouro/e2e";
 @source not "../../../registry/ouro/feel";
 @source not "../../../registry/ouro/images";
+@source not "../../../registry/ouro/lib/ouro/action-reports.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-device.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-runtime.ts";
+@source not "../../../registry/ouro/lib/ouro/early-input.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
 @source not "../../../registry/ouro/lib/ouro/fold-nav-placement.ts";
@@ -54,6 +62,7 @@
 @source not "../../../registry/ouro/lib/ouro/hero-preload-script.ts";
 @source not "../../../registry/ouro/lib/ouro/keep-clear.ts";
 @source not "../../../registry/ouro/lib/ouro/keep-focus-clear.ts";
+@source not "../../../registry/ouro/lib/ouro/live-facts.ts";
 @source not "../../../registry/ouro/lib/ouro/measure-interaction.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-info.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-node.d.ts";

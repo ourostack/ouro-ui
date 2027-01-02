@@ -237,6 +237,212 @@ test("corners-nest accepts the rounded surface in the nested-frame pass fixture"
   assert.deepEqual(report.findings.filter((finding) => finding.rule === "corners-nest"), []);
 });
 
+test("corners-nest reads the rounded clip around a picture before a box of the same size that does not clip", async () => {
+  const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><path fill="#557799" d="M0 0h80v80H0z"/></svg>')}`;
+  const css = await styles(`
+    .root { position: relative; width: 80px; height: 80px; border-radius: 24px; background: #dce5ef; }
+    .face { position: absolute; inset: 0; border-radius: 24px; background: #334455; }
+    .clips { overflow: hidden; }
+    .face img { display: block; width: 100%; height: 100%; }
+  `);
+  const fixture = (clips: boolean) => page(`<h1>People</h1><div class="root"><span class="face${clips ? " clips" : ""}"><img src="${picture}" alt="Ana"></span></div>`, `<style>${css}</style>`);
+  const nest = async (name: string, clips: boolean) => (await scan(name, fixture(clips))).findings.filter((finding) => finding.rule === "corners-nest");
+  assert.deepEqual(await nest("picture-clipped", true), []);
+  assert.notDeepEqual(await nest("picture-square", false), []);
+});
+
+test("corners-nest accepts a clip whose hairline lands on part of a pixel", async () => {
+  const css = await styles(`
+    .shell { box-sizing: border-box; width: 240.02px; height: 180px; overflow: hidden; border: 1px solid #334455; border-radius: 24px; background: #dce5ef; }
+    .panel { width: 238px; height: 178px; background: #557799; }
+  `);
+  const report = await scan("clip-part-pixel", page(`<h1>Projects</h1><div class="shell"><div class="panel">Notes</div></div>`, `<style>${css}</style>`));
+  assert.deepEqual(report.findings.filter((finding) => finding.rule === "corners-nest"), []);
+});
+
+test("corners-nest leaves out a panel that a toast fixed over the page only passes over", async () => {
+  const css = await styles(`
+    .panel { position: absolute; inset: 16px 16px auto; height: 200px; border-radius: 24px; background: #dce5ef; }
+    .toast { position: fixed; inset: 20px 20px auto; height: 60px; border-radius: 12px; background: #557799; }
+  `);
+  const toast = '<div class="toast" role="status">Saved</div>';
+  const fixture = (inside: boolean) => page(`<h1>Projects</h1><div class="panel">${inside ? `${toast}</div>` : `</div>${toast}`}`, `<style>${css}</style>`);
+  const nest = async (name: string, inside: boolean) => (await scan(name, fixture(inside))).findings.filter((finding) => finding.rule === "corners-nest");
+  assert.deepEqual(await nest("toast-over", false), []);
+  const onCorner = page('<h1>Projects</h1><div class="panel"></div><div class="toast corner" role="status">Saved</div>', `<style>${css} .corner { inset: 16px 16px auto; }</style>`);
+  assert.deepEqual((await scan("toast-on-corner", onCorner)).findings.filter((finding) => finding.rule === "corners-nest"), []);
+  assert.equal((await nest("toast-inside", true)).length, 1);
+});
+
+test("corners-nest finds a square toolbar fixed inside a rounded panel that cannot scroll away from it, and leaves out one the panel scrolls under", async () => {
+  const css = await styles(`
+    .panel { position: absolute; inset: 8px; border-radius: 24px; background: #dce5ef; }
+    .long .panel { height: 3000px; }
+    .scroller { position: absolute; inset: 0; overflow: auto; }
+    .scroller .panel { height: 3000px; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+  `);
+  const nest = async (name: string, body: string) => (await scan(name, page(body, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  const toolbar = '<div class="toolbar">Projects</div>';
+  assert.equal((await nest("toolbar-still", `<div class="panel"></div>${toolbar}`)).length, 1);
+  assert.deepEqual(await nest("toolbar-long-page", `<div class="long"><div class="panel"></div></div>${toolbar}`), []);
+  assert.deepEqual(await nest("toolbar-scroller", `<div class="scroller"><div class="panel"></div></div>${toolbar}`), []);
+});
+
+test("corners-nest finds a fixed toolbar that stays in a panel's corner through all the page scrolls, and leaves out one the panel leaves", async () => {
+  const css = await styles(`
+    .panel { position: absolute; left: 8px; right: 8px; height: 500px; border-radius: 24px; background: #dce5ef; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+  `);
+  // How far the page scrolls past the window, where it stands, and where the panel starts on it.
+  const nest = async (scroll: number, at: number, top: number) => {
+    const browser = await launchBrowser(chromium, { headless: true });
+    try {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 600 } });
+      await tab.setContent(`<style>body { margin: 0; height: ${600 + scroll}px } ${css}</style><div class="panel" style="top: ${top}px"></div><div class="toolbar">Projects</div>`);
+      await tab.evaluate((top) => scrollTo({ top, behavior: "instant" }), at);
+      return (await tab.evaluate(findCornerIssues)).length;
+    } finally {
+      await browser.close();
+    }
+  };
+  assert.equal(await nest(4, 0, 8), 1);
+  assert.equal(await nest(4, 4, 8), 1);
+  assert.equal(await nest(400, 0, 8), 0);
+  // Four pixels short of the page's end, the panel stays on the way down and leaves on the way up.
+  assert.equal(await nest(400, 396, 404), 0);
+});
+
+test("corners-nest finds a fixed toolbar over a panel that scrolling leaves where it is, sticky or placed outside the scroller", async () => {
+  const css = await styles(`
+    .panel { border-radius: 24px; background: #dce5ef; }
+    .long { height: 3000px; padding: 8px; }
+    .pad { padding: 8px; }
+    .sticky { position: sticky; top: 8px; height: 400px; }
+    .scroller { position: absolute; inset: 0; overflow: auto; }
+    .plain { position: static; height: 50vh; }
+    .escaped { position: absolute; inset: 8px; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+  `);
+  const nest = async (name: string, body: string) => (await scan(name, page(`${body}<div class="toolbar">Projects</div>`, `<style>body { margin: 0; padding: 0 } ${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  assert.equal((await nest("toolbar-sticky", '<div class="long"><div class="panel sticky"></div></div>')).length, 1);
+  assert.equal((await nest("toolbar-escaped", '<div class="scroller plain"><div class="panel escaped"></div><div class="long"></div></div>')).length, 1);
+  assert.deepEqual(await nest("toolbar-sticky-no-room", '<div class="pad"><div><div class="panel sticky"></div></div></div><div class="long"></div>'), []);
+});
+
+test("corners-nest leaves out a sticky panel that still scrolls out from under a fixed toolbar", async () => {
+  const css = await styles(`
+    .panel { position: sticky; top: 8px; height: 400px; border-radius: 24px; background: #dce5ef; }
+    .bottom { top: auto; bottom: 8px; height: 200px; }
+    .long { height: 3000px; padding: 8px; }
+    .hidden { overflow: hidden; }
+    .idle { overflow: auto; }
+    .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }
+    .lower { top: 56px; }
+  `);
+  const nest = async (name: string, body: string, lower = "") => (await scan(name, page(`${body}<div class="toolbar${lower}">Projects</div>`, `<style>body { margin: 0; padding: 0 } ${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  const section = (after: string) => `<section style="padding: 0 8px"><header style="height: 52px"></header><div class="panel"></div>${after}</section>`;
+  assert.deepEqual(await nest("sticky-last-child", `${section("")}<div class="long"></div>`, " lower"), []);
+  assert.deepEqual(await nest("sticky-not-yet", section('<div class="long"></div>'), " lower"), []);
+  assert.deepEqual(await nest("sticky-in-hidden", '<div class="long hidden"><div class="panel"></div></div>'), []);
+  assert.deepEqual(await nest("sticky-in-idle-scroller", '<div class="long idle"><div class="panel"></div></div>'), []);
+  assert.deepEqual(await nest("sticky-bottom", '<div class="long"><div class="panel bottom"></div></div>'), []);
+  // Stuck down the page, but a wide board carries it out sideways.
+  assert.deepEqual(await nest("sticky-wide", '<div class="long" style="width: 3000px"><div class="panel" style="width: 374px"></div></div>'), []);
+  assert.equal((await nest("sticky-both-ways", '<div class="long" style="width: 3000px"><div class="panel" style="width: 374px; left: 8px"></div></div>')).length, 1);
+});
+
+test("corners-nest puts back every scroller it moves to see whether a panel stays", async () => {
+  const browser = await launchBrowser(chromium, { headless: true });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 390, height: 600 } });
+    await tab.setContent(`<style>html { scroll-behavior: smooth } body { margin: 0; height: 3000px }
+      .panel { position: sticky; top: 8px; margin: 0 8px; height: 400px; border-radius: 24px; background: #dce5ef; }
+      .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }</style>
+      <div class="panel"></div><div class="toolbar">Projects</div>`);
+    await tab.evaluate(() => scrollTo({ top: 700, behavior: "instant" }));
+    assert.equal((await tab.evaluate(findCornerIssues)).length, 1);
+    assert.equal(await tab.evaluate(() => scrollY), 700);
+    // Nested scrollers that move both ways go back too, whether the panel stays (stuck in both) or leaves.
+    for (const [stuck, found] of [["position: sticky; top: 8px; left: 8px;", 1], ["position: relative; top: 8px; left: 8px;", 0]] as const) {
+      await tab.setContent(`<style>html { scroll-behavior: smooth } body { margin: 0; width: 1200px; height: 2000px }
+        .scroller { position: sticky; top: 0; left: 0; width: 390px; height: 600px; overflow: auto; scroll-behavior: smooth }
+        .board { width: 3000px; height: 3000px }
+        .panel { ${stuck} width: 374px; height: 400px; border-radius: 24px; background: #dce5ef; }
+        .toolbar { position: fixed; left: 12px; top: 12px; width: 366px; height: 60px; background: #557799; }</style>
+        <div class="scroller"><div class="board"><div class="panel"></div></div></div><div class="toolbar">Projects</div>`);
+      const places = () => tab.evaluate(() => {
+        const scroller = document.querySelector(".scroller")!;
+        return [scrollX, scrollY, scroller.scrollLeft, scroller.scrollTop];
+      });
+      const at = found ? [90, 300, 200, 500] : [90, 300, 0, 0];
+      await tab.evaluate(([x, y, left, top]) => {
+        scrollTo({ left: x!, top: y!, behavior: "instant" });
+        document.querySelector(".scroller")!.scrollTo({ left: left!, top: top!, behavior: "instant" });
+      }, at);
+      assert.deepEqual(await places(), at);
+      assert.equal((await tab.evaluate(findCornerIssues)).length, found, stuck);
+      assert.deepEqual(await places(), at);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("corners-nest judges a fixed toolbar on a page with no doctype whose <body> scrolls by itself, where the document has no scrolling element", async () => {
+  const browser = await launchBrowser(chromium, { headless: true });
+  try {
+    const tab = await browser.newPage({ viewport: { width: 390, height: 600 } });
+    for (const [overflow, place, at, found] of [["auto", "position: sticky; top: 8px", 300, 1], ["auto", "position: relative; top: 8px", 0, 0], ["hidden", "position: relative; top: 8px", 0, 1]] as const) {
+      await tab.setContent(`<style>html, body { height: 100%; margin: 0; overflow: ${overflow} }
+        .long { height: 3000px }
+        .panel { ${place}; margin: 0 8px; height: 400px; border-radius: 24px; background: #dce5ef; }
+        .toolbar { position: fixed; inset: 12px 12px auto; height: 60px; background: #557799; }</style>
+        <div class="long"><div class="panel"></div></div><div class="toolbar">Projects</div>`);
+      await tab.evaluate((top) => document.body.scrollTo({ top, behavior: "instant" }), at);
+      const places = () => tab.evaluate(() => [document.scrollingElement === null, scrollY, document.body.scrollTop]);
+      assert.deepEqual(await places(), [true, 0, at]);
+      assert.equal((await tab.evaluate(findCornerIssues)).length, found, `${overflow}, ${place}`);
+      assert.deepEqual(await places(), [true, 0, at]);
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("corners-nest leaves out what is shown for a while over a panel, and judges a bar that stays by the panel, whatever is around it", async () => {
+  const css = await styles(`
+    .panel { position: absolute; inset: 8px; border-radius: 24px; background: #dce5ef; }
+    .layer { position: fixed; inset: 12px auto auto 12px; width: 200px; height: 100px; margin: 0; padding: 0; border: 0; background: #557799; }
+  `);
+  const nest = async (name: string, body: string) => (await scan(name, page(body, `<style>${css}</style>`))).findings.filter((finding) => finding.rule === "corners-nest");
+  for (const [name, layer] of [["menu", '<div class="layer" role="menu">Rename</div>'], ["tooltip", '<div class="layer" role="tooltip">Rename</div>'], ["dialog", '<dialog class="layer" open>Rename</dialog>'], ["output", '<output class="layer">Saved</output>']])
+    assert.deepEqual(await nest(`layer-${name}`, `<div class="panel"></div>${layer}`), [], name);
+  assert.equal((await nest("bar-in-live-page", '<main aria-live="polite"><div class="panel"></div><div class="layer">Projects</div></main>')).length, 1);
+  assert.equal((await nest("log-stays", '<div class="panel"></div><div class="layer" role="log">Ana: hello</div>')).length, 1);
+});
+
+test("corners-nest finds a square header fixed on the corner of a rounded panel beside it", async () => {
+  for (const position of ["fixed", "absolute"]) {
+    const css = await styles(`
+      .panel { position: ${position}; inset: 8px 8px auto; height: 200px; border-radius: 24px; background: #dce5ef; }
+      .header { position: fixed; inset: 8px 8px auto; height: 60px; background: #557799; }
+    `);
+    const { findings } = await scan(`header-over-${position}`, page(`<h1>Projects</h1><div class="panel"></div><div class="header">Projects</div>`, `<style>${css}</style>`));
+    assert.equal(findings.filter((finding) => finding.rule === "corners-nest").length, 1, position);
+  }
+  const long = async (name: string, inset: string) => {
+    const css = await styles(`
+      .panel { position: absolute; inset: 8px 8px auto; height: 3000px; border-radius: 24px; background: #dce5ef; }
+      .header { position: fixed; inset: ${inset}; height: 60px; background: #557799; }
+    `);
+    const { findings } = await scan(name, page('<h1>Projects</h1><div class="panel"></div><div class="header">Projects</div>', `<style>${css}</style>`));
+    return findings.filter((finding) => finding.rule === "corners-nest").length;
+  };
+  assert.equal(await long("header-on-corner-long", "8px 8px auto"), 1);
+  assert.equal(await long("header-inside-corner-long", "12px 12px auto"), 0);
+});
+
 test("corners-nest compares a surface with the native window only when its radius is supplied", async () => {
   const css = await styles(`
     .window-panel { position: fixed; inset: 4px; border-radius: 8px; background: #557799; }
@@ -1695,6 +1901,105 @@ test("squircle-paint distinguishes a round badge in a cut-out from square or unn
   }
 });
 
+for (const engine of [chromium, webkit]) test(`squircle-paint recognizes a notched SVG badge under ancestor blur in ${engine.name()}`, async () => {
+  const browser = await launchBrowser(engine, { headless: true });
+  const css = `
+    body { margin: 0; background: white; }
+    .scene { position: fixed; inset: 0; }
+    .frame { position: absolute; left: 60px; top: 60px; width: 32px; height: 32px; border-radius: 44%; corner-shape: squircle; }
+    .surface { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; background: #dce5ef; }
+    .cut {
+      --notch: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+        move to calc(100% + 3.6px) calc(100% - 2.5px),
+        arc to calc(100% - 8.6px) calc(100% - 2.5px) of 6.1px,
+        arc to calc(100% + 3.6px) calc(100% - 2.5px) of 6.1px, close);
+      clip-path: var(--notch);
+    }
+    .badge { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; pointer-events: none; }
+    svg { display: block; width: 100%; height: 100%; fill: #149b55; }
+    .square { position: absolute; inset: 0; background: #b44939; }
+    .leak { position: absolute; left: -6px; top: -6px; width: 8px; height: 8px; background: #b44939; }
+    .near { left: auto; top: auto; right: -3px; bottom: -3px; width: 12px; height: 12px; }
+  `;
+  try {
+    for (const deviceScaleFactor of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
+      await bindCapture(tab);
+      for (const [blur, own] of [[0, false], [1, false], [4, false], [4, true]] as const) {
+        for (const [cut, square, leak, expected] of [
+          [true, false, false, false],
+          [true, true, false, true],
+          [true, false, true, true],
+          [true, false, "near", true],
+        ] as const) {
+          await tab.setContent(`<style>${css}</style><div class="scene" style="filter:blur(${own ? 0 : blur}px)"><div class="frame"${own ? ` style="filter:blur(${blur}px)"` : ""}><div class="surface${cut ? " cut" : ""}" style="mask-image:linear-gradient(white,white);mask-size:100% 100% !important"></div><span class="badge"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" /></svg>${square ? '<i class="square"></i>' : ""}</span>${leak ? `<div class="leak${leak === "near" ? " near" : ""}"></div>` : ""}</div></div>`);
+          const before = await tab.locator(".frame,.surface,.badge").evaluateAll((els) => els.map((el) => el.getAttribute("style")));
+          const found = await tab.evaluate(findSquirclePaint);
+          assert.equal(found.length > 0, expected,
+            `dpr=${deviceScaleFactor}, blur=${blur}${own ? " on the frame" : ""}, cut=${cut}, square=${square}, leak=${leak}; findings=${JSON.stringify(found)}`);
+          assert.deepEqual(await tab.locator(".frame,.surface,.badge").evaluateAll((els) => els.map((el) => el.getAttribute("style"))), before);
+        }
+      }
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const engine of [chromium, webkit]) test(`squircle-paint reports a square corner that an ancestor's blur hides in ${engine.name()}`, async () => {
+  const browser = await launchBrowser(engine, { headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
+  try {
+    await bindCapture(tab);
+    await tab.setContent(`<style>
+      .card { position: absolute; left: 60px; top: 60px; width: 160px; height: 120px; background: #dce5ef; border-radius: 28px; corner-shape: squircle; }
+      .card div { position: absolute; left: 0; top: 0; width: 30px; height: 30px; background: #b44939; }
+    </style><div style="filter:blur(4px)"><div class="card"><div></div></div></div>`);
+    assert.deepEqual((await tab.evaluate(findSquirclePaint)).map((issue) => issue.element), ["div.card"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const engine of [chromium, webkit]) test(`squircle-paint tells a blurred notch's own edge from paint showing beside its badge in ${engine.name()}`, async () => {
+  const css = `
+    body { margin: 0; }
+    .scene { position: fixed; inset: 0; }
+    .frame { position: absolute; left: 60px; top: 60px; width: 32px; height: 32px; border-radius: 44%; corner-shape: squircle; }
+    .surface { position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; }
+    .cut { clip-path: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+      move to calc(100% + 3.6px) calc(100% - 2.5px),
+      arc to calc(100% - 8.6px) calc(100% - 2.5px) of 6.1px,
+      arc to calc(100% + 3.6px) calc(100% - 2.5px) of 6.1px, close); }
+    .badge { position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; corner-shape: round; }
+    .leak { position: absolute; right: -3px; bottom: -3px; }
+  `;
+  const solid = "#149b55";
+  const translucent = "rgba(20,155,85,.5)";
+  const browser = await launchBrowser(engine, { headless: true });
+  try {
+    for (const deviceScaleFactor of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
+      await bindCapture(tab);
+      for (const [fill, back] of [["#111", "#fff"], ["#fff", "#111"]] as const) {
+        for (const [name, blur, badge, leak, expected] of [
+          ...[0.5, 1, 1.5, 2].map((blur) => ["clean", blur, solid, "", false] as const),
+          ["faint leak", 4, translucent, "width:12px;height:12px;background:rgba(180,73,57,.06)", true],
+          ["partly covered leak", 4, solid, "width:6px;height:6px;background:#b44939", true],
+        ] as const) {
+          await tab.setContent(`<style>${css}</style><body style="background:${back}"><div class="scene" style="filter:blur(${blur}px)"><div class="frame"><div class="surface cut" style="background:${fill}"></div>${leak ? `<div class="leak" style="${leak}"></div>` : ""}<span class="badge" style="background:${badge}"></span></div></div></body>`);
+          const found = await tab.evaluate(findSquirclePaint);
+          assert.equal(found.length > 0, expected, `dpr=${deviceScaleFactor}, ${fill} on ${back}, ${name}, blur=${blur}; findings=${JSON.stringify(found)}`);
+        }
+      }
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint does not attribute changing background pixels to a surface", async () => {
   const browser = await launchBrowser(chromium, { headless: true });
   const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
@@ -2142,4 +2447,20 @@ test("hard-corner holds a popup the walk opens to the rounded theme", async () =
   );
   const result = await check({ targets: [site("hard-corner-walk", { "index.html": html })], out: dir("hard-corner-walk"), sizes: [[390, 844]], themes: ["light"], axe: false, config: { corners: "rounded" }, chromium, log: quiet });
   assert.deepEqual(result.findings.filter((f) => f.rule === "hard-corner").map((f) => f.element), ['opening button#open "Opus": div#menu.menu[role=menu] "Models"']);
+});
+
+test("ring-nest reports a clipped button and a clipped wrapped link in Chromium and WebKit, and nothing for rings that fit", async () => {
+  const rings = (room: number) => page(
+    `<h1>Rings</h1><div class="box"><button id="save">Save</button></div><div class="box"><a id="guide" href="#x">the guide<br>to focus rings</a></div><div class="box"><button id="ouro" data-ouro="button">Share</button></div>`,
+    `<style>.box { width: max-content; margin: 16px 0; padding: ${room}px; overflow: hidden } button { min-height: 48px; border: 0 } a { line-height: 48px }
+      button:focus-visible, a:focus-visible { outline: 2px solid #111; outline-offset: 2px }
+      /* As ouro-base hides Ouro's rings until the first press or key. */
+      :root:not([data-ouro-input-seen]) [data-ouro]:focus-visible { outline-style: none }</style>`,
+  );
+  const folder = site("ring-nest", { "cut.html": rings(0), "fits.html": rings(4) });
+  for (const [name, browser] of [["chromium", { chromium }], ["webkit", { engine: "wkwebview" as const, chromium: webkit }]] as const) {
+    const report = await check({ targets: [folder], out: dir(`ring-nest-${name}`), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, log: quiet, ...browser });
+    const rings = report.findings.filter((finding) => finding.rule === "ring-nest");
+    assert.deepEqual(rings.map((finding) => [finding.page, finding.element]).sort(), [["/cut.html", "a#guide focus ring"], ["/cut.html", "button#ouro focus ring"], ["/cut.html", "button#save focus ring"]], name);
+  }
 });

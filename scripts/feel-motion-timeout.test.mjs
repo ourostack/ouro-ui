@@ -107,12 +107,15 @@ test("interrupting the motion worker supervisor kills every worker and descendan
 
 test("motion sweep abandons a stalled story and measures the next in both engines", { timeout: 180_000 }, async () => {
   const out = `feel-timeout-test-${process.pid}`;
+  // Each story runs in a new process, and its deadline includes starting that and a browser. A healthy story measures for about
+  // 4.4 seconds, and in WebKit it took 5.1 alone and up to 6.4 beside this shard's other files, so 8 failed healthy ones (#7648).
+  // A stalled story never ends, so it is still caught.
   mkdirSync(out);
   try {
     const run = await sweep([
       "--engine", "chromium", "--engine", "webkit", "--fixtures",
       "--story", "feel-timeout-fixture/StalledFrame", "--story", "feel-timeout-fixture/StalledRender", "--story", "feel-fixture/Static",
-      "--story-timeout", "8", "--out", out,
+      "--story-timeout", "20", "--out", out,
     ]);
     assert.equal(run.status, 1, run.output);
     const report = JSON.parse(readFileSync(`${out}/motion-report.json`, "utf8"));
@@ -146,7 +149,7 @@ test("motion sweep abandons a stalled story and measures the next in both engine
   }
 });
 
-test("with two workers a story's motion passes run side by side under one deadline, and only a pass it cuts off is unmeasured", { timeout: 180_000 }, async () => {
+test("with two workers a story's motion passes run side by side, and only a pass the deadline cuts off is unmeasured", { timeout: 180_000 }, async () => {
   const out = scratchDir("feel-motion-split-");
   // The deadline includes launching two browsers, and the normal pass has to finish inside it: 8 seconds was too short on a busy runner.
   const seconds = 20;

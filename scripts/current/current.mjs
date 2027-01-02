@@ -1,13 +1,12 @@
 // Ouro Current: our own Dependabot for Ouro UI pins. For every repository the Ouro Current GitHub App is installed on,
 // it finds the Ouro UI pin files by name (web, core, SwiftPM, NuGet and Gradle), and when one is behind the newest release it follows, opens or updates one
-// pull request, "Update to Ouro UI vX", on the branch `ouro-current/update`, with auto-merge on (or, where the repository's `.github/ouro-current.json` names a review team, off and with that team asked to review). See scripts/current/README.md.
+// pull request, "Update to Ouro UI vX", on the branch `ouro-current/update`, with auto-merge off: land.mjs lands it once every check on it has passed (or, where the repository's `.github/ouro-current.json` names a review team, that team is asked to review). See scripts/current/README.md.
 //
 //   OURO_CURRENT_APP_ID=… OURO_CURRENT_PRIVATE_KEY=… node scripts/current/current.mjs [--out current.json] [--only owner/repo]
 //   GH_TOKEN=… node scripts/current/current.mjs --dry-run --only owner/repo   # what it would change; writes nothing
 //   GH_TOKEN=… node scripts/current/current.mjs --with-token --only owner/repo   # the same pull request, opened with that token
 //
-// It never pushes to a default branch, never touches a branch other than its own, and never merges anything itself:
-// the repository's own checks and auto-merge decide. Outside ourostack it also turns on auto-merge for Dependabot's
+// It never pushes to a default branch and never touches a branch other than its own. Outside ourostack it also turns on auto-merge for Dependabot's
 // pull requests labelled `merge-when-green`.
 import { Buffer } from "node:buffer";
 import { execFileSync } from "node:child_process";
@@ -20,16 +19,18 @@ import { appJwt, createGitHub } from "./github.mjs";
 import { AGENTS_PATH, agentsBar } from "./agents.mjs";
 import { lowerBaseline } from "./baseline.mjs";
 import { GENERATOR, regenerate } from "./generate.mjs";
-import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBehind, isCandidate, ourostackPackages, takes } from "./pins.mjs";
+import { DESK, NAMES, REPOS, UPDATERS, WORKFLOWS_PERMISSION, appleRequirement, asBytes, findPins, hxSquircleBehind, hxStylesheetBehind, isAppleCommit, isBefore, isBehind, isCandidate, isPackageFile, laggingHostCases, ouroPackages, ourostackPackages, takes } from "./pins.mjs";
 import { bringsCheck, checkConfigs, checkRulesSection, seedKnown } from "./known.mjs";
 import { CENSUS_ARTIFACT, CENSUS_BASELINE, CENSUS_FILE, carryCensus } from "./census.mjs";
 import { RULES_PATH, applyRules, isIgnored, isUnder, reviewTeam } from "./rules.mjs";
 import { readTarball } from "./tar.mjs";
+import { landAll } from "./land.mjs";
 import { listJobsAsync } from "../run-jobs.mjs";
 
 export const BRANCH = "ouro-current/update";
 /** Ouro UI's web and core repositories are where releases come from, not consumers. The native kits are both: they vendor core (#7224). */
 const UPSTREAM = new Set([REPOS.web, REPOS.core]);
+const NATIVE_KITS = new Set([REPOS.apple, REPOS.windows, REPOS.android]);
 
 /** The newest stable release of each Ouro UI repository, with the commit its tag points at. */
 export async function latestReleases(gh) {
@@ -71,7 +72,13 @@ const pinReleaseIndex = (history, pin) => pin.kind === "vendor-lock"
   ? history.findIndex((release) => release.sha === pin.commit)
   : releaseIndex(history, pin.current);
 
-async function webPinAtOrAhead(pin, target, history, sources) {
+// `slack` is how many of the target's commits a pinned commit may lack and still count as at it. While a release waits
+// for its window, one: the commit before a release holds everything but the release commit. Once the release is due,
+// none, or that pin would never take it.
+async function pinAtOrAhead(pin, target, history, sources, follows = "web", slack = 1) {
+  if (pin.kind === "core-provenance") {
+    return (await Promise.all(pin.tags.map((tag) => pinAtOrAhead({ current: tag }, target, history, sources, follows, slack)))).every(Boolean);
+  }
   const currentIndex = pinReleaseIndex(history, pin);
   const targetIndex = target.kind ? pinReleaseIndex(history, target) : releaseIndex(history, target.tag);
   if (currentIndex >= 0 && targetIndex >= 0) return currentIndex <= targetIndex;
@@ -85,12 +92,17 @@ async function webPinAtOrAhead(pin, target, history, sources) {
     }
     return true;
   }
-  if (!sources.webCompare) return true;
+  const compare = sources[`${follows}Compare`];
+  if (!compare) return true;
   const currentRef = pin.kind === "vendor-lock" ? pin.commit : pin.current;
   const targetRef = target.kind ? (target.kind === "vendor-lock" ? target.commit : target.current) : target.sha;
   if (currentRef === targetRef) return true;
-  const comparison = await sources.webCompare(currentRef, targetRef);
-  return comparison.ahead_by <= 1;
+  try {
+    return (await compare(currentRef, targetRef)).ahead_by <= slack;
+  } catch (error) {
+    if (error.status === 404) return false; // a commit GitHub no longer has is at no release
+    throw error;
+  }
 }
 
 function coveredWebReleases(pins, target, history) {
@@ -118,6 +130,9 @@ async function deskRelease(gh, now) {
 /** What a pin is at, in words a person can read: a vendor lock's commit is the day it was built, never its hash. */
 export const pinAt = (pin) => (/^commit [0-9a-f]+$/i.test(pin.current) ? pin.label ?? "an earlier build" : pin.current);
 
+/** The words in an update's description that keep it open until its packages are updated by hand; land.mjs looks for them. */
+export const PACKAGES_HOLD = "Auto-merge is off until the package update is resolved.";
+
 /** "Update to Ouro UI v1.3.187" or, for several, "Update to Ouro UI v1.3.187 and Ouro UI core v0.15.0". */
 export function title(behind, releases) {
   const names = [...new Set(behind.map((pin) => pin.follows))].sort().map((follows) => `${NAMES[follows]} ${releases[follows].tag}`);
@@ -139,10 +154,10 @@ export function body(behind, releases, notes, sections = [], manualPackages = fa
     ...[...new Set(rows)],
     "",
     ...(coveredWebReleases.length ? [`Ouro UI for web releases covered: ${coveredWebReleases.map((release) => `\`${release.tag_name}\``).join(", ")}.`, ""] : []),
-    ...(behind.some((pin) => pin.follows === "web") ? ["To move Ouro UI for web pins now, run [Ouro Current](https://github.com/ourostack/ouro-ui/actions/workflows/ouro-current.yml) with `repositories` set to `owner/repo`.", ""] : []),
+    ...(behind.some((pin) => pin.follows === "web" || pin.follows === "core") ? ["To move Ouro UI for web or core pins now, run [Ouro Current](https://github.com/ourostack/ouro-ui/actions/workflows/ouro-current.yml) with `repositories` set to `owner/repo`.", ""] : []),
     ...(notes.length ? [...new Set(notes)].map((note) => `- ${note}`).concat("") : []),
     ...sections.flatMap((section) => [section, ""]),
-    (manualPackages ? "Auto-merge is off until the package update is resolved." : held ? "Somebody turned auto-merge off, so this pull request waits until somebody turns it back on or merges it." : "Your checks decide: this pull request merges itself when they pass.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
+    (manualPackages ? PACKAGES_HOLD : held ? "Somebody turned auto-merge off, so this pull request waits until somebody turns it back on or merges it." : "Your checks decide: Ouro Current merges this pull request when they pass, including the ones this repository doesn't require. To hold it, make it a draft.") + " A newer release updates this same pull request. The release notes say what changed: https://github.com/ourostack/ouro-ui/blob/main/UPGRADING.md",
     "",
     "<!-- ouro-current -->",
   ].join("\n");
@@ -179,7 +194,7 @@ const CHECKS_QUERY = `query($owner: String!, $name: String!, $oid: GitObjectID!,
 }`;
 
 /** Every check on a commit and the commit's first parent, from the first client that may read them; else the last error. */
-async function checksOn(clients, repo, sha, number) {
+export async function checksOn(clients, repo, sha, number) {
   const [owner, name] = repo.split("/");
   let refused;
   for (const client of clients) {
@@ -206,7 +221,7 @@ async function checksOn(clients, repo, sha, number) {
 
 const RED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ERROR", "CANCELLED", "ACTION_REQUIRED"]);
 /** A check's result. A cancelled check is red: a run that fails fast cancels the required checks it had left. */
-const verdict = (check) => {
+export const verdict = (check) => {
   if (check.__typename === "CheckRun" ? check.status !== "COMPLETED" : ["EXPECTED", "PENDING"].includes(check.state)) return "pending";
   return RED.has(check.conclusion ?? check.state) ? "red" : "green";
 };
@@ -227,7 +242,7 @@ function mainVerdict(check, checks) {
  * The newest result of each check, by its name and workflow: a check that failed and then passed is listed twice. One
  * still running has no completion time, and one still queued may have no start either, so an unfinished one wins a tie.
  */
-function newestChecks(nodes) {
+export function newestChecks(nodes) {
   const newest = new Map();
   for (const check of nodes) {
     const key = JSON.stringify([check.__typename, check.name ?? check.context, check.checkSuite?.workflowRun?.workflow?.id]);
@@ -239,14 +254,69 @@ function newestChecks(nodes) {
   return new Map([...newest].map(([key, { check }]) => [key, check]));
 }
 
+/**
+ * Where an app's build downloads each native kit from. A kit's release is on GitHub before these serve its packages, and
+ * an app moved to it in between can't build. `packages` are asked for when the repository only names a version.
+ */
+const REGISTRIES = {
+  nuget: {
+    name: "nuget.org",
+    packages: ["ouro.ui.windows", "ouro.actions"],
+    url: (id) => `https://api.nuget.org/v3-flatcontainer/${id}/index.json`,
+    versions: (text) => JSON.parse(text).versions,
+  },
+  gradle: {
+    name: "Maven Central",
+    packages: ["ouro-actions", "ouro-hx"],
+    url: (id) => `https://repo1.maven.org/maven2/bot/ouro/ui/${id}/maven-metadata.xml`,
+    versions: (text) => [.../<versions>([\s\S]*?)<\/versions>/.exec(text)[1].matchAll(/<version>\s*([^<\s]+)\s*<\/version>/g)].map((match) => match[1]),
+  },
+};
+
+/**
+ * How long a registry gets for one whole answer, in milliseconds. Chosen with this check on 31 December 2026: both
+ * answered in under 0.8 s from one Mac that day, and a run that visits every repository has 30 minutes. Ten seconds is
+ * a guess at "not answering", and nothing depends on it being exact: a pin that waits moves in a later run.
+ */
+const REGISTRY_LIMIT = 10_000;
+
+const bare = (tag) => tag.replace(/^v/, "");
+
 /** Downloads and caches what the updaters read: release tarballs, release assets, and the consumer's own files. */
-export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
+export function createSources(publicGh, { unzip = defaultUnzip, fetchImpl = globalThis.fetch, registryLimit = REGISTRY_LIMIT } = {}) {
+  const registries = new Map();
+  // A registry that let one request run out isn't asked again in this run, so it costs the run one limit, not one per repository.
+  const silent = new Set();
+  /** Every version a registry has of a package, none when it has no such package, or null when it gave no usable answer. */
+  const askRegistry = async (kind, id) => {
+    if (silent.has(kind)) return null;
+    const stop = new globalThis.AbortController();
+    let timer;
+    const limit = new Promise((resolve) => {
+      timer = globalThis.setTimeout(() => {
+        silent.add(kind);
+        stop.abort();
+        resolve(null);
+      }, registryLimit);
+    });
+    const answer = (async () => {
+      const response = await fetchImpl(REGISTRIES[kind].url(id), { signal: stop.signal });
+      if (response.status === 404) return [];
+      const versions = response.ok ? REGISTRIES[kind].versions(await response.text()) : null;
+      return Array.isArray(versions) ? versions : null;
+    })().catch(() => null);
+    try {
+      return await Promise.race([answer, limit]);
+    } finally {
+      globalThis.clearTimeout(timer);
+    }
+  };
   const tarballs = new Map();
   const zips = new Map();
-  let webHistory;
-  const webReleaseHistory = () => (webHistory ??= (async () => {
+  const histories = {};
+  const releaseHistory = (follows) => (histories[follows] ??= (async () => {
     const data = await publicGh.graphql(`query {
-      repository(owner: "ourostack", name: "ouro-ui") {
+      repository(owner: "ourostack", name: "${follows === "web" ? "ouro-ui" : "ouro-ui-core"}") {
         releases(first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
           nodes { tagName publishedAt isDraft isPrerelease tagCommit { oid } url }
         }
@@ -257,11 +327,13 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
       prerelease: release.isPrerelease, sha: release.tagCommit?.oid, html_url: release.url,
     })).filter((release) => release.sha);
   })());
-  const webRelease = async (tag) => {
-    const release = (await webReleaseHistory()).find((item) => item.tag_name === tag);
-    if (!release) throw new Error(`${REPOS.web} has no published release ${tag}`);
-    return { ...release, repo: REPOS.web, name: NAMES.web, tag, url: release.html_url };
+  const releaseAt = async (follows, tag) => {
+    const release = (await releaseHistory(follows)).find((item) => item.tag_name === tag);
+    if (!release) throw new Error(`${REPOS[follows]} has no published release ${tag}`);
+    return { ...release, repo: REPOS[follows], name: NAMES[follows], tag, url: release.html_url };
   };
+  const webReleaseHistory = () => releaseHistory("web");
+  const webRelease = (tag) => releaseAt("web", tag);
   const assetZip = (follows, tag, assetName) => {
     const key = `${follows}@${tag}/${assetName}`;
     if (!zips.has(key)) {
@@ -275,10 +347,24 @@ export function createSources(publicGh, { unzip = defaultUnzip } = {}) {
     return zips.get(key);
   };
   return {
+    /** The versions the registry a pin of this kind downloads from has of every one of these packages, or null when it can't be read. */
+    async served(kind, packages) {
+      const lists = await Promise.all((packages.length ? packages : REGISTRIES[kind].packages).map((id) => {
+        const key = `${kind}/${id}`;
+        if (!registries.has(key)) registries.set(key, askRegistry(kind, id));
+        return registries.get(key);
+      }));
+      return lists.includes(null) ? null : lists.reduce((all, list) => all.filter((version) => list.includes(version)));
+    },
     webReleaseHistory,
     webRelease,
+    coreReleaseHistory: () => releaseHistory("core"),
+    coreRelease: (tag) => releaseAt("core", tag),
     async webCompare(base, head) {
       return publicGh.get(`repos/${REPOS.web}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=1`);
+    },
+    async coreCompare(base, head) {
+      return publicGh.get(`repos/${REPOS.core}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}?per_page=1`);
     },
     /** "the 4 Dec build": the day a vendor lock's commit was made, for a person to read; null when it can't be read. */
     async buildName(follows, sha) {
@@ -474,12 +560,14 @@ export async function readPins(gh, repo, sha) {
   const tree = await gh.get(`repos/${repo}/git/trees/${sha}?recursive=1`);
   const pins = [];
   const texts = {};
+  const packageTexts = {};
   const blobs = new Map();
   for (const node of tree.tree) {
     if (node.type === "blob") blobs.set(node.path, node.sha);
     if (node.type !== "blob" || !isCandidate(node.path)) continue;
     const blob = await gh.get(`repos/${repo}/git/blobs/${node.sha}`);
     const text = Buffer.from(blob.content, "base64").toString("utf8");
+    if (isPackageFile(node.path)) packageTexts[node.path] = text;
     let found;
     try {
       found = findPins(node.path, text);
@@ -491,7 +579,7 @@ export async function readPins(gh, repo, sha) {
   }
   // A core manifest a lock file vendors is the lock's to update.
   const locked = new Set(pins.filter((pin) => pin.kind === "vendor-lock").flatMap((pin) => JSON.parse(texts[pin.file]).sources.flatMap((source) => (source.files ?? []).map((file) => file.generatedPath))));
-  return { pins: pins.filter((pin) => !(pin.kind === "core-manifest" && locked.has(pin.file))), texts, blobs, treeSha: tree.sha, truncated: Boolean(tree.truncated) };
+  return { pins: pins.filter((pin) => !(pin.kind === "core-manifest" && locked.has(pin.file))), texts, packageTexts, blobs, treeSha: tree.sha, truncated: Boolean(tree.truncated) };
 }
 
 // A new blob (#4719) or tree (#7104) may not be readable by the next Git request yet.
@@ -527,7 +615,7 @@ async function commitFiles(gh, repo, parent, baseTree, files, message, existing)
 }
 
 /** What every commit Ouro Current writes says after its title, so a commit someone else pushed is told apart. */
-const MARK = "\n\nOuro Current: ";
+export const MARK = "\n\nOuro Current: ";
 
 /**
  * The bot's branch, if it exists: its commit, that commit's tree and first parent, and whether it is still Ouro
@@ -571,16 +659,17 @@ async function openPr(gh, repo, owner) {
 /**
  * Turns on auto-merge (squash where allowed, else a merge commit), or says why it could not. The merge commit's
  * headline and body are given, never left to GitHub: its default squash text adds a `Co-authored-by: ouro-current[bot]`
- * trailer, which the organisation's no-AI-attribution rule forbids on main.
+ * trailer, which the organisation's no-AI-attribution rule forbids on main. With `head`, GitHub refuses once the
+ * branch has moved past that commit.
  */
-async function autoMerge(gh, pr, commitBody) {
+export async function autoMerge(gh, pr, commitBody, head = null) {
   const failures = [];
   const commitHeadline = `${pr.title} (#${pr.number})`;
   for (const method of ["SQUASH", "MERGE", "REBASE"]) {
     try {
       await gh.graphql(
-        "mutation($id: ID!, $method: PullRequestMergeMethod!, $headline: String, $body: String) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, commitHeadline: $headline, commitBody: $body }) { clientMutationId } }",
-        { id: pr.node_id, method, headline: commitHeadline, body: commitBody },
+        "mutation($id: ID!, $method: PullRequestMergeMethod!, $headline: String, $body: String, $head: GitObjectID) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, commitHeadline: $headline, commitBody: $body, expectedHeadOid: $head }) { clientMutationId } }",
+        { id: pr.node_id, method, headline: commitHeadline, body: commitBody, head },
       );
       return { on: true, note: null };
     } catch (error) {
@@ -592,7 +681,7 @@ async function autoMerge(gh, pr, commitBody) {
 }
 
 /** Turns off a pull request's auto-merge; false when GitHub would not, so the push goes ahead as before. */
-async function disarm(gh, pr) {
+export async function disarm(gh, pr) {
   try {
     await gh.graphql("mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }", { id: pr.node_id });
     return true;
@@ -602,16 +691,18 @@ async function disarm(gh, pr) {
 }
 
 /**
- * Whether somebody other than Ouro Current was the last to turn off a pull request's auto-merge or take it out of the
- * queue. GitHub gives the app's own turning off, around a push, the same reason, so only the name tells them apart.
+ * Whether the last event that turned off a pull request's auto-merge, or took it out of the queue, was somebody other
+ * than Ouro Current. GitHub gives the app's own turning off the same reason, so only the name tells them apart.
  */
+export const turnedOffBySomeone = (last) =>
+  Boolean(last) && (last.reason === "manual" || last.reasonCode === "manually_disabled") && last.actor?.login !== "ouro-current";
+
 async function heldBySomeone(gh, pr) {
   const { node } = await gh.graphql(
     "query($id: ID!) { node(id: $id) { ... on PullRequest { timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_DISABLED_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason actor { login } } ... on AutoMergeDisabledEvent { reasonCode actor { login } } } } } } }",
     { id: pr.node_id },
   );
-  const [last] = node.timelineItems.nodes;
-  return Boolean(last) && (last.reason === "manual" || last.reasonCode === "manually_disabled") && last.actor?.login !== "ouro-current";
+  return turnedOffBySomeone(node.timelineItems.nodes[0]);
 }
 
 /**
@@ -674,6 +765,30 @@ export const inWorkflows = (path) => /^\.github\/workflows\//.test(path);
 const workflowNote = (paths) =>
   `Leaves ${paths.map((path) => `\`${path}\``).join(", ")} alone: ${WORKFLOWS_PERMISSION}. Keep the Ouro UI version in a file the workflow reads at run time, such as \`.github/ouro-hx-installed.json\`.`;
 
+/** The newest release a registry serves, no newer than the kit's newest on GitHub, or null when it serves none. */
+function servedRelease(versions, newest) {
+  const version = versions.filter((each) => /^\d+(\.\d+)*$/.test(each) && !isBefore(newest.tag, each)).reduce((a, b) => (a && isBefore(b, a) ? a : b), null);
+  if (!version) return null;
+  const tag = `v${version}`;
+  return tag === newest.tag ? newest : { ...newest, tag, url: `https://github.com/${newest.repo}/releases/tag/${tag}` };
+}
+
+/**
+ * Whether a pull request's branch moves one of the waiting pins forward from what the default branch has: to a later
+ * version, or from a commit to a release that has it, which `appleHas` answers.
+ */
+async function bringsMore(waits, pins, branchPins, appleHas) {
+  const inFile = (among, { kind, file }) => among.filter((pin) => pin.kind === kind && pin.file === file);
+  for (const there of branchPins) {
+    // A file's pins are found in order, so each is compared with the same one. One whose file is gone is compared with any.
+    const here = inFile(pins, there)[inFile(branchPins, there).indexOf(there)];
+    for (const pin of waits.filter((pin) => pin.follows === there.follows && (!here || here === pin))) {
+      if (pin.commit ? !there.commit && (await appleHas(`v${bare(there.current)}`, pin.commit)) : isBefore(pin.current, there.current)) return true;
+    }
+  }
+  return false;
+}
+
 /** One repository: current, or updated through the bot's one pull request. */
 export async function keepRepo(gh, repo, releases, sources, options = {}) {
   // Each try reads the repository again, so a moved main can also have merged, closed or edited the pull request.
@@ -727,18 +842,27 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     releases = { ...releases, desk: await sources.deskRelease(instant) };
     for (const pin of pins) if (pin.kind === "desk-lock") pin.behind = await sources.deskLacks(pin.commit, releases.desk.sha);
   }
+  const releaseHolds = async (follows, tag, commit) => {
+    try {
+      return await sources.releaseHolds(follows, tag, commit);
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      return false; // GitHub has no such commit, so no release has it either
+    }
+  };
   // A release without a commit an app pins would take that commit's change back out. One such commit holds every pin of
   // Ouro UI for Apple here, since the pins of one app must agree and several can share a file.
+  const appleHas = (tag, commit) => releaseHolds("apple", tag, commit);
   const unreleased = [];
-  for (const commit of new Set(pins.filter(isAppleCommit).map((pin) => pin.commit))) {
-    try {
-      if (await sources.releaseHolds("apple", releases.apple.tag, commit)) continue;
-    } catch (error) {
-      if (error.status !== 404) throw error; // GitHub has no such commit, so no release has it either
-    }
-    unreleased.push(commit);
-  }
+  for (const commit of new Set(pins.filter(isAppleCommit).map((pin) => pin.commit))) if (!(await appleHas(releases.apple.tag, commit))) unreleased.push(commit);
   for (const pin of pins) if (isAppleCommit(pin)) pin.behind = !unreleased.includes(pin.commit);
+  // Host cases at a commit the release lacks are ahead of it, so they wait for no app host.
+  for (const pin of pins) {
+    for (const held of laggingHostCases(pin, releases[pin.follows]).filter(({ commit }) => commit)) {
+      if (await releaseHolds("core", releases.core.tag, held.commit)) held.tag = (await sources.buildName?.("core", held.commit)) ?? "an earlier build";
+      else pin.hostCases = pin.hostCases.filter((entry) => entry !== held);
+    }
+  }
   let consumer = null;
   const ctx = {
     ...sources,
@@ -767,8 +891,9 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     else if (await hxSquircleBehind(pin, texts[pin.file], releases.web, ctx)) pin.squircles = true;
   }
   const needsWebRelease = pins.some((pin) => pin.follows === "web" && pin.kind !== "workflow-tag" && isBehind(pin, releases.web));
+  const needsCoreRelease = !NATIVE_KITS.has(repo.toLowerCase()) && pins.some((pin) => pin.follows === "core" && isBehind(pin, releases.core));
   const failedChecks = Boolean(
-    needsWebRelease &&
+    (needsWebRelease || needsCoreRelease) &&
     !early &&
     existingPr?.head?.sha &&
     sources.ciFailed &&
@@ -804,12 +929,12 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       if (!branchPin) continue;
       const branchIndex = pinReleaseIndex(history, branchPin);
       const currentTag = branchIndex >= 0 ? history[branchIndex].tag_name : null;
-      if (branchIndex >= 0 && targetIndex >= 0 && branchIndex <= targetIndex && !(await webPinAtOrAhead(pin, branchPin, history, sources))) {
+      if (branchIndex >= 0 && targetIndex >= 0 && branchIndex <= targetIndex && !(await pinAtOrAhead(pin, branchPin, history, sources))) {
         if (branchIndex < branchTargetIndex) {
           branchTargetIndex = branchIndex;
           branchTargetTag = currentTag;
         }
-      } else if (branchIndex < 0 && await webPinAtOrAhead(branchPin, targetReleases.web, history, sources) && !(await webPinAtOrAhead(pin, branchPin, history, sources))) {
+      } else if (branchIndex < 0 && await pinAtOrAhead(branchPin, targetReleases.web, history, sources) && !(await pinAtOrAhead(pin, branchPin, history, sources))) {
         throw new Error("Cannot preserve an open web update whose release is outside the release history");
       }
     }
@@ -822,10 +947,44 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const windowedAhead = new Set();
   if (webWindowed && targetReleases.web.tag !== releases.web.tag) {
     for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) {
-      if (await webPinAtOrAhead(pin, targetReleases.web, history, sources)) windowedAhead.add(pin);
+      if (await pinAtOrAhead(pin, targetReleases.web, history, sources)) windowedAhead.add(pin);
     }
   } else if (webWindowed) {
     for (const pin of pins.filter((item) => item.follows === "web" && item.kind !== "workflow-tag" && !item.stylesheet && !item.squircles)) windowedAhead.add(pin);
+  }
+  let coreWindowed = false;
+  if (needsCoreRelease && !early && !failedChecks && sources.coreReleaseHistory && sources.coreRelease) {
+    const coreHistory = (await sources.coreReleaseHistory())
+      .filter((release) => !release.draft && !release.prerelease && release.published_at)
+      .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at));
+    const coreEligible = releaseForWindow(coreHistory, windowStart(instant, repositoryWindowOffset(repo)));
+    coreWindowed = !coreEligible || coreEligible.tag_name !== releases.core.tag;
+    if (coreEligible && coreWindowed) targetReleases = { ...targetReleases, core: await sources.coreRelease(coreEligible.tag_name) };
+    if (coreWindowed && existingPr?.head?.sha) {
+      const branchPins = (await readPins(gh, repo, existingPr.head.sha)).pins;
+      const targetIndex = coreEligible ? releaseIndex(coreHistory, targetReleases.core.tag) : coreHistory.length;
+      let branchTargetIndex = Infinity;
+      for (const pin of pins.filter((item) => item.follows === "core")) {
+        const branchPin = branchPins.find((item) => item.file === pin.file && item.follows === pin.follows && item.source === pin.source);
+        if (!branchPin) continue;
+        const branchIndex = pinReleaseIndex(coreHistory, branchPin);
+        if (branchIndex >= 0 && branchIndex <= targetIndex && !(await pinAtOrAhead(pin, branchPin, coreHistory, sources, "core"))) {
+          branchTargetIndex = Math.min(branchTargetIndex, branchIndex);
+        } else if (branchIndex < 0 && await pinAtOrAhead(branchPin, targetReleases.core, coreHistory, sources, "core") && !(await pinAtOrAhead(pin, branchPin, coreHistory, sources, "core"))) {
+          throw new Error("Cannot preserve an open core update whose release is outside the release history");
+        }
+      }
+      if (branchTargetIndex < Infinity) {
+        targetReleases = { ...targetReleases, core: await sources.coreRelease(coreHistory[branchTargetIndex].tag_name) };
+        coreWindowed = targetReleases.core.tag !== releases.core.tag;
+      }
+    }
+    for (const pin of pins.filter((item) => item.follows === "core")) {
+      const newerProvenance = pin.kind === "core-provenance" && (await Promise.all(pin.allTags.map((tag) =>
+        pinAtOrAhead({ current: targetReleases.core.tag }, { kind: "core-pin", current: tag }, coreHistory, sources, "core"),
+      ))).some((atOrAhead) => !atOrAhead);
+      if ((!coreEligible && coreWindowed && targetReleases.core.tag === releases.core.tag) || newerProvenance || await pinAtOrAhead(pin, targetReleases.core, coreHistory, sources, "core", coreWindowed ? 1 : 0)) windowedAhead.add(pin);
+    }
   }
   // An install record that waits for its window can lack what its own release's stylesheet or squircles need, as one on
   // the newest release can: it is repaired from its own release, without moving the pin.
@@ -847,30 +1006,50 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const appleNote = unreleased.length ? commitNote(unreleased, releases.apple) : swiftHolds.length ? holdNote(swiftHolds, releases.apple) : null;
   if (appleNote) behind = behind.filter((pin) => pin.follows !== "apple");
   for (const pin of pins) if (pin.kind === "vendor-lock" || isAppleCommit(pin)) pin.label = (await sources.buildName?.(pin.follows, pin.commit)) ?? "an earlier build";
-  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}) })) };
-  if (swiftHolds.length && behind.length === 0) return { ...result, state: "skipped", reason: appleNote, pr: null };
+  const result = { repo, private: Boolean(info.private), pins: pins.map((pin) => ({ kind: pin.kind, file: pin.file, follows: pin.follows, current: pin.current, label: pin.label, latest: releases[pin.follows].tag, behind: Boolean(pin.stylesheet || pin.squircles || isBehind(pin, releases[pin.follows])), ...(unreleased.includes(pin.commit) ? { waiting: true } : {}), ...(laggingHostCases(pin, releases[pin.follows]).length ? { hostCases: laggingHostCases(pin, releases[pin.follows]).map(({ file, tag }) => ({ file, tag })) } : {}) })) };
+  const leftOpen = existingPr ? { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "left as it is", pushed: false } : null;
+  const waitNotes = appleNote ? [appleNote] : [];
+  for (const [kind, { name: registry }] of Object.entries(REGISTRIES)) {
+    const theirs = behind.filter((pin) => pin.kind === kind);
+    if (!theirs.length || !sources.served) continue;
+    const { follows } = theirs[0];
+    const newest = `${NAMES[follows]} \`${releases[follows].tag}\``;
+    const versions = await sources.served(kind, ouroPackages(kind, Object.fromEntries(Object.entries(found.packageTexts).filter(([path]) => !isIgnored(rules, path)))));
+    const unread = `${registry} couldn't be read to check for ${newest}`;
+    // Rebuilding or closing the pull request without these pins could take back a move it already brings.
+    if (!versions && existingPr) return { ...result, state: "skipped", reason: `${unread}, so the open pull request stays as it is until a later run.`, pr: leftOpen };
+    const release = versions && servedRelease(versions, releases[follows]);
+    if (release === releases[follows]) continue;
+    if (release) targetReleases = { ...targetReleases, [follows]: release };
+    behind = behind.filter((pin) => pin.kind !== kind || (release && isBehind(pin, release)));
+    waitNotes.push(`${versions ? `${newest} isn't on ${registry} yet` : unread}, so its pins ${behind.some((pin) => pin.kind === kind) ? `move to \`${release.tag}\` for now` : "wait for the next run"}.`);
+  }
   if (pins.length === 0 || behind.length === 0) {
-    const waitingForWebWindow = webWindowed && pins.some((pin) =>
-      pin.follows === "web" &&
+    const waiting = ["web", "core"].filter((follows) => (follows === "web" ? webWindowed : coreWindowed) && pins.some((pin) =>
+      pin.follows === follows &&
       pin.kind !== "workflow-tag" &&
       !pin.stylesheet &&
       !pin.squircles &&
-      isBehind(pin, releases.web) &&
+      isBehind(pin, releases[follows]) &&
       !behind.includes(pin),
-    );
-    // The pull request itself may be what brought the base up to date. One that brings nothing main lacks is closed even
-    // while a web release waits for its window: that release opens its own.
+    ));
+    const hosts = result.pins.flatMap((pin) => (pin.hostCases ?? []).map(({ file, tag }) => `\`${file}\` is still at ${/^v?\d/.test(tag) ? `\`${tag}\`` : tag} while the rest is at \`${pin.latest}\`: update the app host to pass the newer cases, then move them together.`));
+    // The pull request itself may be what brought the base up to date. Close it even while releases wait for their window.
     if (existingPr && (await gh.get(`repos/${repo}/pulls/${existingPr.number}`)).state === "open") {
-      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: unreleased.length ? `This pull request is no longer needed. ${appleNote}` : waitingForWebWindow ? `This repository already has everything this pull request brings, so it is no longer needed. ${NAMES.web} ${releases.web.tag} comes in a new one at the next update window.` : "This repository is already on the newest releases, so this pull request is no longer needed." });
+      const waits = pins.filter((pin) => (pin.follows === "apple" ? appleNote : REGISTRIES[pin.kind]) && isBehind(pin, releases[pin.follows]));
+      if (waits.length && (await bringsMore(waits, pins, (await readPins(gh, repo, existingPr.head.sha)).pins, appleHas))) return { ...result, state: "skipped", reason: [...waitNotes, ...hosts].join(" "), pr: leftOpen };
+      const why = unreleased.length ? "This pull request is no longer needed." : waiting.length || waitNotes.length ? "This repository already has everything this pull request brings, so it is no longer needed." : "This repository is already on the newest releases, so this pull request is no longer needed.";
+      const later = waiting.length ? [`${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} ${waiting.length > 1 ? "come" : "comes"} in a new one at the next update window.`] : [];
+      await gh.post(`repos/${repo}/issues/${existingPr.number}/comments`, { body: [why, ...later, ...waitNotes].join(" ") });
       await gh.patch(`repos/${repo}/pulls/${existingPr.number}`, { state: "closed" });
     }
-    if (waitingForWebWindow) return { ...result, state: "scheduled", reason: `${NAMES.web} ${releases.web.tag} will be picked up at the next 12-hour window.${appleNote ? ` ${appleNote}` : ""}`, pr: null };
-    if (unreleased.length) return { ...result, state: "skipped", reason: appleNote, pr: null };
-    return { ...result, state: pins.length === 0 ? "no-pins" : "current", pr: null };
+    if (waiting.length) return { ...result, state: "scheduled", reason: [`${waiting.map((follows) => `${NAMES[follows]} ${releases[follows].tag}`).join(" and ")} will be picked up at the next 12-hour window.`, ...waitNotes, ...hosts].join(" "), pr: null };
+    if (waitNotes.length) return { ...result, state: "skipped", reason: [...waitNotes, ...hosts].join(" "), pr: null };
+    return { ...result, state: pins.length === 0 ? "no-pins" : "current", ...(hosts.length ? { reason: hosts.join(" ") } : {}), pr: null };
   }
   // Each file's pins apply in turn to its text, so two pins in one file (two vendored sources) both land.
   const files = {};
-  const notes = appleNote ? [appleNote] : [];
+  const notes = [...waitNotes];
   // The Ouro check rules the release adds to a check the app vendors, which the body lists under their own heading, after the notes.
   const checkRules = [];
   const heldPins = new Set();
@@ -902,7 +1081,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     checkRules.push(...(update.checkRules ?? []));
   }
   // Every pin held back: nothing to propose, not even what the repository's rules ask of a change.
-  if (heldPins.size === behind.length) return { ...result, state: "skipped", reason: [...new Set(notes)].join(" "), pr: null };
+  if (heldPins.size === behind.length) return { ...result, state: "skipped", reason: [...new Set(notes)].join(" "), pr: leftOpen };
   behind = behind.filter((pin) => !heldPins.has(pin));
   // A new ouro-actions generator generates the projections again, as the repository runs generate (ouro-ui-core#123).
   const generated = await regenerate(files, ctx);
@@ -919,7 +1098,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const held = [...new Set([...Object.keys(files), ...behind.map((pin) => pin.file)].filter(inWorkflows))].sort();
   for (const path of held) delete files[path];
   if (held.length) notes.push(workflowNote(held));
-  if (behind.every((pin) => inWorkflows(pin.file))) return { ...result, state: "skipped", reason: workflowNote(held), pr: null };
+  if (behind.every((pin) => inWorkflows(pin.file))) return { ...result, state: "skipped", reason: [...waitNotes, workflowNote(held)].join(" "), pr: leftOpen };
   const shown = behind.filter((pin) => !inWorkflows(pin.file));
   const repairTags = [...new Set(shown.map((pin) => releaseForPin(pin).tag))].join(" and ");
   const name = shown.every((pin) => pin.squircles) ? `Draw squircles in WebKit with ${NAMES.web} ${repairTags}` : shown.every((pin) => pin.stylesheet || pin.squircles) ? `Update the stylesheet to ${NAMES.web} ${repairTags}` : title(shown, targetReleases);
@@ -957,10 +1136,10 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   // Two pins that vendor the same generator say the same thing once.
   notes.splice(0, notes.length, ...new Set(notes));
   // Every updater held back (a set that moves together or not at all): there is nothing to propose, and the notes say why.
-  if (Object.keys(files).length === 0) return { ...result, state: "skipped", reason: notes.join(" "), pr: null };
+  if (Object.keys(files).length === 0) return { ...result, state: "skipped", reason: notes.join(" "), pr: leftOpen };
   // Ouro UI's bar for the agents working here rides along in AGENTS.md, between markers (agents.mjs).
   if (!isIgnored(rules, AGENTS_PATH)) {
-    const agents = await agentsBar(read);
+    const agents = await agentsBar(read, info.owner.login);
     Object.assign(files, agents.files);
     notes.push(...agents.notes);
   }
@@ -1031,7 +1210,7 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
   const commit = await commitFiles(gh, repo, head, treeSha, files, `${name}\n\n${moves}`, existing);
   // Auto-merge left on from the last push lets a merge queue take the pull request in the same second as this push,
   // and GitHub then started no \`pull_request\` checks for it (ourostack/m365crawl#366, 07:45Z). It is turned off
-  // before the push and on again after it, as for a new pull request.
+  // before the push, and land.mjs lands the pull request once the new commit's checks have passed.
   const disarmed = (commit.changed || manualPackages) && existing && existingPr?.auto_merge ? await disarm(gh, existingPr) : false;
   if (manualPackages && existingPr?.auto_merge && !disarmed) throw new Error(`#${existingPr.number} needs a package update and GitHub would not turn off auto-merge`);
   if (commit.changed) {
@@ -1049,14 +1228,12 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
       if (error.status === 403 && /not accessible by integration/i.test(error.message)) {
         const tip = (await gh.get(`repos/${repo}/git/ref/heads/${encodeURIComponent(base)}`)).object.sha;
         if (tip !== head) {
-          if (disarmed && !review && !manualPackages) await autoMerge(gh, existingPr, moves);
           throw new MovedBase(`${base} moved from ${head} to ${tip}`, { cause: error });
         }
       }
       // GitHub keeps the branch of a pull request in a merge queue as it is: the queued update merges, or leaves the
       // queue, and the next run brings it up to date (ourostack/ouro-ui#1809).
       if (!(existing && existingPr && error.status === 422 && /merge queue/i.test(error.message))) throw error;
-      if (disarmed && !review && !manualPackages) await autoMerge(gh, existingPr, moves);
       return { ...result, state: "pr", pr: { number: existingPr.number, url: existingPr.html_url, title: existingPr.title, autoMerge: Boolean(existingPr.auto_merge), note: "in the merge queue, so left as it is until it merges or leaves the queue", pushed: false } };
     }
   }
@@ -1128,8 +1305,10 @@ async function keepRepoOnce(gh, repo, releases, sources, { dryRun = false, now =
     return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note, pushed: commit.changed, review: team, ...(fullRun ? { fullRun } : {}) } };
   }
   if (manualPackages) return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: false, note: "package update needed", pushed: commit.changed } };
-  const merge = leftOff ? { on: false, note: "someone turned it off" } : await autoMerge(gh, pr, moves);
-  return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: merge.on, note: merge.note, pushed: commit.changed, ...(fullRun ? { fullRun } : {}) } };
+  // Auto-merge waits only for required checks, so it stays off here and land.mjs lands the update (#7772).
+  const on = Boolean(pr.auto_merge) && !disarmed;
+  const note = leftOff ? "someone turned it off" : on ? null : "it lands once every check has passed";
+  return { ...result, state: "pr", pr: { number: pr.number, url: pr.html_url, title: name, autoMerge: on, note, pushed: commit.changed, ...(fullRun ? { fullRun } : {}) } };
 }
 
 /**
@@ -1195,7 +1374,7 @@ export function privateReason(error, fullName) {
     // not JSON: the body is the message
   }
   const route = path.replace(/^repos\/[^/]+\/[^/]+/, "repos/<repo>").split("/").slice(0, 3).join("/");
-  const word = (value) => new RegExp(`(?<![\\w.-])${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`, "gi");
+  const word = (value) => new RegExp(`(?<![\\w.-])${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:\\.git)?(?![\\w-]|\\.\\w)`, "gi");
   const hidden = text.replace(word(fullName), "<repo>").replace(word(name), "<repo>").replace(word(owner), "<owner>");
   return `${method} ${route}: ${status} ${hidden.slice(0, 200)}`;
 }
@@ -1211,7 +1390,7 @@ export function publicView(report) {
     privateRepos: report.repos.length - shown.length,
     repos: shown
       .filter((repo) => repo.state !== "no-pins")
-      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind, waiting }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind, ...(waiting ? { waiting } : {}) })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
+      .map((repo) => ({ repo: repo.repo, state: repo.state, pins: repo.pins.map(({ file, follows, current, label, latest, behind, waiting, hostCases }) => ({ file, follows, current, ...(label ? { label } : {}), latest, behind, ...(waiting ? { waiting } : {}), ...(hostCases ? { hostCases } : {}) })), pr: repo.pr ? { number: repo.pr.number, url: repo.pr.url } : null }))
       .sort((a, b) => a.repo.localeCompare(b.repo)),
   };
 }
@@ -1224,7 +1403,7 @@ export function parseEarlyRepositories(value = "") {
   return [...new Set(repos.map((repo) => repo.toLowerCase()))];
 }
 
-export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log } = {}) {
+export async function main(argv = process.argv.slice(2), env = process.env, { makeGitHub = createGitHub, log = console.log, land = landAll } = {}) {
   const args = { out: null, only: null, early: "", dryRun: false };
   for (let index = 0; index < argv.length; index += 1) {
     if (argv[index] === "--out") args.out = resolve(argv[++index]);
@@ -1248,15 +1427,19 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
     const releases = await latestReleases(gh);
     const sources = createSources(gh);
     let failed = 0;
+    const opened = [];
     for (const repo of args.only) {
       try {
         const kept = await keepRepo(gh, repo, releases, sources, { log, early: early.some((name) => name.toLowerCase() === repo.toLowerCase()) });
         log(`${repo}: ${kept.state}${kept.reason ? `: ${kept.reason}` : ""}${kept.pr ? ` ${kept.pr.url}${kept.pr.edited ? ` (${kept.pr.note})` : kept.pr.autoMerge ? " (auto-merge on)" : ` (auto-merge off: ${kept.pr.note})`}` : ""}`);
+        if (kept.pr) opened.push({ full_name: repo, private: false });
       } catch (error) {
         failed += 1;
         log(`${repo}: failed: ${error.message}`);
       }
     }
+    // No other run looks at a repository without the app, so this one waits for the checks and lands the update itself.
+    if (opened.length) failed += (await land([{ gh, repos: opened }], gh, { log, explain: true })).length;
     return failed ? 1 : 0;
   }
   if (args.dryRun) {

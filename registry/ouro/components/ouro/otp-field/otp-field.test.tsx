@@ -39,13 +39,15 @@ async function render(node: ReactNode) {
 const describedBy = (element: Element) => (element.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
 const valueOf = (slots: HTMLInputElement[]) => slots.map((slot) => slot.value).join("");
 
-/** Pastes text into an element, as the system paste does. */
+/** Pastes text into an element, as the system paste does. False when the page handled it, so the browser adds nothing. */
 async function paste(target: HTMLElement, text: string) {
+  let unhandled = true;
   const data = new DataTransfer();
   data.setData("text/plain", text);
   await act(async () => {
-    target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    unhandled = target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   });
+  return unhandled;
 }
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -136,6 +138,50 @@ describe("OtpField", () => {
     expect(onValueComplete).toHaveBeenCalledWith("123456");
   });
 
+  it("puts a whole code pasted into any slot in place of the old one, and part of one where it was pasted", async () => {
+    const onValueChange = vi.fn();
+    const onValueComplete = vi.fn();
+    const { slots } = await render(<OtpField label="Code" defaultValue="111111" onValueChange={onValueChange} onValueComplete={onValueComplete} />);
+    slots[5]!.focus();
+    await paste(slots[5]!, "Your code: 654-321");
+    expect(valueOf(slots)).toBe("654321");
+    expect(onValueChange.mock.calls).toEqual([["654321"]]);
+    expect(onValueComplete.mock.calls).toEqual([["654321"]]);
+    slots[4]!.focus();
+    await paste(slots[4]!, "98");
+    expect(valueOf(slots)).toBe("654398");
+    slots[2]!.focus();
+    await paste(slots[2]!, "ends in 77");
+    expect(valueOf(slots)).toBe("657798");
+  });
+
+  it.each([["alpha", "ab-cd-ef", "abcdef"], ["alphanumeric", "a1-b2-c3", "a1b2c3"]] as const)("puts a whole %s code pasted into the last slot in place of the old one", async (validationType, text, code) => {
+    const { slots } = await render(<OtpField label="Code" validationType={validationType} defaultValue="zzzzzz" />);
+    slots[5]!.focus();
+    await paste(slots[5]!, text);
+    expect(valueOf(slots)).toBe(code);
+  });
+
+  it("lets the page around it hear one paste, already handled, for a whole code pasted into any slot", async () => {
+    const heard = vi.fn();
+    const { slots } = await render(<div onPaste={(event) => heard(event.nativeEvent.defaultPrevented)}><OtpField label="Code" /></div>);
+    slots[3]!.focus();
+    expect(await paste(slots[3]!, "654321")).toBe(false);
+    expect(heard.mock.calls).toEqual([[true]]);
+  });
+
+  it("leaves a word that is still being composed alone, however long", async () => {
+    const onValueChange = vi.fn();
+    const { slots } = await render(<OtpField label="Code" onValueChange={onValueChange} />);
+    await act(async () => slots[2]!.focus());
+    await act(async () => { slots[2]!.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slots[2], "654321");
+      slots[2]!.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertCompositionText", data: "654321", isComposing: true }));
+    });
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
   it("takes a whole code that iOS autofill writes into the first slot", async () => {
     const onValueComplete = vi.fn();
     const { slots } = await render(<OtpField label="Code" onValueComplete={onValueComplete} />);
@@ -147,6 +193,20 @@ describe("OtpField", () => {
     });
     expect(valueOf(slots)).toBe("123456");
     expect(onValueComplete).toHaveBeenCalledWith("123456");
+  });
+
+  it.each(["654321", null])("takes a whole code a keyboard's suggestion writes into any slot in place of the old one: event data %s", async (data) => {
+    const onValueChange = vi.fn();
+    const onValueComplete = vi.fn();
+    const { slots } = await render(<OtpField label="Code" defaultValue="12" onValueChange={onValueChange} onValueComplete={onValueComplete} />);
+    await act(async () => slots[2]!.focus());
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(slots[2], "654321");
+      slots[2]!.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data }));
+    });
+    expect(valueOf(slots)).toBe("654321");
+    expect(onValueChange.mock.calls).toEqual([["654321"]]);
+    expect(onValueComplete.mock.calls).toEqual([["654321"]]);
   });
 
   it("steps back across slots with Backspace from an empty slot", async () => {

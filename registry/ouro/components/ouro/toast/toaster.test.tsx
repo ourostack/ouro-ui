@@ -2122,6 +2122,20 @@ describe("Toaster avoid", () => {
     await until(() => Math.round(item.getBoundingClientRect().bottom), resting);
   });
 
+  it("stays above the footer at the bottom of an app's page on its own, and not above one that scrolls with the page", async () => {
+    await page.viewport(390, 800);
+    const footer = document.createElement("div");
+    footer.setAttribute("data-slot", "ouro-screen-page-footer");
+    footer.style.cssText = "position: fixed; inset-inline: 0; bottom: 0; height: 60px";
+    document.body.append(footer);
+    mounted.push(footer);
+    await render(<Toaster />);
+    const item = await show("Recording saved", { duration: Infinity });
+    await until(() => above(item, footer), 8);
+    footer.setAttribute("data-scrolls", "");
+    await until(() => above(item, footer) < 0, true);
+  });
+
   it("stays lifted above a text field with keyboard focus while its toast slides in", async () => {
     await page.viewport(800, 760);
     const field = document.createElement("input");

@@ -4,7 +4,7 @@ import { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIss
 import { findImageFades } from "@/registry/ouro/check/fade-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findSizeIssues } from "@/registry/ouro/check/size-check";
-import { server } from "vitest/browser";
+import { page, server } from "vitest/browser";
 
 // Ouro check's in-page side (ouro-check), in a real browser: for each rule a page that fails it and one that passes,
 // and the opt-outs. scripts/check.test.mjs runs the whole check on fixture pages in Chromium.
@@ -823,6 +823,11 @@ describe("findSizeIssues: narrow-text", () => {
     expect(narrow(await findSizeIssues())).toEqual([]);
   });
 
+  it("passes a max-width wider than the space offered to the text", async () => {
+    render(`<section style="width:1200px"><p style="max-width:1500px">${LONG} ${LONG}</p></section>`);
+    expect(narrow(await findSizeIssues())).toEqual([]);
+  });
+
   it("passes what is narrow by its layout or a container, not by a max-width on the text: sidebars, grids, cards, cells, centred and one-line text", async () => {
     render(`
       <section style="width:1200px">
@@ -836,8 +841,110 @@ describe("findSizeIssues: narrow-text", () => {
         <aside style="width:300px"><p>${LONG}</p></aside>
       </section>
       <div style="max-width:46rem"><div style="display:flex"><p>${LONG}</p></div></div>
-      <main style="max-width:46rem"><p>${LONG} ${LONG}</p></main>`);
+      <main style="max-width:46rem"><p>${LONG}</p></main>`);
     expect(narrow(await findSizeIssues())).toEqual([]);
+  });
+
+  describe("the page's own column", () => {
+    const filled = async (width: number, run: () => Promise<void>) => {
+      const before = [window.innerWidth, window.innerHeight] as const;
+      await page.viewport(width, 900);
+      try {
+        await run();
+      } finally {
+        await page.viewport(...before);
+      }
+    };
+    const column = (style: string, css = "") =>
+      `<div style="margin-inline:calc(50% - 50vw)"><style>:root{--page: 44rem} .col{margin-inline:auto} ${css}</style><main class="col" style="${style}"><h1>Privacy</h1><img alt="" width="40" height="40"><p>${LONG} ${LONG}</p><p>${LONG}</p></main></div>`;
+
+    it("finds one that takes under three fifths of the window with nothing beside it, whatever it holds, and names the variable that sets it", async () => {
+      await filled(1440, async () => {
+        render(column("", ".col { max-width: calc(var(--page, 72rem) + 2rem) }"));
+        host.style.width = "auto";
+        const issues = narrow(await findSizeIssues());
+        expect(issues.map(({ element }) => element)).toEqual(["main.col (the page's column)"]);
+        expect(issues[0]!.detail).toBe("The page's words sit in a 736px column on a 1440px window, leaving the rest empty at every line. Let the page use the window: widen or remove `--page: 44rem`, read by `.col { max-width: calc(var(--page, 72rem) + 2rem) }`, and lay the page out for the width with columns, pictures or bands.");
+        host.innerHTML = column("width:44rem");
+        expect(narrow(await findSizeIssues())[0]!.detail).toContain("widen or remove `style=\"width: 44rem\" on main.col`");
+      });
+    });
+
+    it("judges the words' own width, inside the column's padding, and names the padding when that is what holds them", async () => {
+      await filled(1440, async () => {
+        // ouro-page's shape: a 48rem column in a box 4rem wider on each side, which alone is over three fifths.
+        render(column("box-sizing:border-box;padding-inline:4rem;max-width:56rem"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())[0]!.detail).toContain("sit in a 768px column on a 1440px window");
+        host.innerHTML = column("", ".col { padding-inline: 23rem }");
+        expect(narrow(await findSizeIssues())[0]!.detail).toMatch(/704px column.*cut or remove `\.col \{ padding-inline: 23rem \}`/);
+        host.innerHTML = column("padding:0 23rem");
+        expect(narrow(await findSizeIssues())[0]!.detail).toMatch(/704px column/);
+      });
+    });
+
+    it("names computed inline padding when only a reset is found or its stylesheet cannot be read", async () => {
+      await filled(1440, async () => {
+        render(column("", ".col { padding-left: 23rem; padding-right: 23rem }"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())[0]!.detail).toContain("cut or remove `padding-inline: 368px on main.col`");
+        const sheets = vi.spyOn(document, "styleSheets", "get").mockReturnValue([] as unknown as StyleSheetList);
+        try {
+          expect(narrow(await findSizeIssues())[0]!.detail).toContain("cut or remove `padding-inline: 368px on main.col`");
+        } finally {
+          sheets.mockRestore();
+        }
+      });
+    });
+
+    it("leaves page header and footer columns alone but judges a header inside an article", async () => {
+      await filled(1440, async () => {
+        const content = `<p>${LONG} ${LONG}</p><p>${LONG}</p>`;
+        render(`<div style="margin-inline:calc(50% - 50vw)"><header style="width:44rem">${content}</header></div>`);
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><footer style="width:44rem">${content}</footer></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><article><header style="width:44rem">${content}</header></article></div>`;
+        expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["header (the page's column)"]);
+      });
+    });
+
+    it("takes a measure declared on one paragraph as that paragraph's, not the column's", async () => {
+      await filled(1440, async () => {
+        render(column("max-width:44rem").replace("<p>", "<p data-ouro-measure>"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["main.col (the page's column)"]);
+      });
+    });
+
+    it("finds a narrow page column with an overlapping sibling", async () => {
+      await filled(1440, async () => {
+        render(`<div style="margin-inline:calc(50% - 50vw);position:relative"><main style="width:44rem;margin-inline:auto"><p>${LONG} ${LONG}</p><p>${LONG}</p></main><div style="position:absolute;left:400px;top:0;width:40px;height:40px">Mark</div></div>`);
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues()).map(({ element }) => element)).toEqual(["main (the page's column)"]);
+      });
+    });
+
+    it("passes a wide column, one declared as a measure, a short page, a narrow window and one with something beside it", async () => {
+      await filled(1440, async () => {
+        render(column("max-width:72rem"));
+        host.style.width = "auto";
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = column("max-width:44rem").replace("<main", "<main data-ouro-measure");
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><main style="max-width:44rem"><p>${LONG}</p></main></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw);display:flex"><main style="width:44rem"><p>${LONG} ${LONG}</p><p>${LONG}</p></main><div style="flex:1">A picture</div></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
+        host.innerHTML = `<div style="margin-inline:calc(50% - 50vw)"><header style="width:44rem"><p>${LONG} ${LONG}</p><p>${LONG}</p></header></div>`;
+        expect(narrow(await findSizeIssues())).toEqual([]);
+      });
+      await filled(800, async () => {
+        host.innerHTML = column("max-width:20rem");
+        expect(narrow(await findSizeIssues())).toEqual([]);
+      });
+    });
   });
 });
 
@@ -879,6 +986,16 @@ describe("findOverlaps", () => {
     expect(all.length).toBeLessThanOrEqual(1);
     expect(findOverlaps({ maxSteps: 1 })).toEqual([]);
     expect(scrollY).toBe(0);
+  });
+
+  it("passes text scrolled under a sticky bar whose solid fill is on a box in it, and finds text under one with no solid fill", () => {
+    const bar = (fill: string, text: string) => `
+      <section style="position:relative">
+        <div style="position:sticky;top:0;z-index:1"><div style="${fill}"><h2 style="margin:0;font-size:16px;line-height:20px">${text}</h2></div></div>
+        <p style="margin:-20px 0 0;line-height:20px">Scrolled under it</p>
+      </section>`;
+    render(bar("background:white", "Solid") + bar("background:rgba(255,255,255,0.5)", "See-through") + bar("", "No fill"));
+    expect(findOverlaps().map((issue) => issue.element)).toEqual(['h2 "See-through" × p "Scrolled under it"', 'h2 "No fill" × p "Scrolled under it"']);
   });
 
   it("leaves out the part of a picture a clipping box cuts away, and a label on an opaque backing of its own, but not one on a see-through backing", async () => {
@@ -956,6 +1073,15 @@ describe("findOverlaps", () => {
       'p "Under a badge" × span "99+"',
       'p "Under a clear panel" × div "A clear panel"',
     ]);
+  });
+
+  it("passes text under a sticky bar whose fill is on a box directly in it, but not under a see-through, unpainted or smaller one, nor text that collides in the bar", async () => {
+    const under = (bar: string) => `<div style="position:relative;width:200px;height:40px"><div style="position:sticky;top:0;z-index:1;height:40px">${bar}</div><p style="position:absolute;top:0;margin:0;line-height:20px">Under</p></div>`;
+    const bar = (words: string, style: string) => `<header style="height:40px;line-height:20px;${style}">${words}</header>`;
+    const layer = (words: string, style: string) => `<div style="position:absolute;inset:0;background:white;${style}"></div><b style="position:relative;line-height:20px">${words}</b>`;
+    const collides = `<div style="position:sticky;top:0;width:200px"><header style="position:relative;background:white;height:40px;line-height:20px"><b style="position:absolute;top:0;left:0">Title</b><i style="position:absolute;top:0;left:0">Count</i></header></div>`;
+    render(under(bar("Opaque", "background:white")) + under(bar("Faint", "background:rgba(255,255,255,0.5)")) + under(bar("Unfilled", "")) + under(bar("Narrow", "background:white;width:100px")) + under(bar("Short", "background:white;height:20px")) + under(layer("Clear", "opacity:0")) + under(layer("Gone", "visibility:hidden")) + collides);
+    expect(findOverlaps().map((issue) => issue.element)).toEqual(['header "Faint" × p "Under"', 'header "Unfilled" × p "Under"', 'header "Narrow" × p "Under"', 'header "Short" × p "Under"', 'b "Clear" × p "Under"', 'b "Gone" × p "Under"', 'b "Title" × i "Count"']);
   });
 
   it("passes text of one block, nested blocks, different sections, covered rows, hidden, clipped and allowed text", async () => {

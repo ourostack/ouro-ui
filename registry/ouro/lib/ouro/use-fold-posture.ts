@@ -5,7 +5,7 @@ import type { OuroFoldHinge, OuroFoldPosture, OuroFoldRegion, OuroFoldRules } fr
 import { resolveFoldPosture } from "@/registry/ouro/lib/ouro/fold-posture";
 
 export type { OuroFoldHostInput };
-export { FOLD_INPUT_EVENT, foldInputFromSegments, isFoldHostInput, useFoldHostInput, useFoldPosture, useViewportSegments };
+export { FOLD_INPUT_EVENT, foldInputFromSegments, isFoldHostInput, useFoldHostInput, useFoldPosture, useViewportSegments, useViewportSize };
 
 /** What a native host (Apple's `OuroFoldReader`, Android's WindowManager) reports about the fold. */
 type OuroFoldHostInput = { hinge: OuroFoldHinge; regions: OuroFoldRegion[] };
@@ -43,30 +43,46 @@ function isFoldHostInput(value: unknown): value is OuroFoldHostInput {
   return isFoldHinge(hinge) && Array.isArray(regions) && regions.every(isFoldRegion);
 }
 
-/** A segment from `window.visualViewport`'s `segments`, read down to the position and size {@link foldInputFromSegments} needs. */
+/** A segment from `window.viewport.segments`, read down to the position and size {@link foldInputFromSegments} needs. */
 type OuroViewportSegment = { x: number; y: number; width: number; height: number };
 
-/** `visualViewport` with the Viewport Segments API's `segments`, which the DOM lib types don't carry yet. */
-type OuroVisualViewportWithSegments = VisualViewport & { segments?: readonly DOMRectReadOnly[] };
+/** The Viewport Segments API's `window.viewport`, which the DOM lib types don't carry yet. Its `segments` is `null` in a frame. */
+type OuroWindowWithViewport = Window & { viewport?: { readonly segments: readonly DOMRectReadOnly[] | null } };
 
-let lastRawSegments: readonly DOMRectReadOnly[] | undefined;
+/**
+ * The media features that change with the segments, one for each way a screen folds.
+ *
+ * @claim "one for each way a screen folds" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSegments > reads the segments again when %s changes, with no resize, until it unmounts)
+ */
+const segmentQueries = ["(horizontal-viewport-segments: 2)", "(vertical-viewport-segments: 2)"];
+
 let lastReadSegments: readonly OuroViewportSegment[] | undefined;
+
+function sameSegment(a: OuroViewportSegment, b: OuroViewportSegment): boolean {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+}
 
 function readViewportSegments(): readonly OuroViewportSegment[] | undefined {
   // Stryker disable next-line ConditionalExpression,StringLiteral: every test runs in a browser-like environment
   // with window defined; only a real server, which has no window to read a viewport from, takes this branch.
   /* istanbul ignore if @preserve -- server only, which has no window to read a viewport from */
   if (typeof window === "undefined") return undefined;
-  const viewport = window.visualViewport as OuroVisualViewportWithSegments | null;
-  const raw = viewport?.segments;
-  // useSyncExternalStore requires a cached snapshot: mapping the browser's segments on every read would return a
-  // new array every call, even when the browser's own array hasn't changed, and React treats that as an infinite
-  // loop. Map again only once the browser's array reference itself changes.
-  if (raw !== lastRawSegments) {
-    lastRawSegments = raw;
-    lastReadSegments = raw?.map((segment) => ({ x: segment.x, y: segment.y, width: segment.width, height: segment.height }));
-  }
+  const read = (window as OuroWindowWithViewport).viewport?.segments?.map(({ x, y, width, height }) => ({ x, y, width, height }));
+  // The browser may answer each read with a new array, and useSyncExternalStore takes a new array for a change:
+  // keep the last one while it says the same.
+  const last = lastReadSegments;
+  const same = last !== undefined && last.length === read?.length && last.every((segment, index) => sameSegment(segment, read[index]!));
+  if (!same) lastReadSegments = read;
   return lastReadSegments;
+}
+
+function subscribeResize(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  window.visualViewport?.addEventListener("resize", onChange);
+  return () => {
+    window.removeEventListener("resize", onChange);
+    window.visualViewport?.removeEventListener("resize", onChange);
+  };
 }
 
 function subscribeViewportSegments(onChange: () => void) {
@@ -74,17 +90,23 @@ function subscribeViewportSegments(onChange: () => void) {
   // with window defined; only a real server, which has no window to subscribe on, takes this branch.
   /* istanbul ignore if @preserve -- server only, which has no window to subscribe on */
   if (typeof window === "undefined") return () => {};
-  const viewport = window.visualViewport;
-  if (viewport === null) return () => {};
-  viewport.addEventListener("resize", onChange);
-  return () => viewport.removeEventListener("resize", onChange);
+  if ((window as OuroWindowWithViewport).viewport === undefined) return () => {};
+  // Bending a flat screen splits the page without resizing it: the media queries report that. An on-screen keyboard
+  // shortens the segments without resizing the window: the visual viewport's resize reports that.
+  const lists = segmentQueries.map((query) => window.matchMedia(query));
+  for (const list of lists) list.addEventListener("change", onChange);
+  const stopResize = subscribeResize(onChange);
+  return () => {
+    for (const list of lists) list.removeEventListener("change", onChange);
+    stopResize();
+  };
 }
 
 /**
- * Reads `window.visualViewport.segments`, redrawing as a fold changes the segments the browser reports. `undefined`
- * where the browser reports none: without a `visualViewport`, or with one that lacks `segments`.
+ * Reads `window.viewport.segments`, redrawing as a fold changes the segments the browser reports. `undefined`
+ * where the browser reports none: without the Viewport Segments API, or in a frame, where Chrome answers `null`.
  *
- * @claim "where the browser reports none" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSegments > reads undefined where the browser reports no segments) verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSegments > reads undefined, and subscribes to nothing, where the browser has no visualViewport)
+ * @claim "where the browser reports none" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSegments > reads undefined where the browser reports no segments) verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSegments > reads undefined where the browser has no window.viewport)
  *
  * @example
  * const segments = useViewportSegments();
@@ -103,15 +125,16 @@ function useViewportSegments(): readonly OuroViewportSegment[] | undefined {
 /**
  * Turns a pair of adjacent {@link OuroViewportSegment}s into the fold region between them, side by side (a
  * vertical, book-style fold) or stacked (a horizontal, tabletop-style fold). `null` for anything else: a lone
- * segment, more than a pair, or a pair that shares neither a row nor a column.
+ * segment, more than a pair, or a pair that shares neither a row nor a column. A fold side by side is at least
+ * `leastHeight` tall.
  */
-function foldRegionFromSegments(segments: readonly OuroViewportSegment[]): OuroFoldRegion | null {
+function foldRegionFromSegments(segments: readonly OuroViewportSegment[], leastHeight: number): OuroFoldRegion | null {
   if (segments.length !== 2) return null;
   const [first, second] = [...segments].sort((a, b) => a.x - b.x || a.y - b.y) as [OuroViewportSegment, OuroViewportSegment];
   const sameRow = Math.abs(first.y - second.y) < 1 && Math.abs(first.height - second.height) < 1 && second.x >= first.x + first.width;
   if (sameRow) {
     return {
-      frame: { x: first.x + first.width, y: first.y, width: second.x - (first.x + first.width), height: first.height },
+      frame: { x: first.x + first.width, y: first.y, width: second.x - (first.x + first.width), height: Math.max(first.height, leastHeight) },
       isActive: true,
     };
   }
@@ -126,17 +149,18 @@ function foldRegionFromSegments(segments: readonly OuroViewportSegment[]): OuroF
 }
 
 /**
- * Turns `window.visualViewport.segments` into an {@link OuroFoldHostInput}, the same shape a native host reports:
+ * Turns `window.viewport.segments` into an {@link OuroFoldHostInput}, the same shape a native host reports:
  * `{ kind: "fullyOpen" }` with the region between the pair of segments. `null` without a pair to fold between
  * (a lone segment, or a browser without the Viewport Segments API), so {@link useFoldPosture} falls back to the
- * native host's report.
+ * native host's report. Pass the container's height as `leastHeight`, so that two panes side by side stay two while an
+ * on-screen keyboard shortens the segments.
  *
  * @example
  * foldInputFromSegments([{ x: 0, y: 0, width: 400, height: 800 }, { x: 420, y: 0, width: 400, height: 800 }])
  */
-function foldInputFromSegments(segments: readonly OuroViewportSegment[] | undefined): OuroFoldHostInput | null {
+function foldInputFromSegments(segments: readonly OuroViewportSegment[] | undefined, leastHeight = 0): OuroFoldHostInput | null {
   if (segments === undefined) return null;
-  const region = foldRegionFromSegments(segments);
+  const region = foldRegionFromSegments(segments, leastHeight);
   return region === null ? null : { hinge: { kind: "fullyOpen" }, regions: [region] };
 }
 
@@ -182,22 +206,52 @@ function useFoldHostInput(): OuroFoldHostInput | null {
   );
 }
 
+const unzoomed: Partial<Record<string, number>> = {};
+
+/** The page's own side. WebKit shrinks `innerWidth` and `innerHeight` as a person zooms in, so a zoomed page keeps the side it had, until its root element says the page itself changed. */
+function readPageSide(side: "Width" | "Height"): number {
+  const root = document.documentElement[`client${side}`];
+  const key = `${side} ${root}`;
+  if ((window.visualViewport?.scale ?? 1) === 1) unzoomed[key] = window[`inner${side}`];
+  return unzoomed[key] ?? root;
+}
+
+/**
+ * The page's own size, for a {@link useFoldPosture} container that fills it. Use it rather than reading the size on
+ * `window`'s `resize`: an app's web view can start the page short of the screen's edges and then grow it, and that event
+ * can come before the page reads its new size. This listens to the visual viewport's `resize` as well. Zooming in leaves
+ * the size alone. Reads 0 by 0 on the server.
+ *
+ * @claim "that event can come before the page reads its new size" evidence/7739-duo-page-size.json verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atWindowResize)=382x644 verify:equals(evidence/7739-duo-page-size.json#shutLaunch.atEnd)=466x678
+ * @claim "listens to the visual viewport's `resize` as well" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > follows a page that grows with a resize on the %s alone, until it unmounts)
+ * @claim "Zooming in leaves the size alone" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > keeps its size while a person zooms in, and follows a page that changes meanwhile)
+ * @claim "Reads 0 by 0 on the server" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useViewportSize > reads 0 by 0 on the server)
+ *
+ * @example
+ * const posture = useFoldPosture(useViewportSize());
+ */
+function useViewportSize(): { width: number; height: number } {
+  const width = useSyncExternalStore(subscribeResize, () => readPageSide("Width"), () => 0);
+  const height = useSyncExternalStore(subscribeResize, () => readPageSide("Height"), () => 0);
+  return useMemo(() => ({ width, height }), [width, height]);
+}
+
 /**
  * Resolves a container's fold posture from its `size` and whatever fold input is available, calling
- * {@link resolveFoldPosture} again as that input changes. Reads `window.visualViewport.segments` first, where the
+ * {@link resolveFoldPosture} again as that input changes. Reads `window.viewport.segments` first, where the
  * browser reports one; otherwise falls back to whatever a native host has reported over {@link FOLD_INPUT_EVENT}.
  * Reads as `{ kind: "single" }` until either reports a fold: a plain browser tab, with no segments and outside a
- * host bridge, stays in that posture.
+ * host bridge, stays in that posture. For a container that fills the page, pass {@link useViewportSize}'s size.
  *
  * @claim "a plain browser tab, with no segments and outside a host bridge, stays in that posture" registry/ouro/lib/ouro/use-fold-posture.test.tsx verify:testExists(registry/ouro/lib/ouro/use-fold-posture.test.tsx::useFoldPosture > resolves to single with no host input)
  *
  * @example
- * const posture = useFoldPosture({ width: 600, height: 800 });
+ * const posture = useFoldPosture(useViewportSize());
  */
 function useFoldPosture(size: { width: number; height: number }, rules?: OuroFoldRules): OuroFoldPosture {
   const segments = useViewportSegments();
   const hostInputValue = useFoldHostInput();
-  const input = foldInputFromSegments(segments) ?? hostInputValue;
+  const input = foldInputFromSegments(segments, size.height) ?? hostInputValue;
   return useMemo(
     () =>
       resolveFoldPosture(

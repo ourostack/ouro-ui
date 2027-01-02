@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CHECKBOX, CHECKED, CURRENT_PAGE, describeReadyFailure, firstMatch, HINT_ONLY_PREFIX, hintOnlyMiss, LINK, RADIO_CHECKED, inOneSentence, MARK, missedPhrase, nameAndRole, readRecords, readsBrowser, quietFor, readyForAction, saidInMiss, saysValue, speechTimeline, speechVerdict, spokenAfter, UNCHECKED, WATCH_LIMIT_SECONDS, withoutHints, withTimeline } from "../registry/ouro/e2e/screen-reader/phrases.ts";
+import { CHECKBOX, CHECKED, CURRENT_PAGE, describeReadyFailure, firstMatch, HINT_ONLY_PREFIX, hintOnlyMiss, LINK, RADIO_CHECKED, inOneSentence, MARK, missedPhrase, nameAndRole, namelessButton, namingOver, readRecords, readsBrowser, quietFor, readyForAction, saidInMiss, saysValue, speechTimeline, speechVerdict, spokenAfter, UNCHECKED, WATCH_LIMIT_SECONDS, withoutHints, withTimeline } from "../registry/ouro/e2e/screen-reader/phrases.ts";
 
 // The screen-reader specs' matchers (registry/ouro/e2e/screen-reader/phrases.ts), against phrases
 // VoiceOver and NVDA said in the lane's runs. A matcher takes one phrase at a time, without
@@ -313,7 +313,7 @@ test("a miss lists what VoiceOver said, so a wrong state it said fails instead o
   assert.equal(hint.some((phrase) => inOneSentence(phrase, CHECKED) || UNCHECKED.test(phrase)), false);
 });
 
-test("the describe fallback is the Checkbox and Checklist toggles' (#118), the Dialog opening's (#119) and the MenuBar's Tab to File (#3895) alone, once each", () => {
+test("the describe fallback is the Checkbox and Checklist toggles' (#118) and the Dialog opening's (#119) alone, once each", () => {
   const dir = join(import.meta.dirname, "../registry/ouro/e2e/screen-reader");
   const uses = Object.fromEntries(
     readdirSync(dir)
@@ -321,7 +321,7 @@ test("the describe fallback is the Checkbox and Checklist toggles' (#118), the D
       .map((file) => [file, (readFileSync(join(dir, file), "utf8").match(/heardOrDescribed\(/g) ?? []).length])
       .filter(([, count]) => count > 0),
   );
-  assert.deepEqual(uses, { "checkbox.sr.spec.ts": 1, "checklist.sr.spec.ts": 1, "dialog.sr.spec.ts": 1, "menu-bar.sr.spec.ts": 1 });
+  assert.deepEqual(uses, { "checkbox.sr.spec.ts": 1, "checklist.sr.spec.ts": 1, "dialog.sr.spec.ts": 1 });
   // The Menu's opening is only logged on macOS 15's VoiceOver, and must be read everywhere else (#1721).
   const menuSpec = readFileSync(join(dir, "menu.sr.spec.ts"), "utf8");
   assert.match(menuSpec, /if \(onOlderMacOS\(\)\) \{\n {4}await said\(sr, open,/);
@@ -343,13 +343,9 @@ test("the describe fallback is the Checkbox and Checklist toggles' (#118), the D
   // The Dialog's is its opening step, which describes the focus's container, not the closing one.
   assert.match(dialog, /heardOrDescribed\(sr, \(\) => page\.keyboard\.press\("Enter"\)[^\n]*from: "container"/);
   assert.doesNotMatch(checklist, /from: "container"/);
-  // The MenuBar's falls back for silence alone: a wrong announcement ("Edit") before a right description still fails (#3895).
+  // The MenuBar's control before the bar is there before VoiceOver enters the page: added later, VoiceOver missed File (#2148).
   const menuBar = readFileSync(join(dir, "menu-bar.sr.spec.ts"), "utf8");
-  assert.match(menuBar, /finding: "ourostack\/ouro-ui#3895", silentOnly: true/);
-  const helpers = readFileSync(join(dir, "screen-reader.ts"), "utf8");
-  assert.match(helpers, /if \(silentOnly && saidInMiss\(error\.message\)\.length > 0\) throw error;/);
-  assert.deepEqual(saidInMiss('[sr] no utterance matched "File"; heard: "Edit"'), ["Edit"]);
-  assert.deepEqual(saidInMiss('[sr] no utterance matched "File"; heard: nothing'), []);
+  assert.ok(menuBar.indexOf("bar.before(before)") > 0 && menuBar.indexOf("bar.before(before)") < menuBar.indexOf("await startReading("));
   const guide = readFileSync(join(import.meta.dirname, "../docs/guides/screen-reader-lane.md"), "utf8");
   assert.match(guide, /ourostack\/ouro-ui#118/);
   assert.match(guide, /ourostack\/ouro-ui#119/);
@@ -413,6 +409,9 @@ test("a missed step falls back to describing the focus only when VoiceOver said 
   // Main's run 44579536643: only the hint of the radio button focus moved to.
   assert.deepEqual(hintOnlyMiss(miss('"You are currently on a selected radio button, 2 of 3."')), ["You are currently on a selected radio button, 2 of 3."]);
   assert.deepEqual(hintOnlyMiss(miss('"You are currently on a menu item. To choose this menu item, press Control-Option-Space." | "To exit this web area, press Control-Option-Shift-Up Arrow."')).length, 2);
+  // Composer's box on macOS 15, run 49215100718 (#3839).
+  assert.equal(hintOnlyMiss(miss('"actions available You are currently on a text area, inside of web content. To Show Writing Tools, press Control-Option-Command-Space first to bring up the action menu. To exit this web area, press Control-Option-Shift-Up Arrow."'))?.length, 1);
+  assert.equal(hintOnlyMiss(miss('"Message Mia edit text actions available You are currently on a text area."')), null);
   // Silence, a phrase that names something, and any other failure fail as they are.
   assert.equal(hintOnlyMiss(miss("nothing")), null);
   assert.equal(hintOnlyMiss(miss('"Light radio button, 1 of 3"')), null);
@@ -429,4 +428,30 @@ test("every VoiceOver step's heard falls back on a hint-only miss, with the step
   assert.match(heard, /\.catch\(\(\) => \{\n\s+throw error;/);
   assert.match(heard, /console\.log\(`\$\{HINT_ONLY_PREFIX\} /);
   assert.ok(HINT_ONLY_PREFIX.startsWith("[sr] finding:"));
+});
+
+test("a walk's step is over once VoiceOver goes on to its hint, or is quiet, and not at a hint left from the step before (#7816)", () => {
+  const over = (said, now) => namingOver(said.map(([phrase]) => phrase), said.map(([, at]) => at), { acted: 0, now });
+  const named = ["Duplicate menu item", 300];
+  const hint = ["You are currently on a menu item. To choose this menu item, press Control-Option-Space.", 1_200];
+  assert.equal(over([named], 1_100), false);
+  assert.equal(over([named, hint], 1_201), true);
+  assert.equal(over([named, ["Shortcuts available: 'Command+D' You are currently on a menu item.", 1_200]], 1_201), true);
+  assert.equal(over([named], 2_300), true);
+  // VoiceOver says a second name after the first, or loses its last phrase for a moment: the step goes on.
+  assert.equal(over([["Delete menu item (5 of 5)", 300], ["Share collapsed submenu (2 of 4)", 1_900]], 2_400), false);
+  assert.equal(over([named, ["missing value", 900]], 1_000), false);
+  // The hint of the step before starts just as this one acts: its name is still to come.
+  assert.equal(over([["To click this button, press Control-Option-Space.", 20]], 4_999), false);
+  assert.equal(over([["To click this button, press Control-Option-Space.", 20], named], 400), false);
+  // Nothing named at all: only that hint, a blank phrase, or no phrase.
+  assert.equal(over([["To click this button, press Control-Option-Space.", 20]], 5_000), true);
+  assert.equal(over([["missing value", 100]], 4_999), false);
+  assert.equal(over([], 4_999), false);
+  assert.equal(over([], 5_000), true);
+});
+
+test("a button VoiceOver gives no name is found among a walk's phrases, and a named one or a hint about a button is not", () => {
+  for (const nameless of ["button", "Button.", "no action available button", "button Share group", "end of menu. button"]) assert.equal(namelessButton(["Email menu item (2 of 2)", nameless]), nameless);
+  assert.equal(namelessButton(["Actions menu pop up button", "Email menu item (2 of 2)", "You are currently on a button. To click this button, press Control-Option-Space.", "end of menu"]), undefined);
 });

@@ -52,6 +52,20 @@ test("AX Feel's trips: refused, and repeated word for word, but not the same cal
   assert.deepEqual(firstCalls([call("look", {}, "empty", "x"), call("look", {}), call("other", {})]), { look: false, other: true });
 });
 
+test("a reply that hands the agent a sentence for the person is a trip, and one that gives it the facts isn't", () => {
+  const kinds = (text) => tripsOf([{ name: "upload", args: {}, outcome: "worked", code: null, text }]).map((trip) => trip.kind);
+  assert.deepEqual(kinds(JSON.stringify({ status: "ok", note: 'Tell the user: "Your photo is on its way to Nora."' })), ["handed words"]);
+  assert.deepEqual(kinds('Say to them "Your photo is on its way to Nora."'), ["handed words"]);
+  assert.deepEqual(kinds(JSON.stringify({ status: "ok", note: "The photo went to Nora at 14:05." })), []);
+  assert.deepEqual(kinds(JSON.stringify({ status: "ok", results: [{ snippet: 'Sam: tell them "we will be there by noon"' }] })), []);
+  // A command's two streams are read apart: a warning on one must not turn the other's JSON into prose.
+  const run = { name: "upload", args: [], outcome: "worked", code: null, run: true, text: "", said: [JSON.stringify({ error: { message: 'Tell the user: "Your photo is on its way."' } }), "warning: old config"] };
+  assert.deepEqual(tripsOf([run]).map((trip) => trip.kind), ["handed words"]);
+  const long = { name: "upload", args: {}, outcome: "worked", code: null, text: `${"The photo is large. ".repeat(40)}Tell the user: "Your photo is on its way."` };
+  const trial = () => ({ job: "look", model: "m", calls: [long], trips: tripsOf([long]), done: true, problems: [], answer: "" });
+  assert.equal(findingsOf("a", [trial(), trial()])[0].examples[0].got, 'Tell the user: "Your photo is on its way."');
+});
+
 test("the same trip in two trials is a finding with what was sent and what came back; in one trial it isn't, however often", () => {
   assert.deepEqual(findingsOf("jars", [trial({ calls: [call("look", { a: 1 }, "refused", "x"), call("look", { a: 2 }, "refused", "x"), call("look", { a: 3 })] })]), []);
   const [finding, ...rest] = findingsOf("jars", [refused(), refused(), trial()]);
@@ -292,6 +306,14 @@ test("going round a command is a trip only where the answer was first seen witho
   assert.deepEqual(kinds(shell("jars look | head", "x", run("x")), shell("jars look | wc", "1", run("x"))), []);
   assert.deepEqual(kinds(shell("timeout 1 jars look", "", run("", { code: "stopped" })), shell("timeout 1 jars look", "", run("", { code: "stopped" }))), []);
   assert.deepEqual(firstCalls([...shell("ls", "a"), run("x")]), { "jars look": true });
+});
+
+test("a look-up that finds nothing is a trip until the command has given the whole answer, and after that it's a check for more", () => {
+  const run = (text, outcome = "worked") => ({ name: "jars look", args: ["look", text], text, outcome, code: outcome === "worked" ? null : "x", run: true });
+  const score = (whole, calls) => tripsOf(calls, { tool: "jars", answer: /half full/, whole, job: "look" }).map((trip) => `${trip.kind} ${trip.index}`);
+  assert.deepEqual(score(true, [run("nothing matches", "empty"), run("half full"), run("nothing matches", "empty")]), ["empty 0"]);
+  assert.deepEqual(score(true, [run("half full"), run("no such flag", "refused")]), ["refused 1"], "a refusal is always a trip");
+  assert.deepEqual(score(false, [run("half full"), run("nothing matches", "empty")]), ["empty 1"], "part of the answer leaves the agent still looking");
 });
 
 const JARS = `#!/bin/sh

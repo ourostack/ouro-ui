@@ -479,25 +479,25 @@ export function conformanceShards(rendered, root = repoRoot) {
 /**
  * The install shards a reduced run needs, as the matrix's JSON list and its count: one per two shipped test files or specs
  * the install test runs for `components` (scripts/install-test.sh), at least one (its marker is what the gate counts) and
- * at most ten, a full run's. Shards past the files only boot a container to run nothing.
+ * at most thirteen, a full run's. Shards past the files only boot a container to run nothing.
  */
 export function installShards(components, root = repoRoot) {
   const files = foldersFor(components, root).reduce((total, folder) => {
     const dir = join(root, "registry/ouro/components/ouro", folder);
     return total + (existsSync(dir) ? readdirSync(dir).filter((name) => /\.test\.tsx?$/.test(name)).length : 0);
   }, 0) + e2eArgs(components, root).filter((path) => path.startsWith(e2eDir)).length;
-  const count = Math.min(10, Math.max(1, Math.ceil(files / 2)));
+  const count = Math.min(13, Math.max(1, Math.ceil(files / 2)));
   return { count, list: JSON.stringify(Array.from({ length: count }, (_, index) => index + 1)) };
 }
 
 /**
  * The browser shards a reduced run plans, as the matrix's JSON list and its count: twelve while it renders the stories of a
- * third of the component folders or fewer, else the eighteen a full run has. Every shard runs a slice of the same shared
+ * third of the component folders or fewer, else the twenty-two a full run has. Every shard runs a slice of the same shared
  * suites whatever it selected (vitestArgs), so a smaller share of folders means less to slice, and fewer containers boot.
  */
 export function browserShards(rendered, root = repoRoot) {
   const total = new Set(readFolders(root).keys()).size;
-  const count = foldersFor(rendered, root).length * 3 > total ? 18 : 12;
+  const count = foldersFor(rendered, root).length * 3 > total ? 22 : 12;
   return { count, list: JSON.stringify(Array.from({ length: count }, (_, index) => index + 1)) };
 }
 

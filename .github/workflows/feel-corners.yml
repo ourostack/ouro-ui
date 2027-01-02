@@ -4,13 +4,13 @@ name: Feel corners
 # squircleCorners()' fallback compared pixel by pixel with WebKit's own corner-shape. A story whose corners differ by more
 # pixels than its budget in feel/corners-known.json fails it; the report and the crops are in the job summary and the
 # `feel-corners-<scale>x-<n>` artifact. The `Feel corners` job passes when every scale passed, or when the plan found nothing the
-# measure reads in the change. It goes required the way a check goes workflow-first (contributing/ci.md): once main's runs
-# show it quiet, the main ruleset and .github/required-checks.json name `Feel corners`, and it runs on merge_group again. Until
-# then the queue doesn't wait for it, so a merge group's run was cancelled when the group merged and marked main's commit red. The real engine, the system's
+# measure reads in the change. In the merge queue that job alone runs and passes at once, because the pull request's own run
+# measured the change: a required check has to report there, and measuring again would hold the queue. The real engine, the system's
 # WKWebView, runs nightly in feel.yml. On a push to main a failure opens or comments on one "Feel corners failed on main"
 # issue (scripts/scheduled-failure.sh), so a regression that landed between pull requests shows.
 on:
   pull_request:
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -32,26 +32,77 @@ env:
 jobs:
   plan:
     name: Feel corners plan
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       run: ${{ steps.reach.outputs.run }}
     steps:
-      - if: github.event_name != 'workflow_dispatch'
+      # A checkout that stalls or fails is cleared and tried again, twice, with the steps ci.yml uses (#1765).
+      - id: checkout
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
         with:
           persist-credentials: false
           # A pull request's merge commit and the base it merges into, or a push and the commit before it.
           fetch-depth: 2
-      # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A dispatch and every push to main run it (a push's merge commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
+      - &checkout-stalled
+        name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 1 minute or failed; checking out once more (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and the base it merges into, or a push and the commit before it.
+          fetch-depth: 2
+      - &checkout-stalled-again
+        name: actions/checkout stalled again; clear it for a last try (#1765)
+        if: steps.checkout-again.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled again::Its fetch ran past 1 minute or failed; checking out a last time (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and the base it merges into, or a push and the commit before it.
+          fetch-depth: 2
+      # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A dispatch and every push to main run it (a push's merge commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read. So does a pull request into another branch: pointed at main later, which starts no run, it keeps this result and brings that branch's changes with it.
       - id: reach
         name: Can the change reach a corner?
         env:
           EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
         run: |
           case "$EVENT" in
             workflow_dispatch|push) echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
+          if [ "$BASE" != main ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           if ! changed=$(git diff --name-only HEAD^1 HEAD); then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           if printf '%s\n' "$changed" | grep -qE '^(registry/ouro/components/.*\.(tsx|ts|css)|registry/ouro/lib/ouro/.*|registry/ouro/theme/.*|app\.css|feel/.*|test/squircle-fallback\.ts|package\.json|pnpm-lock\.yaml|\.github/workflows/feel-corners\.yml)$'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -62,7 +113,7 @@ jobs:
   corners:
     name: Feel corners (${{ matrix.scale }}x${{ matrix.shard != '1/1' && format(', {0}', matrix.shard) || '' }})
     needs: [plan]
-    if: ${{ needs.plan.outputs.run == 'true' }}
+    if: github.event_name != 'merge_group' && needs.plan.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -79,13 +130,43 @@ jobs:
           - scale: 3
             shard: 2/2
     container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A checkout that stalls or fails is cleared and tried again, twice, with the steps ci.yml uses (#1765).
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+      - *checkout-stalled-again
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -114,15 +195,17 @@ jobs:
     name: Feel corners
     needs: [plan, corners]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - name: Every scale passed, or the plan skipped them
         env:
+          EVENT: ${{ github.event_name }}
           RUN: ${{ needs.plan.outputs.run }}
           PLAN: ${{ needs.plan.result }}
           CORNERS: ${{ needs.corners.result }}
         run: |
+          if [ "$EVENT" = merge_group ]; then echo "The pull request's own run measured its corners."; exit 0; fi
           if [ "$PLAN" != success ]; then echo "::error::The plan did not pass ($PLAN)."; exit 1; fi
           if [ "$RUN" = false ] && [ "$CORNERS" = skipped ]; then echo "Nothing the corner measure reads changed."; exit 0; fi
           if [ "$CORNERS" = cancelled ]; then echo "::error::A scale was stopped before it finished, as its 30-minute limit does, so its corners weren't judged: see which step of the Feel corners (n x) jobs took the time."; exit 1; fi

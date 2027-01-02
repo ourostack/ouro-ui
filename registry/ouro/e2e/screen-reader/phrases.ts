@@ -6,8 +6,9 @@ export type SentenceTest = RegExp | ((sentence: string) => boolean);
 // it asks for in one sentence: a control's name and its role must be said together. A
 // `SentenceTest` is a pattern or a predicate on one sentence.
 
-/** VoiceOver's usage hints ("You are currently on a button.", "To click this button, press …"), which name no control. */
-const hint = /^(you are currently (on|in)\b|to [a-z]+\b.*\bpress\b|to enter text\b|to exit\b|type text\b|press control-option\b)/i;
+/** VoiceOver's usage hints ("You are currently on a button.", "To click this button, press …"), which name no control.
+ * macOS 15 has said "actions available" ahead of one with no full stop between them (ourostack/ouro-ui#3839). */
+const hint = /^((actions available )?you are currently (on|in)\b|to [a-z]+\b.*\bpress\b|to enter text\b|to exit\b|type text\b|press control-option\b)/i;
 
 /** A phrase's sentences, split after each full stop. */
 const sentences = (phrase: string): string[] =>
@@ -246,6 +247,28 @@ export async function readyForAction(watch: WatchState, say: () => Promise<void>
     if (marked && lastIsMark()) return null;
   }
   return `"${MARK}" was never VoiceOver's last phrase in 3 tries`;
+}
+
+/** The start of a hint VoiceOver says on its own after naming an item with a keyboard shortcut. */
+const shortcutHint = /^shortcuts available:/i;
+
+/**
+ * Whether VoiceOver has finished naming what a step of a walk brought it to (screen-reader.ts, `walk`), from what the
+ * watch read since the step began: it went on to its usage hint, or has been quiet for 2 s. A hint alone is not enough:
+ * it can belong to the step before. A step in which VoiceOver names nothing is over 5 s after its action.
+ */
+export function namingOver(records: readonly string[], stamps: readonly number[], { acted, now }: { acted: number; now: number }): boolean {
+  const phrases = records.map(clean).filter(Boolean);
+  const isHint = (phrase: string) => shortcutHint.test(phrase) || withoutHints(phrase) === "";
+  const named = phrases.findIndex((phrase) => !isHint(phrase));
+  if (named === -1) return now - acted >= 5_000;
+  if (phrases.slice(named).some(isHint)) return true;
+  return now - acted >= 2_000 && quietFor(stamps, now, 2_000);
+}
+
+/** The first phrase that says a button and no name for it ("button", "no action available button"), or undefined. */
+export function namelessButton(records: readonly string[]): string | undefined {
+  return records.map(clean).find((phrase) => /(?:^|\.\s+)(?:no action available )?button\.?(?:\s|$)/i.test(withoutHints(phrase)));
 }
 
 /**

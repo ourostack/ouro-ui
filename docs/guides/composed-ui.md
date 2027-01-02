@@ -1,14 +1,79 @@
 # Composed UI
 
-Composed UI is the interface an agent composes for a person, drawn natively, with consent. When an agent shows a person something, a recipe card, an order to confirm or a summary to act on, it composes it as data in Ouro's composed tree, and Ouro HX draws it. The tree is interface as validated data: each node names one of Ouro HX's components, every prop is checked against the catalog, and every button is one of your app's declared actions, pressed with that action's consent.[^validate] A sender can't relabel a button, loosen its consent or add a component the catalog lacks: the validator refuses the tree and says which node and why.[^forged]
+Composed UI is generative UI that is checked before it is drawn: an agent sends a card as data, as A2UI messages or in Ouro's own tree, and Ouro HX draws it with its own components, in your app or in an MCP Apps host.[^formats][^validate] An agent uses it to show a person something: a recipe card, an order to confirm or a summary to act on. A2UI messages become the same tree before anything is drawn.[^formats] The tree is interface as validated data: each node names one of Ouro HX's components, every prop is checked against the catalog, and every button is one of your app's declared actions, pressed with that action's consent.[^validate] A sender can't relabel a button, loosen its consent or add a component the catalog lacks: the validator refuses the tree and says which node and why.[^forged]
 
 The tree is Ouro's own contract. MCP Apps and A2UI are formats it speaks, not formats it depends on: an agent can send the tree itself, or send A2UI messages that the A2UI adapter turns into the same tree.[^formats]
 
 ## Ouro and A2UI
 
-[A2UI](https://a2ui.org/) is an open format for an agent to describe a card as data, checked against a catalog the app owns, which the app draws with its own components. Ouro does the same job with its own tree, and reads A2UI too, so an agent that already writes A2UI needs no translation step on any of Ouro's four kits.[^a2ui-all] What Ouro adds is the part past the format: every button is one of the app's declared actions and follows its consent class, and each kit draws the card with its own native components.[^either]
+[A2UI](https://a2ui.org/) is an open format for an agent to describe a card as data, checked against a catalog the app owns, which the app draws with its own components. Ouro does the same job with its own tree, and reads A2UI too, so an agent that already writes A2UI needs no translation step on any of Ouro's four kits.[^a2ui-all] The adapter reads A2UI 1.0.[^a2ui-version] What Ouro adds is the part past the format: every button is one of the app's declared actions and follows its consent class, and each kit draws the card with its own native components.[^either]
 
 What this page does not claim: Ouro is not an A2UI catalog of its own that other A2UI apps can adopt, and it reads one A2UI surface per card, refuses A2UI's functions and themes, and takes only the app's own catalog, not A2UI's basic one. Each kit's README lists these limits ([Windows](https://github.com/ourostack/ouro-ui-windows/blob/main/README.md), [Android](https://github.com/ourostack/ouro-ui-android/blob/main/README.md)).[^limits]
+
+### A first A2UI card
+
+[Install A2UISurface](https://ui.ouroboros.bot/docs/a2ui-surface/), then put this in a file of your app and render it. It draws a card with one button, and pressing the button shows the action it would send.[^first-card]
+
+```tsx
+"use client";
+
+import { useState } from "react";
+import { A2UISurface } from "@/components/ouro/a2ui-surface/a2ui-surface";
+
+const catalog = {
+  catalogId: "https://example.com/recipes/catalog.json",
+  components: { Card: {}, Heading: {}, Text: {}, ActionButton: {} },
+  metadata: {
+    extensions: {
+      bot_ouroboros_hx: {
+        actions: {
+          save_recipe: {
+            consent: "write",
+            press: "run",
+            label: "Save recipe",
+            description: "Save this recipe to your cookbook.",
+            input: { recipe: { label: "Recipe", kind: "string", optional: false } },
+          },
+        },
+      },
+    },
+  },
+};
+
+const messages = [
+  {
+    version: "1.0",
+    createSurface: {
+      surfaceId: "recipe",
+      catalogId: catalog.catalogId,
+      dataModel: { id: "rcp_lemon_orzo", name: "Lemon orzo" },
+      components: [
+        { id: "root", component: "Card", children: ["name", "time", "save"] },
+        { id: "name", component: "Heading", text: { "@path": "/name" }, level: 2 },
+        { id: "time", component: "Text", text: "Ready in 25 minutes." },
+        { id: "save", component: "ActionButton", action: "save_recipe", input: { recipe: { "@path": "/id" } } },
+      ],
+    },
+  },
+];
+
+export default function FirstCard() {
+  const [sent, setSent] = useState("Nothing sent yet.");
+  return (
+    <>
+      <A2UISurface
+        catalog={catalog}
+        messages={messages}
+        onAction={({ action }) => setSent(`${action.name}: ${JSON.stringify(action.context)}`)}
+        onHandoff={({ how }) => setSent(`In the app, ${how}.`)}
+      />
+      <p>{sent}</p>
+    </>
+  );
+}
+```
+
+The catalog here is written by hand to keep it short. An app generates its own from its actions, as [core's guide](https://github.com/ourostack/ouro-ui-core/blob/main/docs/guides/a2ui.md) says, and gets the messages from its agent.[^vendor]
 
 ## What a tree is
 
@@ -117,9 +182,11 @@ Ouro's kits are written in their platforms' own toolkits: React on the web, Swif
 [^own]: test:registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws the app's own component with its renderer, children first, and keeps HX's drawing beside it verify:testExists(registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws the app's own component with its renderer, children first, and keeps HX's drawing beside it) verify:testExists(registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws Ouro HX's own names with HX, whatever the map holds) verify:testExists(registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > shows nothing for an own component with no renderer, and the message names the fix)
 [^win-a2ui]: https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.4.0 verify:urlOk(https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.4.0)
 [^android-a2ui]: https://github.com/ourostack/ouro-ui-android/releases/tag/v0.4.0 verify:urlOk(https://github.com/ourostack/ouro-ui-android/releases/tag/v0.4.0)
+[^a2ui-version]: registry/ouro/lib/ouro/a2ui-core.ts verify:fileLine(registry/ouro/lib/ouro/a2ui-core.ts, /export const A2UI_VERSION = "1\.0";/)
 [^a2ui-all]: https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/docs/guides/a2ui.md; test:registry/ouro/components/ouro/a2ui-surface/a2ui-surface.test.tsx::A2UISurface > renders the agent's card with HX components, its data bound and its template repeated verify:urlOk(https://github.com/ourostack/ouro-ui-core/blob/a8d6c3076a342bfcede72d874de9354dcaa4e2fa/docs/guides/a2ui.md) verify:testExists(registry/ouro/components/ouro/a2ui-surface/a2ui-surface.test.tsx::A2UISurface > renders the agent's card with HX components, its data bound and its template repeated) verify:urlOk(https://github.com/ourostack/ouro-ui-apple/releases/tag/v0.5.0)
 [^either]: test:registry/ouro/components/ouro/a2ui-surface/a2ui-surface.test.tsx::A2UISurface > asks the person to confirm a consequential action with what the agent prepared, and sends it only on confirm verify:testExists(registry/ouro/components/ouro/a2ui-surface/a2ui-surface.test.tsx::A2UISurface > asks the person to confirm a consequential action with what the agent prepared, and sends it only on confirm)
 [^limits]: https://github.com/ourostack/ouro-ui-windows/blob/5adcd329bc0ed4b0cdebd1e2dc10a77404b9682f/README.md; https://github.com/ourostack/ouro-ui-android/blob/6e86472264bfabb0c56af8e0dc77055dfb558b75/README.md verify:urlOk(https://github.com/ourostack/ouro-ui-windows/blob/5adcd329bc0ed4b0cdebd1e2dc10a77404b9682f/README.md) verify:urlOk(https://github.com/ourostack/ouro-ui-android/blob/6e86472264bfabb0c56af8e0dc77055dfb558b75/README.md)
 [^fluid]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > peeks at the ingredients and goes back to the same step with the timer still running, focus on the control that opened the peek)
 [^fluid-actions]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > presses an action button with the catalog's label and the prepared input, and a view button never reaches the app verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > presses an action button with the catalog's label and the prepared input, and a view button never reaches the app)
 [^fluid-live]: test:registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > takes a new program at once and keeps the step, the search and the running timer verify:testExists(registry/ouro/components/ouro/fluid-surface/fluid-surface.test.tsx::FluidSurface > takes a new program at once and keeps the step, the search and the running timer)
+[^first-card]: test:test/a2ui.test.ts::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input verify:testExists(test/a2ui.test.ts::the Composed UI guide's first A2UI card > draws the card and sends the pressed button's action with its input) verify:testExists(test/a2ui.test.ts::the Composed UI guide's first A2UI card > is the code this test runs, with an app's import paths)

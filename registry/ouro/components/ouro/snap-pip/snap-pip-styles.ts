@@ -168,6 +168,13 @@ export const pipClass = [
   "[&_img]:pointer-events-none [&_video]:pointer-events-none",
 ].join(" ");
 
+/**
+ * The Show button, which fills the picture while it is hidden. Its corner is the picture's (`rounded-ouro-xl`), set through the
+ * button's own radius variables, so its focus ring and the squircle fallback follow it; the height lifts the button's cap on it.
+ */
+export const showClass =
+  "size-full [--ouro-control-radius:calc(var(--radius)*1.4)] [--ouro-control-h:19998px] [--ouro-control-corner-shape:var(--ouro-corner-shape)]";
+
 /** The frame that clips the app's content to the picture's rounded corners. */
 export const frameClass = "block size-full overflow-hidden rounded-[inherit]";
 
@@ -185,7 +192,7 @@ export const hintClass = [
 
 /** The hint itself: one quiet line, as a tooltip is. */
 export const hintTextClass =
-  "block rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 text-balance text-background forced-colors:border forced-colors:border-solid";
+  "block rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 text-background forced-colors:border forced-colors:border-solid";
 
 /** How long the pointer rests on the picture before the hint shows, in ms: a tooltip's delay. */
 export const HINT_DELAY = 600;

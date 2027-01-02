@@ -523,6 +523,9 @@ describe("Avatar", () => {
       const box = avatar.getBoundingClientRect();
       expect([box.width, box.height]).toEqual([named.width, named.height]);
       expect(avatar.querySelector('[data-ouro="skeleton"]')!.getBoundingClientRect().width).toBe(box.width);
+      expect(getComputedStyle(avatar.querySelector('[data-ouro="skeleton"]')!).borderTopLeftRadius).toBe(getComputedStyle(fallback).borderTopLeftRadius);
+      // The fallback does the clipping: the skeleton's own clip would cut a second, different corner.
+      expect(avatar.querySelector<HTMLElement>('[data-ouro="skeleton"]')!.style.clipPath).toBe("none");
     }
     const busy = (await render(<Avatar name={null} nameLoadingLabel="Nom en cours" presence="busy" presenceLabel="Occupé" />)).avatar;
     expect(busy.getAttribute("aria-label")).toBe("Nom en cours, Occupé");
@@ -1386,6 +1389,16 @@ describe("Avatar presence", () => {
     }
     expect(avatarPresenceGlyph("available")).toBe(avatarPresenceGlyph("available", "md"));
     expect(avatarPresenceGlyph("unknown", "sm")).toBe("");
+  });
+
+  it("names the presence dot's drawing, its outline and its mark, so an app can style each from plain CSS", () => {
+    for (const presence of presenceStates) {
+      const drawing = new DOMParser().parseFromString(avatarPresenceGlyph(presence), "image/svg+xml").documentElement;
+      expect(drawing.getAttribute("data-slot")).toBe("avatar-presence-icon");
+      const parts = [...drawing.children].map((shape) => shape.getAttribute("data-slot"));
+      // Busy is told apart by having no mark.
+      expect(parts, presence).toEqual(presence === "busy" || presence === "busy-out-of-office" ? ["avatar-presence-shape"] : ["avatar-presence-shape", "avatar-presence-mark"]);
+    }
   });
 
   it("reads --ouro-presence-<state> before the named tone, so an app can re-point one state alone", async () => {

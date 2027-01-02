@@ -71,7 +71,7 @@ export function Terminal({ label, children, ...rest }: { label: string; children
       {...rest}
       className={`ax-term ${rest.className ?? ""}`.trim()}
       data-ouro-allow="off-theme"
-      data-ouro-allow-why="A drawing of a terminal: its ink and dim lines are a terminal's in either theme."
+      data-ouro-allow-why="A drawing of a terminal, in a terminal's inks."
     >
       <div className="ax-term-bar" aria-hidden="true">
         {label}

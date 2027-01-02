@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { askCloudflare, countRequests, daysBefore, senderOf } from "./live-site-requests.mjs";
-import { issueBody, report, titleOf } from "./live-sites.mjs";
+import { issueBody, lookAt, MISSING, readSites, report, titleOf } from "./live-sites.mjs";
 
 const SITE = { url: "https://ui.example/", repo: "o/a", zone: "example" };
 const DAY = "2026-12-27";
@@ -39,6 +39,27 @@ const fakeGh = (issues) => {
   return { gh, calls };
 };
 
+test("Spoonjoy's listed site counts the missed flood without restoring its live crawl", async () => {
+  const sites = readSites();
+  const site = sites.find(({ url }) => url === "https://spoonjoy.app/");
+  assert.ok(site, "Spoonjoy must be included in Live sites");
+  assert.equal(site.repo, "spoonjoy/spoonjoy-v2");
+  assert.deepEqual(lookAt(site), [site.url, site.url + MISSING]);
+  const asked = [];
+  const counted = await countRequests(site, [DAY, "2026-12-26"], (path, body) => {
+    asked.push({ path, body });
+    return cloudflare([[HEADLESS, 20_000]])(path, body);
+  }, sites);
+  assert.equal(asked[0].path, "/zones?name=spoonjoy.app");
+  assert.ok(asked.slice(1).every(({ body }) => body.variables.host === "spoonjoy.app" && body.variables.from === `${DAY}T00:00:00Z`));
+  assert.deepEqual(counted.map(({ day }) => day), [DAY]);
+  assert.match(counted[0].line, /20,000 requests on 2026-12-27/);
+  const { gh, calls } = fakeGh([]);
+  report(site, [], RUN, gh, counted);
+  assert.match(calls.at(-1).at(-1), /Something flooded this site/);
+  assert.match(calls.at(-1).at(-1), /https:\/\/spoonjoy\.app\//);
+});
+
 test("an automated browser's flood is one sender whatever devices it plays, with its agents, count and busiest minutes", async () => {
   // 27 December 2026 on ui.ouroboros.bot, and the largest other tool that day.
   const flood = await day([[HEADLESS, 75_114], [PHONE, 70_739], ["node", 2_491]]);
@@ -72,6 +93,28 @@ test("a site whose requests can't be read says so on its issue and never passes 
     assert.deepEqual(calls.map((call) => call[1]), ["comment", "edit"]);
     assert.match(calls[1].at(-1), /could not be read/);
     assert.match(calls[1].at(-1), why);
+  }
+});
+
+test("a day before a site's since is not read, and one without a request from then on is a finding, however long the gap", async () => {
+  const days = daysBefore(Date.parse("2026-12-31T08:11:00Z"));
+  const count = (since, byDay) => countRequests({ ...SITE, since }, days, (path, body) => {
+    const requests = byDay[days.indexOf(body?.variables.from.slice(0, 10))];
+    return cloudflare(requests ? [["node", requests]] : [])(path, body);
+  });
+  const unread = async (...args) => (await count(...args)).flatMap(({ day, findings }) => findings.map(() => days.indexOf(day)));
+  assert.deepEqual(await unread("2026-12-28", [5, 5, 5, 0, 0, 0, 5]), [], "a request before the site was listed changes nothing");
+  assert.deepEqual(await unread("2026-12-28", [0, 5, 5, 0, 0, 0, 0]), [0]);
+  assert.deepEqual(await unread("2026-12-01", [5, 0, 0, 0, 0, 0, 0]), [1, 2, 3, 4, 5, 6]);
+
+  for (const [since, line] of [["2026-12-28", /5 requests on 2026-12-30/], ["2026-12-31", /its requests are counted from 2026-12-31$/]]) {
+    const { gh, calls } = fakeGh([{ number: 7, title: titleOf(SITE), state: "CLOSED", body: "" }]);
+    assert.match(report(SITE, [], RUN, gh, await count(since, [5, 5, 5, 0, 0, 0, 0])), line);
+    assert.deepEqual(calls, [], "its closed issue stays closed");
+  }
+  for (const ask of [undefined, async () => ({ result: [] })]) {
+    assert.deepEqual((await countRequests({ ...SITE, since: "2026-12-31" }, days, ask))[0].findings, [], "nothing to read yet, so nothing unread");
+    assert.equal((await countRequests({ ...SITE, since: "2026-12-30" }, days, ask))[0].findings.length, 1);
   }
 });
 
@@ -173,6 +216,9 @@ test("a flood is reported when the look itself could not run, and what the open 
   report(SITE, [], RUN, again.gh, [flood]);
   assert.deepEqual(again.calls.map((call) => call[1]), ["edit"], "and a look that works calls nothing new");
   assert.match(open.calls[0].at(-1), /`node` \| 50,000/);
+  const held = fakeGh([{ number: 7, title: titleOf(SITE), state: "OPEN", body: "", labels: [{ name: "on-hold" }] }]);
+  report(SITE, null, RUN, held.gh, [flood]);
+  assert.deepEqual(held.calls[0], ["issue", "edit", "7", "--remove-label", "on-hold"], "a flood is news, so its issue is offered again");
   const first = fakeGh([]);
   assert.match(report(SITE, null, RUN, first.gh, [flood]), /the check could not run/);
   assert.equal(first.calls.at(-1)[1], "create");

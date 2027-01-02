@@ -154,6 +154,7 @@
   "surfaces": [
     {
       "id": "spoonjoy-web",
+      "product": "spoonjoy",
       "name": "Spoonjoy web",
       "kind": "web app",
       "repo": "spoonjoy/spoonjoy-v2",
@@ -201,6 +202,7 @@
     },
     {
       "id": "spoonjoy-apple",
+      "product": "spoonjoy",
       "name": "Spoonjoy Apple",
       "kind": "native app",
       "repo": "spoonjoy/spoonjoy-apple",

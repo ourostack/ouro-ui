@@ -2,6 +2,9 @@
   "registry/ouro/lib/ouro/touch-target.tsx": {
     "left-1/2": "centres the target with -translate-1/2, which lands in the same place in either direction"
   },
+  "registry/ouro/components/ouro/reaction-ring/reaction-ring.tsx": {
+    "left-1/2": "centres the panel and artwork with -translate-1/2 in either text direction"
+  },
   "registry/ouro/components/ouro/time-grid/time-grid.tsx": {
     "right-2": "an hour label is left to right itself, so its own direction cannot place it: the gutter's edge on the screen's right is set here, and reversed by the rtl: classes beside it",
     "rtl:right-auto": "releases the right edge the label takes in a left-to-right page, so the left edge below it places the label in a right-to-left page",
@@ -33,5 +36,15 @@
     "motion-safe:not-data-ouro-instant:data-starting-style:data-[activation-direction=right]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
     "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=left]:translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction",
     "motion-safe:not-data-ouro-instant:data-ending-style:data-[activation-direction=right]:-translate-x-[30%]": "Base UI's data-activation-direction says which way on the screen the pointer or key moved (left or right), so the panel slides that screen way in either text direction"
+  },
+  "registry/ouro/components/ouro/ouro-screen/ouro-screen-parts.tsx": {
+    "pl-[max(1rem,env(safe-area-inset-left,0px))]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "pr-[max(1rem,env(safe-area-inset-right,0px))]": "keeps the page clear of the screen's right-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:pl-[max(1rem,env(safe-area-inset-left,0px))]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>[data-slot=item]]:pr-[max(1rem,env(safe-area-inset-right,0px))]": "keeps the page clear of the screen's right-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:ml-[env(safe-area-inset-left,0px)]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "[&_[data-slot=stack]:not(:is([data-slot=card],[data-slot=item],[data-slot=ouro-screen-slot])_*)>:not([data-slot=stack],[data-slot=item],[data-slot=separator],[data-slot=aspect-ratio],[data-slot=ouro-screen-slot])]:mr-[env(safe-area-inset-right,0px)]": "keeps the page clear of the screen's right-hand cut-out, which is physical",
+    "pl-[max(0.25rem,env(safe-area-inset-left,0px))]": "keeps the page clear of the screen's left-hand cut-out, which is physical",
+    "pr-[max(0.25rem,env(safe-area-inset-right,0px))]": "keeps the page clear of the screen's right-hand cut-out, which is physical"
   }
 }

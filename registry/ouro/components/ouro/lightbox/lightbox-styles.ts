@@ -302,7 +302,7 @@ const zoomFrameClass = "absolute inset-0 overflow-hidden rounded-ouro-lg bg-popo
 const zoomedImageClass = "m-auto block max-w-none max-h-none shrink-0";
 
 /** @internal */
-const captionClass = "m-0 grid max-w-prose shrink-0 gap-1 text-center text-sm leading-5 text-muted-foreground";
+const captionClass = "m-0 grid shrink-0 gap-1 text-center text-sm leading-5 text-muted-foreground";
 
 /**
  * Where the viewer grows from: the centre of the thumbnail that opened it, in the viewer's

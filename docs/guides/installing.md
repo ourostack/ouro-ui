@@ -1,6 +1,6 @@
 # Installing
 
-Add `ouro-base` once per app, then add components; no later add changes your stylesheet or your test-tool versions. Every command below uses the newest release tag; the README's quick start has the same steps.[^release-tag] The code compiles with TypeScript 5.9.3 or newer, and new apps use TypeScript 7 (the install test's Vite app is on 7.0.2); only `lib-claims` and `ouro-source-rules` need 6.0.3.[^typescript]
+Add `ouro-base` once per app, then add components; no later add changes your stylesheet or your test-tool versions. Every explicit release tag below names the newest release; the README's quick start has the same steps.[^release-tag] The code compiles with TypeScript 5.9.3 or newer, and new apps use TypeScript 7 (the install test's Vite app is on 7.0.2); only `lib-claims` and `ouro-source-rules` need 6.0.3.[^typescript]
 
 ## Start a new app
 
@@ -66,13 +66,56 @@ cd my-app
 
 Then run [Once per app](#once-per-app), and wrap the app in [OuroProvider](../OuroProvider.md), which sends links through `next/link`. For dark mode, wrap it in [ColorSchemeProvider](../ColorSchemeProvider.md) too and put a [ColorSchemeToggle](../ColorSchemeToggle.md) in the header.
 
+### Server-rendered React presses
+
+With the [`@ouro` namespace](https://ui.ouroboros.bot/#install) set, add `lib-early-input` to keep presses, text and pointer drags made before React hydrates.[^early-input] Include `ouro-base` only on the app's first Ouro UI install:
+
+```sh
+npx shadcn@latest add @ouro/ouro-base @ouro/lib-early-input
+```
+
+Add the helper's inline script in `<head>`, before the page's other React content:
+
+```tsx
+import { earlyInputScript } from "@/lib/ouro/early-input";
+
+export function EarlyInput() {
+  return (
+    <script
+      dangerouslySetInnerHTML={{
+        __html: earlyInputScript({
+          scope: "html",
+          mode: "fifo",
+          keepText: false,
+          keepPoints: false,
+          holdFormSends: true,
+          nativeChoices: true,
+        }),
+      }}
+    />
+  );
+}
+```
+
+Use `scope: "html"` for React Router and whole-document React rendering, or `scope: "#root"` for an app that renders into one root. Use `mode: "fifo"` for actions in order; repeated ordinary controls and radio choices coalesce at their latest position, while steppers keep every press.[^early-input] Use `mode: "last"` for one retained press. Text and pointer drags are kept by default; the example disables them for an app that only needs presses. Set `nativeChoices: true` to show native radio and checkbox choices immediately.[^early-input] The site uses `scope: "#root"`, `mode: "last"`, and keeps text and pointer drags.[^early-site]
+
+A replay requires the original control to remain connected, enabled and inside its scope; a removed or replaced control is dropped.[^early-input] Native forms with a `method` are sent normally unless an earlier choice or text in that same form is still pending; `requestSubmit()` and keyboard submit events follow the same rule.[^early-input] Use `requestSubmit()` rather than `form.submit()`, which bypasses submit events.
+
+The timing options use milliseconds. `patience` defaults to `10_000`: older retained input expires without replay, and pressed feedback clears. `answerWithin` defaults to `1000`: after replay, pressed feedback clears when the page responds or this time elapses, without repeating the action.[^early-timing] Ask the person to retry expired input once the page is ready.
+
+See [earlyInputScript](../earlyInputScript.md) for the options. A Content Security Policy that requires a nonce needs that nonce on the script, as on any inline script. Render the same script and options on the server and the client.
+
+[^early-input]: registry/ouro/lib/ouro/early-input.test.ts verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > isolates an early interaction from React and document listeners under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > retains every stepper press under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > coalesces a repeated choice at its latest position and restores every held look) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > drops a press when its exact control is replaced before hydration under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > holds a keyboard or requestSubmit send only behind a same-form choice under %s) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > preserves a native checkbox's visible choice and synchronizes it once under %s)
+[^early-site]: site/src/early-input.ts; site/src/early-input.test.ts verify:fileLine(site/src/early-input.ts, /scope: EARLY_SCOPE/) verify:fileLine(site/src/early-input.ts, /mode: "last"/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps a press on a slider's track as where the finger left it, and presses there again once it has hydrated) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > puts typed text back once its field has hydrated and lost it, as an input the page hears)
+[^early-timing]: registry/ouro/lib/ouro/early-input.ts; site/src/early-input.test.ts; registry/ouro/lib/ouro/early-input.test.ts verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_PATIENCE = 10_000/) verify:fileLine(registry/ouro/lib/ouro/early-input.ts, /EARLY_ANSWER = 1000/) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > lets a tap go, looking as it did, once its control has not hydrated in time) verify:testExists(site/src/early-input.test.ts::keepEarlyInput > keeps the pressed look until the page answers the press, or for at most its limit) verify:testExists(registry/ouro/lib/ouro/early-input.test.ts::early-input > expires an outstanding form send without sending it)
+
 ## Once per app
 
 In an app with Tailwind CSS v4 and an `@/*` path alias, run shadcn's `init` once, with the Base UI base, then add the base tokens:
 
 ```sh
 npx shadcn@latest init --base base --preset nova --yes --no-monorepo
-npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.1514
 ```
 
 `ouro-base` is the only Ouro UI item that writes to your stylesheet (the file `components.json` names in `tailwind.css`), apart from the optional `ouro-theme` and `ouro-plain`. It adds what a shadcn theme lacks and the components need:
@@ -105,7 +148,7 @@ Ouro Current, which keeps an app's Ouro UI on the newest release, moves `ouro-ba
 Add [fragmentFocusScript](../fragmentFocusScript.md) once, too, first in `<body>`, so that Safari keeps a person's focus on a page whose address names a place on it (`/guide#install`).[^fragment-focus] Without it, Safari jumps back to that place and takes focus as later stylesheets load, once the page finished parsing, or a link to the place was followed, while a stylesheet was still loading, such as a route's CSS your script adds as the page starts (ourostack/ouro-ui#2224): an open menu closes, and a field loses the person mid-word. Other browsers don't, and the script leaves them alone. Ouro check names a page without it (`fragment-focus`).[^fragment-focus-rule]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/lib-fragment-focus-script#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/lib-fragment-focus-script#v1.3.1514
 ```
 
 In Vite, from `vite.config.ts`'s plugins, as an inline script after the stylesheets:
@@ -136,7 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: npm ci && npm run build
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1419
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.1514
         with:
           targets: dist
 ```
@@ -148,10 +191,10 @@ An app that is served rather than built to a folder, such as Next.js, starts in 
 A page that builds rows and controls as strings, or prerenders them to read without a script, can't render Ouro's components there. For that markup, add `ouro-plain` once, after `ouro-base`: it gives the markup Ouro's states as classes, each drawn as its component draws it. No component installs it, so an app built only from components doesn't carry its CSS.[^plain-item] A page without Tailwind loads the plain stylesheet `ouro-plain.css` from [the static CSS](static-css.md) instead.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.1514
 ```
 
-- The page's column and its margins: `ouro-page` is the column `PageShell` draws, centred, with a gutter that grows with the screen and clears a phone's notch. Padding of the page's own on the same element, such as `padding: 3rem 0`, can't take the gutter away; set `--ouro-page-column` in the theme for another width.[^plain-page]
+- The page's column and its margins: `ouro-page` is the column `PageShell` draws, centred, with a gutter that grows with the screen and clears a phone's notch. Padding of the page's own on the same element, such as `padding: 3rem 0`, can't take the gutter away; set `--ouro-page-column` in the theme for another width, never a reading width such as `44rem` ([Let text flow](guardrails.md#let-text-flow)).[^plain-page]
 
   ```html
   <header class="ouro-page">…</header>
@@ -199,7 +242,7 @@ To skip the fallback download where the engine has native support, build a secon
 ## Adding components
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.1514
 ```
 
 A component installs its own files in `components/ouro/<component>/`, the components it renders, and only the helpers it imports, one file each in `lib/ouro/`.[^lands] Its install message names what came with it. It adds the npm packages it imports (`@base-ui/react`, `clsx`, `tailwind-merge`) and nothing for tests.
@@ -208,7 +251,7 @@ To find a part and its props later, you or an agent can read the installed files
 
 A component that finds no `ouro-base` tokens still installs, type checks and builds, but renders without them: a `Sheet` with no backdrop, layer or spring, a field with no border.[^theme-check] In development, the first Ouro UI component to mount checks the page once and logs `[ouro-ui] theme: ouro-base is not in this page's CSS …` with the command to run. Production builds contain no such check.[^dev-strip]
 
-`OuroProvider` comes with every component that renders links (`button`, `link`, `card`, `item`, `table` and the navigation components) and with `tooltip`.[^provider-deps] An app with none of those adds it by name, `ourostack/ouro-ui/lib-ouro-provider#v1.3.1419` ([OuroProvider](../OuroProvider.md); v0.7.0 has no such item, because there it comes with every component).[^v0.7.0]
+`OuroProvider` comes with every component that renders links (`button`, `link`, `card`, `item`, `table` and the navigation components) and with `tooltip`.[^provider-deps] An app with none of those adds it by name, `ourostack/ouro-ui/lib-ouro-provider#v1.3.1514` ([OuroProvider](../OuroProvider.md); v0.7.0 has no such item, because there it comes with every component).[^v0.7.0]
 
 ## What an add changes in package.json
 
@@ -226,7 +269,7 @@ Change any component in your app whenever your app needs it: the copied files ar
 
 ## Updating
 
-List what a release changes with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1419 --dry-run`, review each changed file with `--diff <path>`, then add the item again with `--overwrite` and reapply your edits. Files Ouro UI never ships are never overwritten: your stylesheet (after `ouro-base`), `e2e/ouro-fixtures.ts`, and your Vitest, Storybook and Playwright configs.[^not-shipped]
+List what a release changes with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.1514 --dry-run`, review each changed file with `--diff <path>`, then add the item again with `--overwrite` and reapply your edits. Files Ouro UI never ships are never overwritten: your stylesheet (after `ouro-base`), `e2e/ouro-fixtures.ts`, and your Vitest, Storybook and Playwright configs.[^not-shipped]
 
 ### Check that ouro-base has not drifted
 

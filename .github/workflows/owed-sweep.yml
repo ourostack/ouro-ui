@@ -5,7 +5,8 @@ name: Owed
 # archived one are left alone. A repository that owes something gets one issue of its own, updated in place and closed
 # when nothing is owed. It writes issues only while the repository variable OWED_WRITE_ISSUES is "true"; otherwise it
 # reads and says what it would do. It keeps an issue only in the repositories .github/owed-issues.json lists; the
-# others that use Ouro UI are reported in the summary. A run that would open more than three new issues opens none and lists them.
+# ones listed there under "own" keep their own from the published list (owed-to-do.yml), and the others that use Ouro UI
+# are reported in the summary. A run that would open more than three new issues opens none and lists them.
 # A finding fails nothing: what a repository owes is in its issue and the summary. A sweep that does not finish is not a
 # finding: it fails this run, and no list is published from it. The published list is also the sweep's record of the issues it
 # wrote, so a run that cannot fetch it (anything but a 404, which means none is published yet) fails before it reads or writes. A sweep that finishes with work it could not do (an

@@ -564,6 +564,7 @@ describe("EditSheet with unsaved edits (review fix round 1, rulings 4 and 5)", (
     expect(popup()!.hasAttribute("data-open")).toBe(true);
     expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length).toBe(1);
     expect(confirmRow()!.textContent).toContain("Discard your changes?");
+    await expect.element(page.getByRole("group", { name: "Discard your changes?" })).toBeInTheDocument();
     // Focus goes to the safe choice.
     expect(document.activeElement).toBe(dialogButton("Keep editing").element());
     await userEvent.click(dialogButton("Keep editing"));

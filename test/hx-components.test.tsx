@@ -17,9 +17,12 @@ import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
+import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
 import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
+import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
@@ -33,19 +36,25 @@ import { MessageList } from "@/registry/ouro/components/ouro/message/message-lis
 import { Reorderable } from "@/registry/ouro/components/ouro/reorderable/reorderable";
 import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
+import { UpdateSurface } from "@/registry/ouro/components/ouro/update-surface/update-surface";
+import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import avatarSpec from "./fixtures/hx-components/avatar.spec.json";
 import badgeSpec from "./fixtures/hx-components/badge.spec.json";
+import centeredSpec from "./fixtures/a2ui/screen/centered.spec.json";
 import cardSpec from "./fixtures/hx-components/card.spec.json";
 import composerSpec from "./fixtures/hx-components/composer.spec.json";
 import descriptionListSpec from "./fixtures/hx-components/description-list.spec.json";
 import fieldSpec from "./fixtures/hx-components/field.spec.json";
 import itemSpec from "./fixtures/hx-components/item.spec.json";
 import itemGroupSpec from "./fixtures/hx-components/item-group.spec.json";
+import pageSpec from "./fixtures/hx-components/page.spec.json";
 import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
 import progressSpec from "./fixtures/hx-components/progress.spec.json";
 import reactionBarSpec from "./fixtures/hx-components/reaction-bar.spec.json";
+import reactionSpec from "./fixtures/hx-components/reaction.spec.json";
+import reactionRingSpec from "./fixtures/hx-components/reaction-ring.spec.json";
 import segmentedControlSpec from "./fixtures/hx-components/segmented-control.spec.json";
 import selectSpec from "./fixtures/hx-components/select.spec.json";
 import separatorSpec from "./fixtures/hx-components/separator.spec.json";
@@ -58,6 +67,7 @@ import messageListSpec from "./fixtures/hx-components/message-list.spec.json";
 import conversationListSpec from "./fixtures/hx-components/conversation-list.spec.json";
 import reorderableSpec from "./fixtures/hx-components/reorderable.spec.json";
 import swipeActionsSpec from "./fixtures/hx-components/swipe-actions.spec.json";
+import updateSurfaceSpec from "./fixtures/hx-components/update-surface.spec.json";
 import tableSpec from "./fixtures/hx-components/table.spec.json";
 import buttonSpec from "./fixtures/hx-components/button.spec.json";
 import checkboxSpec from "./fixtures/hx-components/checkbox.spec.json";
@@ -75,7 +85,7 @@ interface Case {
   id: string;
   props: Record<string, unknown>;
   slots?: Record<string, string>;
-  agent: { name?: string };
+  agent: { role?: string; name?: string; children?: { role: string; name: string }[] };
   focusOrder?: Stop[];
 }
 interface Spec {
@@ -87,7 +97,24 @@ interface Spec {
 
 const split = (text: string) => text.split(";").map((part) => part.trim());
 
+const wordsCatalog = screenCatalog({ "App.Words": { description: "What the page holds.", props: { text: { description: "Its words.", required: true, type: { kind: "string" } } } } });
+const wordsParts = { "App.Words": ({ node }: OuroScreenPartProps) => <button type="button" data-slot="content">{String(node.props.text)}</button> };
+
+/** What draws each role a centred group's case holds; the kit has no Screen.Picture yet, so an image is the app's own part. */
+const centeredParts: Record<string, string> = { image: "App.Picture", heading: "Heading", text: "Text", button: "Screen.Button" };
+const pictureCatalog = screenCatalog({ "App.Picture": { description: "A picture.", namedBy: "label", props: { label: { description: "What it shows.", required: true, type: { kind: "string" } } } } });
+const pictureParts = { "App.Picture": ({ node }: OuroScreenPartProps) => <span role="img" aria-label={String(node.props.label)} /> };
+
 const renderers: Record<string, (c: Case) => ReactNode> = {
+  centered: (c) => {
+    const held = c.agent.children!.map(({ role, name }): ComposedNode => ({ id: role, component: centeredParts[role]!, props: role === "image" || role === "button" ? { label: name } : { text: name }, children: [] }));
+    const tree: ComposedNode = { id: "group", component: "Screen.Centered", props: c.props as ComposedNode["props"], children: held };
+    return <OuroScreen catalog={pictureCatalog} tree={tree} components={pictureParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+  },
+  page: (c) => {
+    const tree: ComposedNode = { id: "page", component: "Screen.Page", props: c.props as ComposedNode["props"], children: [{ id: "content", component: "App.Words", props: { text: c.slots!.content! }, children: [] }] };
+    return <OuroScreen catalog={wordsCatalog} tree={tree} components={wordsParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+  },
   button: (c) => (
     <Button tone={c.props.tone as "primary"} variant={c.props.variant as "soft"} onClick={() => {}}>
       {String(c.props.label ?? c.agent.name)}
@@ -135,10 +162,40 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
     </Badge>
   ),
   card: (c) => (
-    <Card title={String(c.props.title)} description={String(c.props.description)} action={<Button variant="soft">{c.slots!.action}</Button>}>
+    <Card
+      title={String(c.props.title)}
+      description={c.props.description as string | undefined}
+      variant={c.props.variant as "outline" | "plain" | undefined}
+      size={c.props.size as "md" | "sm" | undefined}
+      action={c.slots!.action && <Button variant="soft">{c.slots!.action}</Button>}
+    >
       <a href="#content" data-slot="content">{c.slots!.content}</a>
     </Card>
   ),
+  "update-surface": (c) => {
+    // Every action the case has gets a handler, so one web shows in the wrong state is an extra stop.
+    const handler = (name: string) => (c.props[name] ? () => {} : undefined);
+    return (
+      <UpdateSurface
+        state={c.props.state as "current"}
+        appName={String(c.props.appName)}
+        presentation={c.props.presentation as "prominent" | undefined}
+        current={c.props.current as string | undefined}
+        version={c.props.version as string | undefined}
+        channel={c.props.channel as string | undefined}
+        progress={c.props.progress as number | undefined}
+        message={c.props.message as string | undefined}
+        checkedAt={c.props.checkedAt as string | undefined}
+        whatsNew={c.props.whatsNew ? { version: c.props.whatsNewVersion as string | undefined, text: String(c.props.whatsNew) } : undefined}
+        back={c.props.backVersion ? { version: String(c.props.backVersion) } : undefined}
+        onCheck={handler("onCheck")}
+        onDownload={handler("onDownload")}
+        onRelaunch={handler("onRelaunch")}
+        onGoBack={handler("onGoBack")}
+        onOpenRelease={handler("onOpenRelease")}
+      />
+    );
+  },
   composer: (c) => (
     <Composer
       label={String(c.props.label)}
@@ -161,15 +218,23 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       <FieldControl />
     </Field>
   ),
-  item: (c) => (
-    <Item
-      title={String(c.props.title)}
-      description={String(c.props.description)}
-      mediaSize={c.props.mediaSize as "icon"}
-      actions={c.slots?.actions ? <Badge>{c.slots.actions}</Badge> : undefined}
-      {...(c.id === "pressable-with-badge" ? { onSelect: () => {} } : {})}
-    />
-  ),
+  item: (c) => {
+    // A slot core's focus order names holds a control; any other holds words.
+    const part = (slot: "content" | "actions") => {
+      const words = c.slots?.[slot];
+      return words && (c.focusOrder!.some((stop) => stop.slot === slot) ? <button type="button" data-slot={slot}>{words}</button> : <Badge>{words}</Badge>);
+    };
+    return (
+      <Item
+        title={String(c.props.title)}
+        description={String(c.props.description)}
+        mediaSize={c.props.mediaSize as "icon"}
+        content={part("content")}
+        actions={part("actions")}
+        {...(c.agent.role === "button" ? { onSelect: () => {} } : {})}
+      />
+    );
+  },
   "item-group": (c) => (
     <ItemGroup label={String(c.props.label)} empty={c.props.empty as string | undefined}>
       {c.slots?.items ? c.slots.items.split(", ").map((title) => <Item key={title} title={title} />) : undefined}
@@ -184,6 +249,30 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       value={typeof c.props.value === "number" ? c.props.value : null}
       max={c.props.max as number | undefined}
       showValue={c.props.showValue === true}
+    />
+  ),
+  reaction: (c) => (
+    <Reaction
+      label={String(c.props.label)}
+      emoji={String(c.props.emoji)}
+      mine={c.props.mine === true}
+      disabled={c.props.disabled === true}
+      onPress={() => {}}
+    />
+  ),
+  "reaction-ring": (c) => (
+    <ReactionRing
+      label={String(c.props.label)}
+      closeLabel={c.props.closeLabel as string | undefined}
+      open={c.props.open === true}
+      disabled={c.props.disabled === true}
+      centre={c.slots?.centre}
+      reactions={c.slots!.content!.split(", ").map((label) => ({
+        id: label,
+        label,
+        emoji: label === "Raised hands" ? "🙌" : "🔥",
+      }))}
+      onPress={() => {}}
     />
   ),
   "reaction-bar": (c) => (
@@ -338,14 +427,18 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "avatar": avatarSpec as Spec,
   "badge": badgeSpec as Spec,
   "card": cardSpec as Spec,
+  "centered": centeredSpec as Spec,
   "composer": composerSpec as Spec,
   "description-list": descriptionListSpec as Spec,
   "field": fieldSpec as Spec,
   "item": itemSpec as Spec,
+  "page": pageSpec as Spec,
   "item-group": itemGroupSpec as Spec,
   "page-header": pageHeaderSpec as Spec,
   "progress": progressSpec as Spec,
+  "reaction": reactionSpec as Spec,
   "reaction-bar": reactionBarSpec as Spec,
+  "reaction-ring": reactionRingSpec as Spec,
   "segmented-control": segmentedControlSpec as Spec,
   "select": selectSpec as Spec,
   "separator": separatorSpec as Spec,
@@ -353,10 +446,11 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "spinner": spinnerSpec as Spec,
   "sync-status": syncStatusSpec as Spec,
   "tab-bar": tabBarSpec as Spec,
+  "update-surface": updateSurfaceSpec as Spec,
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "centered", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction", "reaction-bar", "reaction-ring", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {
@@ -370,7 +464,7 @@ function nameOf(element: Element): string {
   const labels = (element as HTMLInputElement).labels;
   if (labels?.length && !element.getAttribute("aria-label")) return nameOf(labels[0]!);
   const clone = element.cloneNode(true) as Element;
-  clone.querySelectorAll("[aria-hidden='true']").forEach((hidden) => hidden.remove());
+  clone.querySelectorAll("[hidden], [aria-hidden='true']").forEach((hidden) => hidden.remove());
   return (element.getAttribute("aria-label") ?? clone.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
@@ -424,6 +518,27 @@ describe("core's HX component cases", () => {
         await act(async () => root.render(renderers[name]!(c)));
 
         const expected = specs[name]!.platforms?.web?.focusOrder?.[c.id] ?? c.focusOrder!;
+        if (name === "reaction-ring" && c.props.open === true && c.props.disabled !== true) {
+          // The content slot contains multiple stops, and the modal keeps focus inside its portal.
+          const stops = expected.flatMap((stop) => stop.slot === "content"
+            ? c.slots!.content!.split(", ").map((label) => ({ role: "button", name: label }))
+            : [stop]);
+          await expect.poll(() => document.querySelector('[role="dialog"]')).not.toBeNull();
+          const dialog = document.querySelector('[role="dialog"]')!;
+          await expect.poll(() => document.activeElement && describeStop(document.activeElement, stops[0]!)).toEqual(stops[0]);
+          for (const stop of stops) {
+            expect(dialog.contains(document.activeElement)).toBe(true);
+            expect(describeStop(document.activeElement!, stop)).toEqual(stop);
+            await pressTab();
+          }
+          expect(describeStop(document.activeElement!, stops[0]!)).toEqual(stops[0]);
+          for (const stop of [...stops].reverse()) {
+            await pressTab({ shift: true });
+            expect(dialog.contains(document.activeElement)).toBe(true);
+            expect(describeStop(document.activeElement!, stop)).toEqual(stop);
+          }
+          return;
+        }
         before.focus();
         const forward: Stop[] = [];
         for (const stop of expected) {

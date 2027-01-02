@@ -42,18 +42,18 @@ export const VOYAGE_HERO = {
         { urlOk: "https://github.com/ourostack/ouro-ui-core/blob/20d06ff7ff7ffb3c50e33add65959608148edcd6/docs/guides/actions.md#L45" },
       ],
     }),
-    claim("Every improvement to the kit, to a screen or a check, reaches your app as one pull request, merged when you say, and it never overwrites a file you changed: it names that file in the pull request instead.", {
+    claim("Every improvement to the kit, to a screen or a check, reaches your app as one pull request, merged once your checks pass, and it never overwrites a file you changed: it names that file in the pull request instead.", {
       source: [
         { test: "scripts/current/current.test.mjs::NuGet and Gradle pins of Ouro UI for Windows and Android move to the release in every form they are written, and nothing else moves" },
         { test: "scripts/current/current.test.mjs::a NuGet or Gradle update opens one pull request, and names a lock file holding the old package's hashes instead of writing it" },
         { test: "scripts/current/current.test.mjs::Ouro HX takes the new tag's source as the CLI would write it, adds files its items gained, and leaves an edited file alone" },
-        { file: "site/src/current/current.tsx" },
+        { test: "scripts/current/land.test.mjs::an update whose own check failed stays open though nothing requires that check, and one still running holds it (#7772)" },
       ],
       verify: [
         { testExists: "scripts/current/current.test.mjs::NuGet and Gradle pins of Ouro UI for Windows and Android move to the release in every form they are written, and nothing else moves" },
         { testExists: "scripts/current/current.test.mjs::a NuGet or Gradle update opens one pull request, and names a lock file holding the old package's hashes instead of writing it" },
         { testExists: "scripts/current/current.test.mjs::Ouro HX takes the new tag's source as the CLI would write it, adds files its items gained, and leaves an edited file alone" },
-        { fileLine: "site/src/current/current.tsx", pattern: "It never writes to your default branch and never merges anything itself\\." },
+        { testExists: "scripts/current/land.test.mjs::an update whose own check failed stays open though nothing requires that check, and one still running holds it (#7772)" },
         { fileLine: "site/src/current/current.tsx", pattern: "When a new Ouro UI release lands, for the web, Apple, Windows or Android, or for Ouro UI core, that repository gets one pull request" },
       ],
     }),
@@ -93,12 +93,12 @@ export const WORKS_WITH = {
     source: [
       { test: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components" },
       { test: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > asks the person to confirm a consequential action with what the agent prepared, and presses it only on confirm" },
-      { spec: "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Sources/OuroA2UI/ComposedSurface.swift" },
+      { spec: "https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/Sources/OuroA2UI/ComposedSurface.swift" },
     ],
     verify: [
       { testExists: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > draws a tree built in code, which core's validator accepts, with HX components" },
       { testExists: "registry/ouro/components/ouro/composed-surface/composed-surface.test.tsx::ComposedSurface > asks the person to confirm a consequential action with what the agent prepared, and presses it only on confirm" },
-      { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/b0580c86da4d81e8d4e07bb8dcaf143a01454cd9/Sources/OuroA2UI/ComposedSurface.swift" },
+      { urlOk: "https://github.com/ourostack/ouro-ui-apple/blob/f7a6d9e0f0e2f93a1e81b159d55137033a274de6/Sources/OuroA2UI/ComposedSurface.swift" },
     ],
   }),
   speaks: claim("It speaks", {

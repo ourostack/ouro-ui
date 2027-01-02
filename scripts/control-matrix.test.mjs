@@ -48,7 +48,7 @@ test("the matrices are written where they are read, never committed", () => {
   for (const file of files) assert.equal(git("check-ignore", "-q", "--no-index", file).status, 0, `${file} is not in .gitignore`);
   // Every Vitest run writes them before a test file imports them, and so does the type check.
   assert.match(readFileSync(join(root, "vitest.config.ts"), "utf8"), /^writeMatrices\(\);$/m);
-  assert.match(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.typecheck, /^node scripts\/control-matrix\.mts && node node_modules\/typescript7\/bin\/tsc /);
+  assert.match(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts.typecheck, / && node scripts\/control-matrix\.mts && node node_modules\/typescript7\/bin\/tsc /);
   const dir = scratch();
   const out = join(dir, "control-matrix.json");
   const motionOut = join(dir, "motion-matrix.json");
@@ -152,7 +152,7 @@ test("every control marker in the components' source names a part its item decla
   const { markers, animated, problems } = sourceMarkers(root);
   assert.deepEqual(problems, []);
   // An animated part that is no control (Checkbox's tick, a Checklist row's strike) carries data-ouro-part alone, declared in "motion".
-  assert.deepEqual(animated.map((marker) => `${marker.folder}/${marker.part}`), ["celebrate/piece", "celebrate/message", "chart/dot", "checkbox/tick", "checklist/tick", "checklist/label", "checklist/strike", "checklist/note", "checklist/value", "checklist/row", "choice-card/card", "composer/resize-line", "composer/frame", "composer/toolbar", "composer/ring", "hero/media", "inspector/layer", "inspector/scan", "inspector/outlines", "level-meter/segment", "media-tile/ring", "message/bar", "message/times", "moment/halo", "moment/sparkle", "navigation-rail/indicator", "porthole/panel", "ring-card/root", "route-progress/bar", "route-progress/indicator", "sidebar/bars", "tab-bar/bar"]);
+  assert.deepEqual(animated.map((marker) => `${marker.folder}/${marker.part}`), ["celebrate/piece", "celebrate/message", "chart/dot", "checkbox/tick", "checklist/tick", "checklist/label", "checklist/strike", "checklist/note", "checklist/value", "checklist/row", "choice-card/card", "composer/resize-line", "composer/frame", "composer/context", "composer/toolbar", "composer/quote-row", "composer/text-row", "composer/ring", "hero/media", "inspector/layer", "inspector/scan", "inspector/outlines", "level-meter/segment", "media-tile/ring", "message/bar", "message/times", "moment/halo", "moment/sparkle", "navigation-rail/indicator", "porthole/panel", "ring-card/root", "route-progress/bar", "route-progress/indicator", "sidebar/bars", "tab-bar/bar"]);
   const declared = new Set(components.flatMap((component) => (component.controls ?? []).map((control) => `${component.name}/${control.part}`)));
   const marked = new Set(markers.map((marker) => `${marker.item}/${marker.part}`));
   const undeclared = markers.filter((marker) => !declared.has(`${marker.item}/${marker.part}`)).map((marker) => `${marker.item}/${marker.part} (${marker.where})`);

@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.17.14",
+  "coreTag": "v1.18.42",
   "note": "Copied from the ouro-ui-core release's dist/hx/components, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/hx-components/avatar.spec.json": {
@@ -9,15 +9,15 @@
     },
     "test/fixtures/hx-components/badge.spec.json": {
       "from": "dist/hx/components/badge.spec.json",
-      "sha256": "a1de0795653717d8620952eb74d295d4ac37845a5651b67ec0f29c30f12775af"
+      "sha256": "1b8fc0352b67956d99c29f763b4a206803750e7258c35a88bf74d25a4a3155f3"
     },
     "test/fixtures/hx-components/button.spec.json": {
       "from": "dist/hx/components/button.spec.json",
-      "sha256": "bca5fba0c95120e9e442f994fe12b13423301e8588672d62aa413ef89c4d5321"
+      "sha256": "8a7e37853282f16506c242c1702ee1edd9be0486a36cffa1b27c7fc506b4f859"
     },
     "test/fixtures/hx-components/card.spec.json": {
       "from": "dist/hx/components/card.spec.json",
-      "sha256": "e6f5b6490491960578f214bbd3665cf6669fc9b2521939492892257b1d64f764"
+      "sha256": "f38a1f0133a580b682a0efdd76209617ab154f493b3429140e7204b0e91d74ef"
     },
     "test/fixtures/hx-components/checkbox.spec.json": {
       "from": "dist/hx/components/checkbox.spec.json",
@@ -25,7 +25,7 @@
     },
     "test/fixtures/hx-components/component.schema.json": {
       "from": "dist/hx/components/component.schema.json",
-      "sha256": "3eb48da21259784f4d384c03452de70953b72357ac4b42bee7fa5ecae67bec01"
+      "sha256": "daae07f49ba082d21d6a210ac7d93b2227503128eca66a4512c7db7197dd6c17"
     },
     "test/fixtures/hx-components/composer.spec.json": {
       "from": "dist/hx/components/composer.spec.json",
@@ -33,7 +33,7 @@
     },
     "test/fixtures/hx-components/confirm-dialog.spec.json": {
       "from": "dist/hx/components/confirm-dialog.spec.json",
-      "sha256": "153cb415c57fd8b72e8eb0b4cffca32f6c708093f0fd315c42cda22c6bd02d1b"
+      "sha256": "02c527124d9b1fd6da17d5f151c2860192bc9a81025849ff8286fce553a9ca43"
     },
     "test/fixtures/hx-components/conversation-list.spec.json": {
       "from": "dist/hx/components/conversation-list.spec.json",
@@ -45,7 +45,7 @@
     },
     "test/fixtures/hx-components/dialog.spec.json": {
       "from": "dist/hx/components/dialog.spec.json",
-      "sha256": "8716ae0c8a9404a6fa65885d2301361c6c174410e067ce1fd6fc842d8a17eed5"
+      "sha256": "b271a2c04b15a7feaf36e252c427b954416e05a2ab9c0b2f71eeba6110f68c6b"
     },
     "test/fixtures/hx-components/field.spec.json": {
       "from": "dist/hx/components/field.spec.json",
@@ -57,15 +57,15 @@
     },
     "test/fixtures/hx-components/item-group.spec.json": {
       "from": "dist/hx/components/item-group.spec.json",
-      "sha256": "93f8a4677f939bb0722bfad9b4c2dc77482def23fef69350600406b5f106833e"
+      "sha256": "0933579942ed10fa66bcbb6a9bfdaa036790b3389578dac2f3186c31e9390de1"
     },
     "test/fixtures/hx-components/item.spec.json": {
       "from": "dist/hx/components/item.spec.json",
-      "sha256": "18aec5bf91abb2fe694c25a00d90be0af692839363d976115e981a5d31c0b834"
+      "sha256": "0a233d9af86442c57da9af298c76e91df47d40e9bc35610bba84bd12e6da7ccd"
     },
     "test/fixtures/hx-components/message-list.spec.json": {
       "from": "dist/hx/components/message-list.spec.json",
-      "sha256": "ece9542aaaabc7a2c2b8ae20b43e86875340110931dde21a3b59cdc2495ec444"
+      "sha256": "9168940f76bcd50940f42f25345e5edca0c634a7b4100fea53c0f7f5f694b46a"
     },
     "test/fixtures/hx-components/message.spec.json": {
       "from": "dist/hx/components/message.spec.json",
@@ -75,6 +75,10 @@
       "from": "dist/hx/components/page-header.spec.json",
       "sha256": "b55dbf74acced1a6edb073344588c68eaf9d5c0253709c5ba078e44d5db7b6f5"
     },
+    "test/fixtures/hx-components/page.spec.json": {
+      "from": "dist/hx/components/page.spec.json",
+      "sha256": "29aacf97a5eff8f7cbb14365452a704174c79b8ce1bec2e43c742570d966148c"
+    },
     "test/fixtures/hx-components/progress.spec.json": {
       "from": "dist/hx/components/progress.spec.json",
       "sha256": "dde723282a6cb502551077d329789179b53e5e6c7a0f37c867c654dfb6cf5550"
@@ -82,6 +86,14 @@
     "test/fixtures/hx-components/reaction-bar.spec.json": {
       "from": "dist/hx/components/reaction-bar.spec.json",
       "sha256": "8d8e55860739573c82ff8c608d56fd9f16b4da0be6673cc843a72a23828aa8d2"
+    },
+    "test/fixtures/hx-components/reaction-ring.spec.json": {
+      "from": "dist/hx/components/reaction-ring.spec.json",
+      "sha256": "b01680f4abe30a9b657c4ce5cade5552c41a9d7f517c8eacb26053dd248b2f47"
+    },
+    "test/fixtures/hx-components/reaction.spec.json": {
+      "from": "dist/hx/components/reaction.spec.json",
+      "sha256": "dcc703bdda1b50bf727e0206e0e3e1cf2b33c4480afdb31da1ae328df3f1f7e2"
     },
     "test/fixtures/hx-components/reorderable.spec.json": {
       "from": "dist/hx/components/reorderable.spec.json",
@@ -101,7 +113,7 @@
     },
     "test/fixtures/hx-components/sheet.spec.json": {
       "from": "dist/hx/components/sheet.spec.json",
-      "sha256": "9b706793ec90564f0c553f74fa77e757d00217b259a0e53f0506df8dd8c89aa7"
+      "sha256": "87770b9bb668be547cd34484d8ce2e6beccc34e0fc6620b79fcbaa820340aadc"
     },
     "test/fixtures/hx-components/sidebar.spec.json": {
       "from": "dist/hx/components/sidebar.spec.json",
@@ -117,7 +129,7 @@
     },
     "test/fixtures/hx-components/swipe-actions.spec.json": {
       "from": "dist/hx/components/swipe-actions.spec.json",
-      "sha256": "81fc0cedba23696a44d5fb4eae3a128404a76fe922aef54e6922739c92f168c1"
+      "sha256": "3af25e6961fd5c6539b7a1bea75fd5c1655b375b70b94eb6e712d5ceb4bf1d25"
     },
     "test/fixtures/hx-components/switch.spec.json": {
       "from": "dist/hx/components/switch.spec.json",
@@ -141,7 +153,11 @@
     },
     "test/fixtures/hx-components/text-field.spec.json": {
       "from": "dist/hx/components/text-field.spec.json",
-      "sha256": "a8648e2e7ea8efbd1eb79191b77915ac9f15e84a63623ec49cfc3515c2016caa"
+      "sha256": "c32aa5766fd231ac441d93b59b3cd4045eb53a6da24e385b7b04a1f9e866d50c"
+    },
+    "test/fixtures/hx-components/update-surface.spec.json": {
+      "from": "dist/hx/components/update-surface.spec.json",
+      "sha256": "ed9d88530f140974389c2e2123e2d51e210f2c67d953754223d1437bb817478e"
     }
   }
 }

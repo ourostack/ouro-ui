@@ -67,9 +67,10 @@ test("--check fails when registry.json is stale, and names the fix", () => {
 const components = readComponents(root).map((entry) => entry.name);
 /** The helper items, one per file in lib/ouro, and the helpers that have tests. */
 const libFiles = readdirSync(join(root, "registry/ouro/lib/ouro")).filter((file) => /\.tsx?$|\.test\.mts$/.test(file));
-const libs = libFiles.filter((file) => !/\.test\.tsx?$|\.test\.mts$/.test(file)).map((file) => `lib-${file.replace(/\.d\.ts$|\.tsx?$/, "")}`).sort();
+const ships = (file) => itemForFile(`registry/ouro/lib/ouro/${file}`) !== null;
+const libs = libFiles.filter((file) => !/\.test\.tsx?$|\.test\.mts$/.test(file) && ships(file)).map((file) => `lib-${file.replace(/\.d\.ts$|\.tsx?$/, "")}`).sort();
 const axRuntime = ["ax-bundle", "ax-checks", "ax-claims", "ax-cli", "ax-command", "ax-component", "ax-dev-commands", "ax-doctor", "ax-effects", "ax-example", "ax-exit-codes", "ax-feedback-command", "ax-flows", "ax-lint", "ax-mcp", "ax-outcome", "ax-output", "ax-precise-copy", "ax-probe", "ax-problem", "ax-redact", "ax-settings", "ax-surfaces", "ax-terminal", "ax-voice", "ax-wait", "ax-work-event", "ax-xray"];
-const libTests = [...new Set(libFiles.filter((file) => /\.test\.tsx?$|\.test\.mts$/.test(file)).map((file) => `lib-${file.replace(/(\.touch)?\.test\.tsx?$|\.test\.mts$/, "")}-tests`))].sort();
+const libTests = [...new Set(libFiles.filter((file) => /\.test\.tsx?$|\.test\.mts$/.test(file) && ships(file)).map((file) => `lib-${file.replace(/(\.touch)?\.test\.tsx?$|\.test\.mts$/, "")}-tests`))].sort();
 /** The components this repository had when the manifests replaced the script's list: their order never changes. */
 const firstComponents = ["button", "text", "heading", "sheet", "dialog", "confirm-dialog", "field", "fieldset", "link", "text-field", "text-area"];
 
@@ -345,6 +346,27 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   assert.throws(() => cssToItem("@import 'x.css';"), /@import/);
 });
 
+test("rounded-ouro-inner with no frame around it takes the md step an app sets, as rounded-ouro-md does", async () => {
+  const { applyItem } = await import("./current/stylesheet.mjs");
+  const { compile } = await import("tailwindcss");
+  const utility = "@utility rounded-ouro-inner";
+  const step = "calc(var(--radius) * var(--ouro-radius-scale, 1) * 0.8)";
+  for (const [theme, value] of [
+    ["@theme inline", step],
+    ["@theme inline", "0.5rem"],
+    ["@theme inline", "var(--app-corner)"],
+    ["@theme", "0.5rem"],
+  ]) {
+    const css = applyItem(`${theme} { --radius-ouro-md: ${value}; }\n@tailwind utilities;\n`, { css: { [utility]: item("ouro-base").css[utility] } });
+    assert.deepEqual(css.skipped, []);
+    const output = (await compile(css.text)).build(["rounded-ouro-inner", "rounded-ouro-md"]);
+    const corner = (name) => output.match(new RegExp(`\\.${name} \\{[^}]*border-radius: ([^;]+);`))?.[1];
+    const md = corner("rounded-ouro-md");
+    assert.equal(md, theme === "@theme" ? "var(--radius-ouro-md)" : value);
+    assert.equal(corner("rounded-ouro-inner"), `max(0px, calc(var(--ouro-fr, ${md}) - var(--ouro-fi, 0px)))`);
+  }
+});
+
 test("installed code utilities keep the radius and reveal the copy control on hover, focus and touch", async () => {
   const { applyItem } = await import("./current/stylesheet.mjs");
   const { compile } = await import("tailwindcss");
@@ -443,6 +465,11 @@ test("every registry file ships in exactly one item, except the repository's own
   assert.equal(itemForFile("registry/ouro/e2e/ouro/sheet.spec.ts"), "sheet-tests");
   assert.equal(itemForFile("registry/ouro/lib/ouro/cn.test.ts"), "lib-cn-tests");
   assert.equal(itemForFile("registry/ouro/lib/ouro/cn.ts"), "lib-cn");
+  assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-screen.mts"), null);
+  assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-composed.mts"), null);
+  for (const file of ["app-host-core.ts", "app-host-model.ts", "app-host-model.test.ts", "app-host-brain.ts", "app-host-brain.test.ts", "app-host-browser.ts", "app-host-browser.test.ts", "app-host-device.ts", "app-host-device.test.ts", "app-host-runtime.ts", "app-host-runtime.test.ts"]) assert.equal(itemForFile(`registry/ouro/lib/ouro/${file}`), null);
+  assert.deepEqual(item("lib-a2ui-core").files.map((file) => file.path), ["registry/ouro/lib/ouro/a2ui-core.ts"]);
+  assert.ok(registry.items.every((entry) => (entry.files ?? []).every((file) => !file.path.endsWith("/ouro-screen.mts") && !file.path.endsWith("/ouro-composed.mts"))));
   assert.equal(itemForFile("registry/ouro/lib/ouro/env.d.ts"), "lib-env");
   assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-provider.test.tsx"), "lib-ouro-provider-tests");
   // The repository's stand-in for the fixtures file an app writes once and no item ships.
@@ -640,7 +667,7 @@ test("each item has a one-line description and a docs message with its docs URL"
   assert.match(item("heading").docs, /import \{ Heading \} from "@\/components\/ouro\/text\/heading"/);
   // ouro-base is the one item an app adds by hand, once; the helpers come with what imports them.
   assert.match(item("ouro-base").description, /^Add it once per app, before your first component; no component installs it, /);
-  for (const name of libs.filter((each) => !["lib-ouro-provider", "lib-claims", "lib-fragment-focus-script"].includes(each))) assert.match(item(name).description, /^Installed with the components that import it; you don't need to add it\. /, name);
+  for (const name of libs.filter((each) => !["lib-ouro-provider", "lib-claims", "lib-fragment-focus-script", "lib-live-facts", "lib-early-input"].includes(each))) assert.match(item(name).description, /^Installed with the components that import it; you don't need to add it\. /, name);
   // OuroProvider is imported only by the app, so its description says when to add it by name.
   assert.doesNotMatch(item("lib-ouro-provider").description, /you don't need to add it/);
   assert.match(item("lib-ouro-provider").description, /add it by name/);
@@ -648,6 +675,10 @@ test("each item has a one-line description and a docs message with its docs URL"
   assert.match(item("lib-claims").description, /^claim\(\), .* No component imports it; add it by name\. /);
   // fragmentFocusScript goes in the app's page shell, and no component imports it.
   assert.match(item("lib-fragment-focus-script").description, /^fragmentFocusScript\(\), .* No component imports it; add it by name\. /);
+  // settleHtml goes in an app's Worker, build or page, and no component imports it.
+  assert.match(item("lib-live-facts").description, /^settleHtml\(\), .* No component imports it; add it by name\. /);
+  // Early input goes in an app's page shell, and no component imports it.
+  assert.match(item("lib-early-input").description, /^earlyInputScript\(\), .* No component imports it; add it by name\. /);
   assert.match(item("ouro-testing").description, /^Installed with every -tests item; you don't need to add it\. /);
   assert.match(item("sheet-tests").docs, /https:\/\/ui\.ouroboros\.bot\/docs\/testing\.md$/);
   for (const name of components) {

@@ -87,6 +87,14 @@ afterEach(async () => {
 });
 
 describe("ComposedSurface", () => {
+  it("does not draw a screen part registered in the card renderer map", async () => {
+    const draw = vi.fn(() => <button data-test-harness>Screen control</button>);
+    const host = await render(<ComposedSurface {...props({ tree: node("screen", "Screen.Button", { label: "Screen control" }), components: { "Screen.Button": draw } })} />);
+    expect(draw).not.toHaveBeenCalled();
+    expect(host.querySelector("button")).toBeNull();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Screen.Button is a screen part, not an agent card component. Fix: Use OuroScreen"));
+  });
+
   it("draws a tree built in code, which core's validator accepts, with HX components", async () => {
     expect(validateTree(catalog, tree)).toEqual([]);
     const host = await render(<ComposedSurface {...props()} className="max-w-md" />);
@@ -226,7 +234,7 @@ describe("ComposedSurface", () => {
     );
     const ref = await render(
       <>
-        <Stack gap="sm" />
+        <Stack gap="sm" className="[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit" />
         <Row wrap gap="sm" />
         <Text tone="muted">x</Text>
         <Text>x</Text>
@@ -243,6 +251,61 @@ describe("ComposedSurface", () => {
     expect(list!.tagName).toBe("UL");
     expect(list!.className).toContain("list-disc");
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("draws a button and a badge as wide as their words in a column", async () => {
+    const share = node("share", "ActionButton", actionButtonProps(catalog, "share_recipe", { recipe: "rcp_1", with: "sam@example.com" }));
+    const shop = node("shop", "ActionButton", actionButtonProps(catalog, "add_recipe_to_shopping_list", { recipe: "rcp_1" }));
+    const host = await render(<ComposedSurface {...props({ tree: node("root", "Card", {}, [node("tag", "Badge", { text: "New" }), share, node("more", "Stack", {}, [node("tag-2", "Badge", { text: "New" }), shop])]) })} />);
+    host.style.width = "600px";
+    await expect.poll(() => host.querySelector('[data-slot="card"]')!.getBoundingClientRect().width).toBe(600);
+    const parts = [...host.querySelectorAll('[data-slot="badge"], [data-slot="button"]')];
+    expect(parts.map((part) => part.textContent)).toEqual(["New", "Share recipe", "New", "Add ingredients to list"]);
+    for (const part of parts) {
+      const column = part.parentElement!.getBoundingClientRect();
+      expect(part.getBoundingClientRect().left, part.textContent).toBe(column.left);
+      expect(part.getBoundingClientRect().width, part.textContent).toBeLessThan(column.width / 2);
+    }
+  });
+
+  it.each(["Stack", "Card"])("fills a %s's column with cards, images, alerts, fields and separators", async (component) => {
+    const filling = [
+      node("nested", "Card", {}, [node("inside", "Text", { text: "Inside" })]),
+      node("photo", "Image", { url: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", description: "Photo", aspect: "square" }),
+      node("alert", "Alert", { title: "Notice", tone: "warning" }),
+      node("field", "TextField", { label: "Name", value: "/name", type: "text" }),
+      node("number", "TextField", { label: "Count", value: "/count", type: "number" }),
+      node("area", "TextField", { label: "Note", value: "/note", type: "text", multiline: true }),
+      node("check", "Checkbox", { label: "Agree", value: "/agree" }),
+      node("select", "Select", { label: "Choice", value: "/choice", options: ["One"] }),
+      node("line", "Separator"),
+    ];
+    // Words come first, because a card that opens with an image puts it in its media slot and not in the column.
+    const host = await render(<ComposedSurface {...props({ tree: node("root", component, {}, [node("words", "Text", { text: "Words" }), ...filling]) })} />);
+    host.style.width = "500px";
+    const column = host.querySelector('[data-ouro="stack"]')!;
+    await expect.poll(() => column.getBoundingClientRect().width).toBeGreaterThan(400);
+    const parts = [...column.children].slice(1);
+    expect(parts).toHaveLength(filling.length);
+    for (const [i, part] of parts.entries()) expect(part.getBoundingClientRect().width, filling[i]!.id).toBeCloseTo(column.getBoundingClientRect().width);
+  });
+
+  it("keeps a row's children at their own size, centred on their line", async () => {
+    const components = {
+      Short: () => <div style={{ width: 30, height: 20 }} />,
+      Tall: () => <div style={{ width: 40, height: 60 }} />,
+    };
+    const host = await render(<ComposedSurface {...props({ tree: node("root", "Stack", { direction: "horizontal" }, [node("short", "Short"), node("tall", "Tall")]) })} components={components} />);
+    const [short, tall] = [...host.querySelector('[data-ouro="row"]')!.children].map((child) => child.getBoundingClientRect());
+    expect([short!.width, short!.height, tall!.width, tall!.height]).toEqual([30, 20, 40, 60]);
+    expect(short!.top + short!.height / 2).toBeCloseTo(tall!.top + tall!.height / 2);
+  });
+
+  it("leaves an app's own button in a column as wide as the app asks", async () => {
+    const components = { PayButton: () => <Button fullWidth>Pay</Button> };
+    const host = await render(<ComposedSurface {...props({ tree: node("root", "Card", {}, [node("pay", "PayButton")]) })} components={components} />);
+    const pay = host.querySelector('[data-slot="button"]')!;
+    expect(pay.getBoundingClientRect().width).toBe(pay.parentElement!.getBoundingClientRect().width);
   });
 
   it("puts a Card's first Image in its media slot, and a Card that opens with anything else, or holds nothing, has no media", async () => {

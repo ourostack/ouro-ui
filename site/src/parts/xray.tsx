@@ -182,7 +182,7 @@ export default function XrayPage(): JSX.Element {
               <p>
                 {claim("HX X-ray outlines and names every component on a screen.", {
                   source: { file: "docs/Inspector.md" },
-                  verify: { testExists: "test/inspector-names.test.ts::X-ray's item names > name a registry item for every component root, and skip only an overlay's wrappers" },
+                  verify: { testExists: "scripts/inspector-names.test.mjs::X-ray names a registry item for every component root, and skips only an overlay's wrappers" },
                 })}{" "}
                 {claim("AX X-ray calls every door the way an agent would.", {
                   source: { file: "docs/guides/ax-conformance.md" },
@@ -194,7 +194,7 @@ export default function XrayPage(): JSX.Element {
                 Press the button.{" "}
                 {claim("Each Ouro HX component on this page gets its outline and its name, this little screen's too.", {
                   source: { file: "docs/Inspector.md" },
-                  verify: { testExists: "test/inspector-names.test.ts::X-ray's item names > name a registry item for every component root, and skip only an overlay's wrappers" },
+                  verify: { testExists: "scripts/inspector-names.test.mjs::X-ray names a registry item for every component root, and skips only an overlay's wrappers" },
                 })}
               </p>
             </div>
@@ -217,7 +217,7 @@ export default function XrayPage(): JSX.Element {
             <p>
               {claim("HX X-ray is the Inspector component: it finds every Ouro HX component on the page, outlines it, names it, and links its docs.", {
                 source: { file: "docs/Inspector.md" },
-                verify: [{ testExists: "test/inspector-names.test.ts::X-ray's item names > name a registry item for every component root, and skip only an overlay's wrappers" }],
+                verify: [{ testExists: "scripts/inspector-names.test.mjs::X-ray names a registry item for every component root, and skips only an overlay's wrappers" }],
               })}{" "}
               A person sees what an agent built; an agent sees which components it used.
             </p>
@@ -258,7 +258,7 @@ export default function XrayPage(): JSX.Element {
             <li key={item.name} className="part-row">
               <h3 className="part-row-name">{item.name}</h3>
               <p className="part-row-body">
-                {item.body}{"\u00a0"}<Link href={href(item.link.to)}>{item.link.label}</Link>
+                {item.body}{" "}<Link href={href(item.link.to)}>{item.link.label}</Link>
               </p>
             </li>
           ))}

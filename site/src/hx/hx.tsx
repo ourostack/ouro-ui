@@ -26,7 +26,7 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
           {counts.web}{" "}
           {claim("React components on Base UI and Tailwind, copied into your app from a shadcn registry, so the source is yours to read and change.", {
             source: [{ file: "docs/platforms/parity.md" }, { file: "package.json" }],
-            verify: [{ testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" }, { fileLine: "package.json", pattern: "\"@base-ui/react\"" }, { fileLine: "docs/platforms/parity.md", pattern: "Components: Web has \\d+ of \\d+" }],
+            verify: [{ testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" }, { fileLine: "package.json", pattern: "\"@base-ui/react\"" }, { fileLine: "docs/platforms/parity.md", pattern: "Component names: Web has \\d+ of \\d+" }],
           })}{" "}
           Your app&rsquo;s own Tailwind compiles them, and your theme paints them.
         </p>
@@ -48,10 +48,11 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
     body: (
       <>
         <p>
-          {claim("20 SwiftUI components and App Intents Siri can call, from the same declaration.", {
+          {counts.apple}{" "}
+          {claim("SwiftUI components, and App Intents Siri can call, from the same declaration.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-apple/blob/84512c1d678dce337513fcdd975ed76a583c888d/README.md" },
             verify: [
-              { count: "site/src/apple/kit.json#components", is: 20 },
+              { fileLine: "docs/platforms/parity.md", pattern: "Component names: .*Apple has \\d+ of \\d+" },
               { fileLine: "site/src/platforms/kits.json", pattern: "an App Intent, a SwiftUI button and a Reins action" },
             ],
           })}{" "}
@@ -71,9 +72,10 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
     body: (
       <>
         <p>
-          {claim("26 components in WinUI 3, and App Actions and MCP for agents, from the same declaration.", {
+          {counts.windows}{" "}
+          {claim("controls in WinUI 3, and App Actions and MCP for agents, from the same declaration.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" },
-            verify: [{ count: "site/src/platforms/kits.json#windows.components", is: 26 }, { fileLine: "site/src/platforms/kits.json", pattern: "all generated from ouro-ui-core's one defineAction declaration" }],
+            verify: [{ fileLine: "docs/platforms/parity.md", pattern: "Component names: .*Windows has \\d+ of \\d+" }, { fileLine: "site/src/platforms/kits.json", pattern: "all generated from ouro-ui-core's one defineAction declaration" }],
           })}{" "}
           {claim("Every pull request reads each one through UI Automation, has NVDA read the tables, and presses an agent's card as a person would.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "reads the window through UI Automation" }, { fileLine: "site/src/platforms/kits.json", pattern: "starts NVDA through Guidepup" }, { fileLine: "site/src/platforms/kits.json", pattern: "presses it as a person would" }] })}
         </p>
@@ -90,9 +92,10 @@ const PANELS: Record<Platform, { label: string; body: ReactNode; links: Array<{ 
     body: (
       <>
         <p>
-          {claim("26 components in Jetpack Compose, and AppFunctions for agents, from the same declaration.", {
+          {counts.android}{" "}
+          {claim("composables, and AppFunctions for agents, from the same declaration.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" },
-            verify: [{ count: "site/src/platforms/kits.json#android.components", is: 26 }, { fileLine: "site/src/platforms/kits.json", pattern: "AppFunctions for agents, both from ouro-ui-core's one defineAction declaration" }],
+            verify: [{ fileLine: "docs/platforms/parity.md", pattern: "Component names: .*Android has \\d+ of \\d+" }, { fileLine: "site/src/platforms/kits.json", pattern: "AppFunctions for agents, both from ouro-ui-core's one defineAction declaration" }],
           })}{" "}
           {claim("Every pull request checks what a screen reader hears, 48 dp touch targets, 200% text and contrast, and calls the AppFunctions on an Android emulator.", { source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" }, verify: [{ fileLine: "site/src/platforms/kits.json", pattern: "names and roles in the semantics tree, 48 dp touch targets, reduced motion, text that reflows at 200%, and contrast" }, { fileLine: "site/src/platforms/kits.json", pattern: "the sample on an Android 17 emulator" }] })}
         </p>
@@ -219,7 +222,7 @@ function OneButton(): JSX.Element {
   );
 }
 
-const cell = (name: string | null) => (name ? <span className="hx-cell-name">{name}</span> : <span className="hx-cell-none">Not yet</span>);
+const cell = (row: CoverageRow, platform: Platform) => (row[platform] ? <span className="hx-cell-name">{row[platform]}</span> : <span className="hx-cell-none">{row.gaps[platform]}</span>);
 
 /** What each platform has today, component by component, from the parity matrix. */
 function Coverage(): JSX.Element {
@@ -236,7 +239,7 @@ function Coverage(): JSX.Element {
         ))}
       </ul>
       <p className="platform-footnote">
-        {claim("Counted from the parity matrix, which counts every control a kit exports: the agent's card surface too, and on Windows three buttons web draws inside other components.", {
+        {claim("Counted from the parity matrix, which counts every control a kit exports: the agent's card surface too, previews, and on Windows the parts web draws inside other components.", {
           source: { file: "docs/platforms/parity.md" },
           verify: [{ testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" }, { fileLine: "docs/platforms/parity.md", pattern: "`OuroNavButton`" }],
         })}
@@ -250,10 +253,10 @@ function Coverage(): JSX.Element {
         caption={all ? "The whole matrix, by platform" : "Components a native kit has, by platform"}
         columns={[
           { key: "name", header: "Component", cell: (row) => row.name },
-          { key: "web", header: "Web", cell: (row) => cell(row.web) },
-          { key: "apple", header: "Apple", cell: (row) => cell(row.apple) },
-          { key: "windows", header: "Windows", cell: (row) => cell(row.windows) },
-          { key: "android", header: "Android", cell: (row) => cell(row.android) },
+          { key: "web", header: "Web", cell: (row) => cell(row, "web") },
+          { key: "apple", header: "Apple", cell: (row) => cell(row, "apple") },
+          { key: "windows", header: "Windows", cell: (row) => cell(row, "windows") },
+          { key: "android", header: "Android", cell: (row) => cell(row, "android") },
         ]}
         rows={rows}
         rowKey="name"
@@ -272,16 +275,16 @@ export default function HxPage(): JSX.Element {
       <Hero
         layout="column"
         eyebrow="Components"
-        title={"Ouro HX, for people's\u00a0screens."}
+        title="Ouro HX, for people's screens."
         description={
           <p>
             {claim("Components for people's screens, built by your agent: focus, touch targets, motion, contrast and screen readers handled, in React, SwiftUI, WinUI and Compose.", {
               source: { file: "docs/platforms/parity.md" },
               verify: [
                 { testExists: "scripts/parity-matrix.test.mjs::the parity page shows what its data renders" },
-                { fileLine: "docs/platforms/parity.md", pattern: "\\| `target\\.touch` \\| must \\| component \\| Partly \\| Covered \\| Covered \\| Covered \\|" },
-                { fileLine: "docs/platforms/parity.md", pattern: "\\| `motion\\.reduced` \\| must \\| component \\| Partly \\| Covered \\| Covered \\| Covered \\|" },
-                { fileLine: "docs/platforms/parity.md", pattern: "\\| `name\\.spoken` \\| must \\| component \\| Partly \\| Covered \\| Covered \\| Covered \\|" },
+                { fileLine: "docs/platforms/parity.md", pattern: "\\| `target\\.touch` \\| must \\| component \\| Partly \\| Mapped \\| Mapped \\| Mapped \\|" },
+                { fileLine: "docs/platforms/parity.md", pattern: "\\| `motion\\.reduced` \\| must \\| component \\| Partly \\| Mapped \\| Mapped \\| Mapped \\|" },
+                { fileLine: "docs/platforms/parity.md", pattern: "\\| `name\\.spoken` \\| must \\| component \\| Partly \\| Mapped \\| Mapped \\| Mapped \\|" },
               ],
             })}
           </p>

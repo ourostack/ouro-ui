@@ -1,11 +1,23 @@
 name: Chromium floor smoke
-# Runs on pull requests, in the merge queue and on main, and skips inside the job when a change reaches none of its paths. Builds the real app.css
-# (ouro-base plus squircleCorners()) and loads it in the pinned, independent playwright-core-chromium-floor
+# Runs in the merge queue and on main, where it skips inside the job when a change reaches none of its paths, and on a pull request only when its change does. Builds the real app.css
+# (ouro-base plus squircleCorners()) and loads it in the pinned, independent Chrome for Testing
 # Chromium (docs/guides/browser-support.md's documented floor), so a parse stop mid-sheet on the oldest
 # supported Chromium fails this job even when CI's main Chromium (the playwright devDependency) is newer.
 # scripts/chromium-floor-smoke.mjs has the test; contributing/ci.md's gate conventions apply.
 on:
+  # The paths the job's own check names: a pull request that reaches none of them starts no machine. The queue has no such filter.
   pull_request:
+    paths:
+      - scripts/chromium-floor-smoke.mjs
+      - scripts/chromium-launch.mjs
+      - scripts/download-newest-artifacts.mjs
+      - scripts/scratch.mjs
+      - registry/ouro/lib/ouro/squircle-corners.ts
+      - registry/ouro/theme/**
+      - app.css
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/chromium-floor-smoke.yml
   merge_group:
   push:
     branches: [main]
@@ -18,22 +30,68 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   chromium-floor-smoke:
-    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-latest' || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     container:
-      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      image: ghcr.io/ourostack/ouro-ui-playwright@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199 # v1.66.1-noble
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A checkout that stalls or fails is cleared and tried again, twice, with the steps ci.yml uses (#1765).
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - &checkout-stalled
+        name: actions/checkout stalled; clear it for one more try (#1765)
+        if: steps.checkout.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled::Its fetch ran past 1 minute or failed; checking out once more (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - id: checkout-again
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        continue-on-error: true
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - &checkout-stalled-again
+        name: actions/checkout stalled again; clear it for a last try (#1765)
+        if: steps.checkout-again.outcome == 'failure'
+        run: |
+          echo "::warning title=actions/checkout stalled again::Its fetch ran past 1 minute or failed; checking out a last time (ourostack/ouro-ui#1765). The traces of its HTTP requests and packets follow."
+          tail -n 60 /tmp/ouro-checkout-trace.log || true
+          tail -n 60 /tmp/ouro-checkout-packets.log || true
+          rm -rf "$GITHUB_WORKSPACE/.git"
+      - if: steps.checkout-again.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 1
+        env:
+          GIT_TRACE_CURL: /tmp/ouro-checkout-trace.log
+          GIT_TRACE_CURL_NO_DATA: "1"
+          GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
         with:
           persist-credentials: false
           fetch-depth: 2
       - id: impact
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || git -c safe.directory="$GITHUB_WORKSPACE" diff --name-only HEAD^1 HEAD | grep -Eq '^scripts/chromium-floor-smoke\.mjs|^scripts/scratch\.mjs|^registry/ouro/lib/ouro/squircle-corners\.ts|^registry/ouro/theme/.*|^app\.css|^package\.json|^pnpm-lock\.yaml|^\.github/workflows/chromium-floor-smoke\.yml'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || git -c safe.directory="$GITHUB_WORKSPACE" diff --name-only HEAD^1 HEAD | grep -Eq '^scripts/chromium-floor-smoke\.mjs|^scripts/chromium-launch\.mjs|^scripts/download-newest-artifacts\.mjs|^scripts/scratch\.mjs|^registry/ouro/lib/ouro/squircle-corners\.ts|^registry/ouro/theme/.*|^app\.css|^package\.json|^pnpm-lock\.yaml|^\.github/workflows/chromium-floor-smoke\.yml'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.impact.outputs.run == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -51,5 +109,15 @@ jobs:
         run: echo "::warning title=pnpm install failed::pnpm i failed, which the 1ES feed's HTTP 429s can cause (ourostack/ouro-ui#1914); installing once more."
       - if: steps.install.outcome == 'failure'
         run: pnpm i --frozen-lockfile
+      # The image has no unzip program, so the helper unzips in Node; it keeps no file modes, hence the chmod.
+      - name: Install the floor's Chrome for Testing
+        if: steps.impact.outputs.run == 'true'
+        run: |
+          curl -fsSL --retry 3 --retry-all-errors --connect-timeout 20 --max-time 90 https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.46/linux64/chrome-linux64.zip -o /tmp/chromium-floor.zip
+          echo 'ad115a7498a17f53f6ed0914458326c6516addc756224db14c32184a9b1ab078  /tmp/chromium-floor.zip' | sha256sum -c -
+          node --input-type=module -e 'import { readFileSync } from "node:fs"; import { unzipTo } from "./scripts/download-newest-artifacts.mjs"; unzipTo(readFileSync("/tmp/chromium-floor.zip"), "/tmp/chromium-floor");'
+          chmod +x /tmp/chromium-floor/chrome-linux64/chrome /tmp/chromium-floor/chrome-linux64/chrome_crashpad_handler
       - run: node --test scripts/chromium-floor-smoke.mjs
         if: steps.impact.outputs.run == 'true'
+        env:
+          CHROMIUM_FLOOR_EXECUTABLE: /tmp/chromium-floor/chrome-linux64/chrome

@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, mergeTimings, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites, timeCommands } from "./shard.mjs";
+import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, e2eShards, filesWithin, howToTime, installFiles, installShare, installSpecs, mergeTimings, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites, timeCommands, untimedSharedTests, untimedSpecs } from "./shard.mjs";
 import { quarantinedFiles } from "./quarantined-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -12,12 +12,6 @@ import { treeFiles } from "./tree.mjs";
 import { shardArgument, TimedSequencer } from "./vitest-shards.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-/** How to add the times of new test files, whose own check stops the CI run that would have timed them (#7512). */
-const howToTime = (files) => {
-  const list = files.join(" ");
-  return `time them on the pushed branch, with main merged in: gh workflow run time-tests.yml --ref <branch> -f files="${list}"; when that run ends, gh run download <run id> -n timings -D .tmp/new-timings-<run id> && node scripts/shard.mjs refresh .tmp/new-timings-<run id> --only ${list}`;
-};
 
 const scratch = () => scratchDir("ouro-shard-");
 
@@ -56,6 +50,8 @@ test("the script tests that drive a browser are those that import Playwright's r
   writeFileSync(join(dir, "dynamic.test.mjs"), 'import { load } from "./lib/dynamic.mjs";\n');
   writeFileSync(join(dir, "lib/dynamic.mjs"), 'export const load = () => import("playwright");\n');
   assert.equal(drivesBrowser("drives.test.mjs", dir), true);
+  writeFileSync(join(dir, "single.test.mjs"), "import { run } from './lib/run.mjs';\n");
+  assert.equal(drivesBrowser("single.test.mjs", dir), true, "either quote counts");
   // A type-only import, and an import cycle, drive nothing.
   assert.equal(drivesBrowser("types.test.mjs", dir), false);
   assert.equal(drivesBrowser("dynamic.test.mjs", dir), true);
@@ -108,9 +104,8 @@ test("CI's browser shards: every shared suite in test/ and site/ has a measured 
   // A suite with no time takes its turn by name, as if it took no time: test/feel-chrome-craft.test.tsx put ~140 s per engine
   // on one shard that way (#5520). A component's own test file is small, and a new one can have no time until its first run.
   // test/conformance/ and the visual test run in their own jobs (vitest.config.ts), apart from the browser shards.
-  const measured = new Set(Object.keys(timings).map((key) => key.slice(projectOf(key).length + 1)));
   const shared = ["test", "site/src", "site/test"].flatMap((dir) => treeFiles(join(root, dir)).map((file) => `${dir}/${file}`));
-  const unmeasured = shared.filter((file) => /\.test\.tsx?$/.test(file) && !/^test\/conformance\/|\.visual\.test\./.test(file) && !measured.has(file) && !slicedSuites.includes(file));
+  const unmeasured = untimedSharedTests();
   assert.deepEqual(unmeasured, [], `a shared suite has no time in scripts/shard-timings.json: slice it if it iterates the stories or pages (slicedSuites, test/slice.ts), or ${howToTime(unmeasured)}`);
   // A test over every story that is not sliced runs them all in one shard, or, in a sliced suite, in every shard.
   const whole = shared.filter((file) => /\.tsx?$/.test(file) && /\b(?:it|test|describe)\.each\((?:selectedStories|stories)\)/.test(readFileSync(join(root, file), "utf8")));
@@ -190,7 +185,7 @@ test("every script test file the runner finds runs in exactly one scripts shard,
   const found = scriptTestFiles();
   const cli = (...args) => spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), ...args], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
   const shards = (kind, count) => Array.from({ length: count }, (_, index) => cli(kind, `${index + 1}/${count}`)).flat();
-  const ran = [...shards("scripts", 3), ...shards("scripts-browser", 4)];
+  const ran = [...shards("scripts", 3), ...shards("scripts-browser", 6)];
   // Sorted and compared whole, so a file in two shards, or a file no shard runs, fails. The files that run as their own jobs are the only ones left out.
   assert.deepEqual([...ran, ...ownJobs].sort(), found);
 });
@@ -343,7 +338,7 @@ test("the e2e spec files are the shipped and the site's specs, without the scree
   assert.ok(files.includes("site/e2e/stage.spec.ts") && files.some((file) => file.startsWith("registry/ouro/e2e/ouro/")));
   assert.equal(files.filter((file) => /\.(sr|latency)\.spec\.ts$/.test(file)).length, 0);
   // A spec with no time weighs the median, which can unbalance the shards: refresh the times.
-  const untimed = files.filter((file) => !(file in readTimings("e2e")));
+  const untimed = untimedSpecs();
   assert.deepEqual(untimed, [], `a spec has no time in scripts/shard-timings.json: ${howToTime(untimed)}`);
 });
 
@@ -364,6 +359,25 @@ test("given paths, the e2e shards split by measured time only the spec files tha
   assert.deepEqual(shares, [1, 2, 3, 4].map((index) => shardKeys(selected, { index, count: 4 }, readTimings("e2e"))));
   // Without paths, a shard takes its share of every spec file, as before.
   assert.deepEqual(cli("2/4"), shardKeys(e2eFiles(), { index: 2, count: 4 }, readTimings("e2e")));
+});
+
+test("an e2e shard has the site's specs or the components', so it starts one server, unless mixing them ends sooner", () => {
+  const specs = (dir, names) => names.map((name) => `${dir}${name}.spec.ts`);
+  const site = specs("site/e2e/", ["a", "b", "c", "d"]);
+  const components = specs("registry/ouro/e2e/ouro/", ["e", "f"]);
+  const timings = Object.fromEntries([...site, ...components].map((file) => [file, 300_000]));
+  const kinds = (shards) => shards.map(({ keys }) => [...new Set(keys.map((key) => key.split("/")[0]))].sort().join("+"));
+  const six = e2eShards([...site, ...components], 6, timings);
+  assert.deepEqual(kinds(six).sort(), ["registry", "registry", "site", "site", "site", "site"]);
+  assert.deepEqual(six.flatMap(({ keys }) => keys).sort(), [...site, ...components].sort());
+  assert.deepEqual(kinds(e2eShards([...site, ...components], 1, timings)), ["registry+site"]);
+  // A shard for one short component spec would leave all the site's specs to the other.
+  const few = [...site, components[0]];
+  assert.ok(kinds(e2eShards(few, 2, { ...timings, [components[0]]: 1_000 })).includes("registry+site"));
+  // Neither kind alone is lost when the other has no spec.
+  for (const files of [site, components]) assert.deepEqual(e2eShards(files, 3, timings).flatMap(({ keys }) => keys).sort(), [...files].sort());
+  const full = e2eShards(e2eFiles(), 13, readTimings("e2e"));
+  assert.ok(kinds(full).every((kind) => kind === "registry" || kind === "site"), kinds(full).join(", "));
 });
 
 test("reduced install shards filter shipped files and specs via --files/--specs and balance them by measured duration across shards", () => {

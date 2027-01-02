@@ -3,18 +3,10 @@ import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import { auditPage } from "./audit";
-import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
+import { assetHashes, type BuildEntry, distGzip, distHashes, initialFiles, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
 import { effectiveCeiling, gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
 import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
-
-interface BuildEntry {
-  file: string;
-  src?: string;
-  isEntry?: boolean;
-  imports?: string[];
-  dynamicImports?: string[];
-}
 
 function buildManifest(): Record<string, BuildEntry> {
   return JSON.parse(readFileSync(resolve("site/dist/.vite/manifest.json"), "utf8")) as Record<string, BuildEntry>;
@@ -35,26 +27,6 @@ function lazyFiles(manifest: Record<string, BuildEntry>, key: string, initial: s
   };
   visit(key);
   return [...files];
-}
-
-/**
- * The JavaScript a page needs before it is interactive: the client entry's static closure and its
- * page module's (site/src/app.tsx loads the module after the first paint, then hydrates).
- */
-function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "docs"): string[] {
-  const entry = Object.entries(manifest).find(([key, value]) => key === "index.html" && value.isEntry);
-  if (!entry) throw new Error("No production client entry in the build manifest");
-  const files = new Set<string>();
-  const visit = (key: string) => {
-    const item = manifest[key];
-    if (!item) throw new Error(`Missing build manifest dependency: ${key}`);
-    if (files.has(item.file)) return;
-    files.add(item.file);
-    for (const dependency of item.imports ?? []) visit(dependency);
-  };
-  visit(entry[0]);
-  visit(`src/pages/${kind}.tsx`);
-  return [...files].sort();
 }
 
 /**
@@ -302,6 +274,50 @@ const CSS_MARGIN = 512;
  * network's idle, so what it measures moves from run to run, unlike a page's first load.
  */
 const PREVIEWS_CEILING = 24 * 1024;
+
+test("the components index fits the screen and keeps row text clear of previews", async ({ page }) => {
+  await page.goto("/docs/");
+  await expect(page.locator("html[data-site-ready]")).toBeAttached();
+  for (const [width, height] of [
+    [320, 640], [360, 780], [390, 844], [480, 900], [600, 960], [720, 1000], [768, 1024], [900, 1000], [1024, 768], [1180, 820],
+    [1279, 800], [1280, 800], [1440, 900], [1680, 1050], [1920, 1080], [2560, 1440], [3200, 1800], [3840, 2160],
+    [640, 360], [720, 420], [900, 500], [1000, 600],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const result = await page.evaluate(() => {
+      const previews = [...document.querySelectorAll<HTMLElement>("[data-site-preview]")];
+      const boxes = previews.map((preview) => ({ name: preview.dataset.sitePreview, rect: preview.getBoundingClientRect() }));
+      const overlaps: string[] = [];
+      for (const preview of previews) {
+        const link = preview.parentElement!.querySelector("a")!;
+        const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          if (!walker.currentNode.textContent?.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          for (const text of range.getClientRects()) {
+            for (const box of boxes) {
+              if (text.width > 0 && text.height > 0 && text.left < box.rect.right - 0.5 && text.right > box.rect.left + 0.5 && text.top < box.rect.bottom - 0.5 && text.bottom > box.rect.top + 0.5) {
+                overlaps.push(`${preview.dataset.sitePreview} text overlaps ${box.name} preview`);
+              }
+            }
+          }
+        }
+      }
+      return { overflow: document.documentElement.scrollWidth - innerWidth, overlaps };
+    });
+    expect(result, `${width}×${height}`).toEqual({ overflow: 0, overlaps: [] });
+    if (width === 1024 || width === 1280) {
+      const lines = await page.locator('[data-site-preview="color-scheme-toggle"]').evaluate((preview) => {
+        const title = preview.parentElement!.querySelector("a > span")!.firstChild!;
+        const range = document.createRange();
+        range.selectNodeContents(title);
+        return range.getClientRects().length;
+      });
+      expect(lines, `ColorSchemeToggle at ${width}px`).toBe(1);
+    }
+  }
+});
 
 test("every built docs demo has resolved static content, and native example content is visible without JS", async ({ browser, request, baseURL }) => {
   const names = Object.keys(buildManifest())

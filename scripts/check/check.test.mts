@@ -15,6 +15,20 @@ import { axe, browser, dir, fixtures, page, quiet, run, site, spots, steady, two
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("reports readiness phrases without gating, and passes live-sourced and unrelated uses", async () => {
+    const result = await check({ targets: [fixtures], pages: "for-now-phrases-*.html", out: dir("for-now-phrases"), sizes: [[1440, 900]], themes: ["light"], measured: false, chromium, executablePath: browser, log: quiet });
+    const found = result.findings.filter((f) => f.rule === "for-now");
+    assert.deepEqual(found.map((f) => [f.page, f.detail, f.gated]).sort(), [
+      ["/for-now-phrases-fail.html", 'says a test stage: "Experimental"', false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "Not open yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "hasn't been proven in daily use yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "no native Codex plugin yet"`, false],
+      ["/for-now-phrases-fail.html", `says what isn't ready: "not open for sign-ups yet"`, false],
+    ]);
+    const { code, err } = await run([fixtures, "--pages", "for-now-phrases-*.html", "--sizes", "1440x900", "--themes", "light", "--out", dir("for-now-phrases-exit")]);
+    assert.equal(code, 0, err);
+  });
+
   test("finds hidden animations in reduced and normal motion without repeating a target", async () => {
     const result = await check({ targets: [fixtures], pages: "hidden-animation-*.html", out: dir("hidden-animation"), sizes: two, themes: ["light"], chromium, log: quiet });
     const hidden = result.findings.filter(({ rule }) => rule === "hidden-animation");
@@ -159,12 +173,12 @@ describe("Ouro check", () => {
     // page's prose, which holds narrow-text off everywhere.
     const result = await check({ targets: [fixtures], out, sizes: two, themes: ["light"], axe, config: { measure: { "main p": "100 chars" } }, chromium, log: quiet });
     // http-error and not-ready are about the page, not its content, https about a site on the web, and dark-art compares
-    // a light run with a dark one, and decision and hard-corner run only where the config declares them: each has tests of its own.
+    // a light run with a dark one, text-size-unapplied needs the larger-text pass, and decision and hard-corner run only where the config declares them: each has tests of its own.
     // The wrap rules read where a font broke a page's lines, and the system font the other fixtures' words are set in breaks
     // them differently on a Mac and on CI's Linux: each wrap rule is held to its own pages, set in monospace. Near-miss reads the gaps the other rules' pages leave between their demo controls,
     // so it too is held to its own pages.
-    const wrap = new Set(["lone-word", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
-    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "no-duo-layout" && r !== "no-walk" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
+    const wrap = new Set(["early-break", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
+    for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "no-duo-layout" && r !== "no-feel-look" && r !== "no-walk" && r !== "dark-art" && r !== "text-size-unapplied" && r !== "squircle-missing" && r !== "decision" && r !== "hard-corner")) {
       assert.ok(result.findings.some((f) => f.page === `/${rule}-fail.html` && f.rule === rule), `${rule} fires on its fail page`);
       const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));
       assert.deepEqual(pass, [], `nothing fires on the ${rule} pass page`);
@@ -177,7 +191,8 @@ describe("Ouro check", () => {
     ]);
     // axe runs only at the phone and laptop sizes.
     assert.ok(result.findings.some((f) => f.rule === "axe" && f.width === 390) && result.findings.some((f) => f.rule === "axe" && f.width === 1440));
-    assert.equal(result.gated.length, result.findings.length);
+    assert.deepEqual(result.findings.filter((f) => !f.gated).map((f) => f.rule).filter((rule) => rule !== "for-now"), [], "only for-now is reported without failing");
+    assert.ok(result.gated.every((f) => f.rule !== "for-now"));
     // An update records a new rule's findings by the widths its run finished, so a finding goes by one name at both widths, less its size there.
     const fresh = new Set((JSON.parse(readFileSync(new URL("../../registry/ouro/check/new-rules.json", import.meta.url), "utf8")) as { rule: string }[]).map(({ rule }) => rule));
     const name = ({ knownAs = "", width }: Finding) => knownAs.replace(new RegExp(` \\([\\d.]+ at ${width}px\\)$`), "");
@@ -307,7 +322,7 @@ describe("Ouro check", () => {
     assert.deepEqual(merged.scanned, whole.scanned);
     assert.ok(merged.scanned!.visits > 0 && merged.scanned!.ready > 0 && merged.scanned!.elements > 0 && merged.scanned!.rules > 0);
     assert.equal(steady(merged.findings).filter((f) => f.closeUp).length, steady(whole.findings).filter((f) => f.closeUp).length);
-    assert.equal(merged.gated.length, merged.findings.length);
+    assert.deepEqual(merged.gated, merged.findings.filter((f) => f.rule !== "for-now"));
     const waived = await merge({ dirs: shards, out: dir("merged"), config: { waive: { "axe-*": { "*": "an axe fixture" }, "/overlap-fail.html": { overlap: "an overlap fixture" } } }, chromium, executablePath: browser });
     assert.ok(waived.gated.length > 0 && waived.gated.every((f) => !f.page.startsWith("/axe-") && !(f.page === "/overlap-fail.html" && f.rule === "overlap")));
     assert.ok(waived.findings.some((f) => !f.gated && f.rule === "overlap"));

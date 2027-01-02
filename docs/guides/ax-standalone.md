@@ -9,7 +9,7 @@ What this is not: a restyle, or a verdict on your screens. The X-ray here (`ax-x
 ## 1. Install only the AX items
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1419
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.1514
 npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"
 ```
 
@@ -82,7 +82,7 @@ echo '{"mcp": ["list_tasks", "complete_task"]}' > inventory.json
 node scripts/ouro/ax/xray.ts --mcp "node src/mcp.mjs" --inventory inventory.json --conformance --home .xray-home --md xray.md
 ```
 
-The X-ray calls the server the way an agent does and reports which claims hold, and for a failure the call it made and the fix. `--conformance` exits non-zero unless the claims marked `must` hold.[^xray] Run it in CI beside `ouro-actions check`. Point it at a mock or test account when the handlers change real data: `--mock` and `--guard` say how ([the X-ray](ax-conformance.md)).
+The X-ray calls the server the way an agent does and reports which claims hold, and for a failure the call it made and the fix. `--conformance` exits non-zero unless the server answers, at least one `must` claim is checked, every `must` claim holds, and the inventory is compared.[^xray] Run it in CI beside `ouro-actions check`. Point it at a mock or test account when the handlers change real data: `--mock` and `--guard` say how ([the X-ray](ax-conformance.md)).
 
 ## Next
 
@@ -92,4 +92,4 @@ The X-ray calls the server the way an agent does and reports which claims hold, 
 [^proof]: test:scripts/ax-standalone.test.mjs::an app with no Ouro HX declares two actions, and the generated projections match them verify:testExists(scripts/ax-standalone.test.mjs::an app with no Ouro HX declares two actions, and the generated projections match them) verify:testExists(scripts/ax-standalone.test.mjs::a button and the MCP tool call the same handler, so a press and an agent's call give one answer) verify:testExists(scripts/ax-standalone.test.mjs::ax-xray checks the app's MCP server from outside and finds it conformant, with no Ouro HX installed)
 [^closure]: test:scripts/ax-standalone.test.mjs::ouro-ax installs only AX items: no Ouro HX component, theme, stylesheet or package verify:testExists(scripts/ax-standalone.test.mjs::ouro-ax installs only AX items: no Ouro HX component, theme, stylesheet or package)
 [^same]: test:scripts/ax-standalone.test.mjs::a button and the MCP tool call the same handler, so a press and an agent's call give one answer verify:testExists(scripts/ax-standalone.test.mjs::a button and the MCP tool call the same handler, so a press and an agent's call give one answer)
-[^xray]: test:scripts/ax-standalone.test.mjs::ax-xray checks the app's MCP server from outside and finds it conformant, with no Ouro HX installed verify:testExists(scripts/ax-standalone.test.mjs::ax-xray checks the app's MCP server from outside and finds it conformant, with no Ouro HX installed)
+[^xray]: test:scripts/ax-standalone.test.mjs::ax-xray checks the app's MCP server from outside and finds it conformant, with no Ouro HX installed; test:registry/ouro/ax/xray.test.mts::conformance requires a responding MCP server and does not count an unlisted inventory as covered verify:testExists(scripts/ax-standalone.test.mjs::ax-xray checks the app's MCP server from outside and finds it conformant, with no Ouro HX installed) verify:testExists(registry/ouro/ax/xray.test.mts::conformance requires a responding MCP server and does not count an unlisted inventory as covered)

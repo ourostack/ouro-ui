@@ -4,6 +4,7 @@ import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server, userEvent } from "vitest/browser";
+import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import {
@@ -22,6 +23,7 @@ import {
 } from "@/registry/ouro/components/ouro/menu/menu";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
+import { DialogBackdrop, DialogClose, DialogPopup, DialogPortal, DialogRoot, DialogTitle, DialogTrigger, DialogViewport } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
 import { Sheet } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
@@ -231,6 +233,24 @@ describe("Menu dropdown", () => {
     expect(onClick).toHaveBeenCalledOnce();
     await expect.poll(menu).toBeNull();
     await expect.poll(() => document.activeElement).toBe(trigger());
+  });
+
+  it("ignores a held Space's repeats in a tab list, where Base UI clicks a button as Space goes down", async () => {
+    await render(
+      <BaseTabs.Root defaultValue="first">
+        <BaseTabs.List aria-label="Parts">
+          <BaseTabs.Tab value="first">First</BaseTabs.Tab>
+          <Menu trigger={<Button>Actions</Button>}>{basicItems}</Menu>
+        </BaseTabs.List>
+      </BaseTabs.Root>,
+    );
+    trigger().focus();
+    const space = (repeat: boolean) => act(async () => void trigger().dispatchEvent(new KeyboardEvent("keydown", { key: " ", repeat, bubbles: true, cancelable: true })));
+    await space(true);
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    await space(false);
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    await settled();
   });
 
   it("leaves focus with the action destination when the menu finishes closing", async () => {
@@ -717,6 +737,10 @@ describe("Menu items", () => {
     await expect.poll(() => document.activeElement?.textContent).toBe("Copy link");
     const [parent, child] = menus();
     expect(child!.getBoundingClientRect().left).toBeGreaterThanOrEqual(parent!.getBoundingClientRect().right - 8);
+    const item = parent!.querySelector("[data-ouro-part=submenu-trigger]")!;
+    const place = child!.closest("[data-ouro=menu-positioner]")!;
+    // Beside its item with a gap, not flush against it as a menu at the pointer is.
+    await expect.poll(() => place.getBoundingClientRect().left - item.getBoundingClientRect().right).toBeCloseTo(4, 0);
     // The Back item is for the phone sheet only.
     expect(child!.querySelector("[data-ouro-menu-back]")).toBeNull();
     await userEvent.keyboard("{ArrowLeft}");
@@ -951,19 +975,18 @@ describe("Menu items", () => {
     const [parent, child] = menus();
     expect(guardsIn(parent!)).toHaveLength(2);
     guardsAsOnApple();
-    // The parent menu holds items only (aria-required-children); the parent's own guards stay buttons for VoiceOver.
+    // The parent menu holds items only (aria-required-children).
     await expect.poll(() => guardsIn(parent!).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden")])).toEqual([
       [null, "true"],
       [null, "true"],
     ]);
     expect(describeFindings(await structureFindings())).toBe("");
-    expect(guardsIn(document.body).filter((guard) => !parent!.contains(guard)).map((guard) => guard.getAttribute("role"))).toContain("button");
     expect(child!.closest("[data-ouro='menu-portal']")).not.toBeNull();
     // Tab still stops on them: they keep their place in the focus order.
     expect(guardsIn(parent!).map((guard) => guard.getAttribute("tabindex"))).toEqual(["0", "0"]);
   });
 
-  it("hides the focus guards around a submenu's items from VoiceOver's cursor, and leaves the parent menu's as buttons", async () => {
+  it("hides the focus guards around a submenu's items and its parent menu's from VoiceOver's cursor, and Tab still stops on them", async () => {
     await render(
       <Menu trigger={<Button>Actions</Button>}>
         <MenuItem>Edit</MenuItem>
@@ -983,28 +1006,159 @@ describe("Menu items", () => {
     expect(around(child!)).toHaveLength(2);
     expect(around(parent!)).toHaveLength(2);
     guardsAsOnApple();
-    await expect.poll(() => around(child!).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
+    for (const popup of [child!, parent!]) {
+      await expect.poll(() => around(popup).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
+        [null, "true", "0"],
+        [null, "true", "0"],
+      ]);
+    }
+  });
+
+  it("hides the focus guards around a menubar menu's items from VoiceOver's cursor, and Tab still stops on them", async () => {
+    await render(
+      <MenuBar aria-label="Recipe editor">
+        <Menu label="File">
+          <MenuItem>New recipe</MenuItem>
+        </Menu>
+      </MenuBar>,
+    );
+    document.querySelector<HTMLElement>('[role="menubar"] [role="menuitem"]')!.focus();
+    await userEvent.keyboard("{Enter}");
+    await settled();
+    await expect.poll(() => menus().length).toBe(1);
+    const around = [...menus()[0]!.parentElement!.children].filter((element) => element.hasAttribute("data-base-ui-focus-guard"));
+    expect(around).toHaveLength(2);
+    guardsAsOnApple();
+    await expect.poll(() => around.map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
       [null, "true", "0"],
       [null, "true", "0"],
     ]);
-    expect(around(parent!).map((guard) => guard.getAttribute("role"))).toEqual(["button", "button"]);
   });
 
-  it("leaves a dropdown's focus guards as WebKit on Apple platforms makes them, buttons that VoiceOver's cursor lands on", async () => {
+  it("keeps a menubar's open menu out of the bar for screen readers, and a submenu in its menu", async () => {
     await render(
-      <Menu trigger={<Button>Actions</Button>}>
+      <MenuBar aria-label="Recipe editor">
+        <Menu label="File">
+          <MenuItem>New recipe</MenuItem>
+          <MenuSub label="Share">
+            <MenuItem>Copy link</MenuItem>
+          </MenuSub>
+        </Menu>
+      </MenuBar>,
+    );
+    const file = document.querySelector<HTMLElement>('[role="menubar"] [role="menuitem"]')!;
+    const bar = file.closest('[role="menubar"]')!;
+    // Opened twice, since each opening mounts the popup and the element that owned it again.
+    for (let opening = 0; opening < 2; opening++) {
+      file.focus();
+      await userEvent.keyboard("{Enter}");
+      await settled();
+      await expect.poll(() => menus().length).toBe(1);
+      await expect.poll(() => guardsIn(bar).length).toBe(2);
+      expect(bar.querySelectorAll("[aria-owns], [role=group]")).toHaveLength(0);
+      if (opening === 0) {
+        await userEvent.keyboard("{Escape}");
+        await expect.poll(() => menus().length).toBe(0);
+      }
+    }
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}");
+    await expect.poll(() => menus().length).toBe(2);
+    const owner = menus()[0]!.querySelector("[aria-owns]")!;
+    expect(document.getElementById(owner.getAttribute("aria-owns")!)!.contains(menus()[1]!)).toBe(true);
+  });
+
+  /**
+   * Gives the guards around a trigger their role as they are made: on Apple platforms they have it before the menu's
+   * positioner mounts. The other guards name their place in `data-type`.
+   */
+  function triggerGuardsAsOnApple() {
+    const setAttribute = Element.prototype.setAttribute;
+    return vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name: string, value: string) {
+      setAttribute.call(this, name, value);
+      if (name !== "data-base-ui-focus-guard" || this.hasAttribute("data-type")) return;
+      setAttribute.call(this, "role", "button");
+      this.removeAttribute("aria-hidden");
+    });
+  }
+
+  it("hides a dropdown's focus guards from VoiceOver's cursor, around its items and beside its trigger, and leaves other popups' guards alone", async () => {
+    const early = triggerGuardsAsOnApple();
+    const menu = (open: boolean) => (
+      <>
+        <span data-testid="other" data-type="inside" data-base-ui-focus-guard="" tabIndex={0} />
+        <p>Recipe</p>
+        <Menu trigger={<Button>Actions</Button>} open={open} onOpenChange={() => {}}>
+          <MenuItem>Edit</MenuItem>
+        </Menu>
+      </>
+    );
+    const own = () => guardsIn(document.body).filter((guard) => guard.getAttribute("data-testid") !== "other");
+    const expectHidden = async () => {
+      await expect.poll(own).toHaveLength(6);
+      expect(own()).toContain(trigger().previousElementSibling);
+      expect(own()).toContain(trigger().nextElementSibling);
+      await expect
+        .poll(() => own().map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")]))
+        .toEqual(own().map(() => [null, "true", "0"]));
+    };
+    const r = await render(menu(true));
+    await expectHidden();
+    early.mockRestore();
+    // An item given its role in the same moment keeps it.
+    const item = menus()[0]!.querySelector('[role="menuitem"]')!;
+    item.setAttribute("role", "menuitem");
+    guardsAsOnApple();
+    await expectHidden();
+    expect([item.getAttribute("role"), item.getAttribute("aria-hidden")]).toEqual(["menuitem", null]);
+    expect(document.querySelector('[data-testid="other"]')!.getAttribute("role")).toBe("button");
+    // Nothing is added around the trigger, so an app's layout still reaches it.
+    expect(document.querySelector("[data-ouro-menu-guards]")).toBeNull();
+    // Opened again at once, while it closes, and then after it has closed: the trigger's guards are new ones each time.
+    for (const closed of [false, true]) {
+      const before = trigger().previousElementSibling;
+      const positioner = document.querySelector('[data-ouro="menu-positioner"]');
+      await r.rerender(menu(false));
+      if (closed) await expect.poll(() => document.querySelector('[data-ouro="menu-positioner"]')).toBeNull();
+      await r.rerender(menu(true));
+      if (!closed) expect(document.querySelector('[data-ouro="menu-positioner"]')).toBe(positioner);
+      await expect.poll(own).toHaveLength(6);
+      expect(trigger().previousElementSibling).not.toBe(before);
+      guardsAsOnApple();
+      await expectHidden();
+    }
+  });
+
+  it("hides an anchored menu's focus guards, around its items and where the app renders it", async () => {
+    await render(
+      <Menu anchor={{ x: 20, y: 20 }} open onOpenChange={() => {}} aria-label="Actions">
         <MenuItem>Edit</MenuItem>
       </Menu>,
     );
-    await userEvent.click(trigger());
-    await settled();
-    const beside = guardsIn(document.body).filter((guard) => guard.getAttribute("data-type") === "outside");
-    expect(beside).toHaveLength(2);
+    await expect.poll(() => guardsIn(document.body)).toHaveLength(4);
     guardsAsOnApple();
-    // Hidden ones change on the next microtask; these stay buttons after it.
-    await act(async () => {});
-    expect(beside.map((guard) => guard.getAttribute("role"))).toEqual(["button", "button"]);
-    expect(document.querySelector("[data-ouro-menu-guards]")).toBeNull();
+    await expect
+      .poll(() => guardsIn(document.body).map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")]))
+      .toEqual(Array.from({ length: 4 }, () => [null, "true", "0"]));
+  });
+
+  it("hides the focus guards beside a dropdown's trigger in a dialog that another menu holds", async () => {
+    triggerGuardsAsOnApple();
+    await render(
+      <Menu trigger={<Button>Recipe</Button>} open onOpenChange={() => {}}>
+        <Dialog open onOpenChange={() => {}} title="Share">
+          <Menu trigger={<Button>Actions</Button>} open onOpenChange={() => {}}>
+            <MenuItem>Edit</MenuItem>
+          </Menu>
+        </Dialog>
+      </Menu>,
+    );
+    const inner = [...document.querySelectorAll('[data-ouro="button"]')].find((button) => button.textContent === "Actions")!;
+    const beside = () => [inner.previousElementSibling!, inner.nextElementSibling!];
+    await expect.poll(() => beside().map((guard) => guard?.hasAttribute("data-base-ui-focus-guard"))).toEqual([true, true]);
+    await expect.poll(() => beside().map((guard) => [guard.getAttribute("role"), guard.getAttribute("aria-hidden"), guard.getAttribute("tabindex")])).toEqual([
+      [null, "true", "0"],
+      [null, "true", "0"],
+    ]);
   });
 
   it("renders every entry type from items", async () => {
@@ -2649,5 +2803,117 @@ describe("Menu first frame", () => {
     await userEvent.click(trigger());
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+});
+
+describe("Dialog closed from a menu inside it", () => {
+  const dialogPopup = () => document.querySelector<HTMLElement>('[data-ouro="dialog"]');
+  function Edit() {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Edit</Button>
+        <Dialog title="Edit recipe" open={open} onOpenChange={setOpen}>
+          <Menu trigger={<Button>More</Button>}>
+            <MenuItem onClick={() => setOpen(false)}>Discard</MenuItem>
+          </Menu>
+        </Dialog>
+      </>
+    );
+  }
+
+  it.each(["Enter", "Space"])("stays closed while the %s that chose the item is held and let go, and opens at a fresh press", async (key) => {
+    await render(<Edit />);
+    trigger().focus();
+    await userEvent.keyboard(`[${key}]`);
+    await settledBox(dialogPopup);
+    await act(async () => (page.getByRole("button", { name: "More" }).element() as HTMLElement).focus());
+    await userEvent.keyboard("[Enter]");
+    await expect.element(page.getByRole("menuitem", { name: "Discard" })).toHaveFocus();
+    // One keyboard lets go of a key it holds before pressing it again; a second one repeats it.
+    await userEvent.setup().keyboard(`[${key}>]`);
+    await expect.poll(() => document.activeElement).toBe(trigger());
+    await userEvent.setup().keyboard(`[${key}>3/]`);
+    await expect.poll(dialogPopup).toBeNull();
+    await userEvent.keyboard(`[${key}]`);
+    await expect.poll(dialogPopup).not.toBeNull();
+  });
+
+  /** A dialog whose opener is a span: Base UI clicks one at any Space release. */
+  function SpanOpener() {
+    const [open, setOpen] = useState(false);
+    return (
+      <DialogRoot open={open} onOpenChange={setOpen}>
+        <DialogTrigger nativeButton={false} render={<span id="span-opener" tabIndex={0} />}>Edit</DialogTrigger>
+        <DialogPortal>
+          <DialogBackdrop />
+          <DialogViewport>
+            <DialogPopup>
+              <DialogTitle>Edit recipe</DialogTitle>
+              <Menu trigger={<Button>More</Button>}>
+                <MenuItem onClick={() => setOpen(false)}>Discard</MenuItem>
+              </Menu>
+            </DialogPopup>
+          </DialogViewport>
+        </DialogPortal>
+      </DialogRoot>
+    );
+  }
+
+  it.each(["Enter", "Space"])("stays closed when the %s that chose the item is let go on an opener that isn't a button, held or tapped", async (key) => {
+    await render(<SpanOpener />);
+    const opener = document.querySelector<HTMLElement>("#span-opener")!;
+    for (const repeats of [0, 3]) {
+      opener.focus();
+      await userEvent.keyboard(`[${key}]`);
+      await expect.poll(dialogPopup).not.toBeNull();
+      await settledBox(dialogPopup);
+      await act(async () => (page.getByRole("button", { name: "More" }).element() as HTMLElement).focus());
+      await userEvent.keyboard("[Enter]");
+      await expect.element(page.getByRole("menuitem", { name: "Discard" })).toHaveFocus();
+      const keyboard = userEvent.setup();
+      await keyboard.keyboard(`[${key}>]`);
+      await expect.poll(() => document.activeElement).toBe(opener);
+      if (repeats) await userEvent.setup().keyboard(`[${key}>${repeats}/]`);
+      else await keyboard.keyboard(`[/${key}]`);
+      await expect.poll(dialogPopup).toBeNull();
+      expect(opener.getAttribute("aria-expanded")).toBe("false");
+    }
+  });
+
+  it("stays open when the Space that chose a menu item is let go on its close, which isn't a button", async () => {
+    function FromMenu() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <Menu trigger={<Button>More</Button>}>
+            <MenuItem onClick={() => setOpen(true)}>Edit</MenuItem>
+          </Menu>
+          <DialogRoot open={open} onOpenChange={setOpen}>
+            <DialogPortal>
+              <DialogBackdrop />
+              <DialogViewport>
+                <DialogPopup>
+                  <DialogTitle>Edit recipe</DialogTitle>
+                  <DialogClose nativeButton={false} render={<span id="span-close" tabIndex={0} />}>Done</DialogClose>
+                </DialogPopup>
+              </DialogViewport>
+            </DialogPortal>
+          </DialogRoot>
+        </>
+      );
+    }
+    await render(<FromMenu />);
+    trigger().focus();
+    await userEvent.keyboard("[Enter]");
+    await expect.element(page.getByRole("menuitem", { name: "Edit" })).toHaveFocus();
+    const keyboard = userEvent.setup();
+    await keyboard.keyboard("[Space>]");
+    await expect.poll(() => document.activeElement?.id).toBe("span-close");
+    await keyboard.keyboard("[/Space]");
+    await settledBox(dialogPopup);
+    expect(document.activeElement?.id).toBe("span-close");
+    await userEvent.keyboard("[Space]");
+    await expect.poll(dialogPopup).toBeNull();
   });
 });

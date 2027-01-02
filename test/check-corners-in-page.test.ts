@@ -1,11 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { commands, page } from "vitest/browser";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
+import { composeStories } from "@storybook/react";
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findHardCornerIssues } from "@/registry/ouro/check/rounded-check";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
+import * as messageStories from "@/registry/ouro/components/ouro/message/message.stories";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
@@ -52,6 +54,52 @@ function render(content: string): HTMLDivElement {
   return host;
 }
 
+it("checks the reply action's corners with its tooltip open", async () => {
+  const size = [innerWidth, innerHeight] as const;
+  await page.viewport(1280, 800);
+  const dark = document.documentElement.classList.contains("dark");
+  document.documentElement.classList.add("dark");
+  const container = render("");
+  container.style.width = "640px";
+  const root = createRoot(container);
+  try {
+    const { ReplyActions } = composeStories(messageStories);
+    await act(async () => root.render(createElement(ReplyActions)));
+    const message = container.querySelector<HTMLElement>('[data-ouro="message"]')!;
+    await userEvent.hover(message);
+    await expect.poll(() => message.querySelector('[data-ouro-message-action="reply"]')).not.toBeNull();
+    const button = message.querySelector<HTMLElement>('[data-ouro-message-action="reply"]')!;
+    await userEvent.hover(button);
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Reply");
+    expect(button.matches(":hover")).toBe(true);
+    const onReply = (issues: Awaited<ReturnType<typeof findSquirclePaint>>) =>
+      issues.filter(({ ref }) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref));
+    expect(onReply(await findSquirclePaint())).toEqual([]);
+    // Still hovered, with its tooltip, once the scan has ended: the clean result is about that state.
+    expect(button.matches(":hover")).toBe(true);
+    expect(document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe("Reply");
+    const leak = document.createElement("span");
+    leak.style.cssText = "position:absolute;inset:0;background:#f40;pointer-events:none";
+    button.append(leak);
+    try {
+      expect(onReply(await findSquirclePaint())).not.toEqual([]);
+    } finally {
+      leak.remove();
+    }
+  } finally {
+    try {
+      await commands.parkPointer();
+    } finally {
+      try {
+        await act(async () => root.unmount());
+      } finally {
+        document.documentElement.classList.toggle("dark", dark);
+        await page.viewport(...size);
+      }
+    }
+  }
+}, paintTimeout);
+
 it("keeps a later forced fallback when an earlier cleanup runs again", () => {
   const root = render(`<style>
     @supports (corner-shape: squircle) { .fallback-probe { opacity: .1; } }
@@ -67,6 +115,15 @@ it("keeps a later forced fallback when an earlier cleanup runs again", () => {
   } finally {
     second();
   }
+});
+
+it("numbers a finding's elements from one when no earlier check has set the counter", () => {
+  delete state.__ouroCheckRef;
+  render('<div id="outer" style="width:160px;height:120px;padding:4px;box-sizing:border-box;background:#345;border-radius:24px;corner-shape:squircle"><div id="inner" style="width:100%;height:100%;background:#789;border-radius:6px;corner-shape:squircle"></div></div>');
+  const issues = findCornerIssues();
+  expect(issues.length).toBeGreaterThan(0);
+  expect(issues[0]!.ref).toBe("n1");
+  expect(state.__ouroCheckRef).toBeGreaterThanOrEqual(1);
 });
 
 it("finds mismatched nested corners in the browser", () => {
@@ -1197,6 +1254,84 @@ it("judges each nested corner and honors explained allowances", () => {
   expect(findCornerIssues()).toEqual([]);
 });
 
+it("compares a wrapped surface only at the corners its lines paint", () => {
+  const root = render(`<style>
+    p { width:320px; margin:0; font:14px/24px monospace; }
+    code { padding:3px 4px; background:#ddd; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+  </style><p><code id="separate" style="border-radius:4px">@/*</code> <code id="wrapped">npx shadcn add<br>button</code></p>`);
+  const separate = root.querySelector("#separate")!.getBoundingClientRect();
+  const wrapped = root.querySelector<HTMLElement>("#wrapped")!;
+  const bounds = wrapped.getBoundingClientRect();
+  expect(wrapped.getClientRects()).toHaveLength(2);
+  expect([separate.left, separate.top]).toEqual([bounds.left, bounds.top]);
+  expect(findCornerIssues()).toEqual([]);
+  wrapped.insertAdjacentHTML("beforeend", '<b style="position:fixed;width:12px;height:12px;background:#579;border-radius:2px;corner-shape:squircle"></b>');
+  const chip = wrapped.querySelector("b")!;
+  const intoFirstLine = () => {
+    const line = wrapped.getClientRects()[0]!;
+    chip.style.left = `${line.right - 14}px`;
+    chip.style.top = `${line.top + 2}px`;
+  };
+  intoFirstLine();
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^top right: 2px/)]);
+  wrapped.style.setProperty("-webkit-box-decoration-break", "slice");
+  intoFirstLine();
+  expect(findCornerIssues()).toEqual([]);
+});
+
+it("measures a wrapped surface's corner from the line that paints it", () => {
+  const root = render(`<style>
+    #card { box-sizing:content-box; width:200px; padding:4px; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; text-align:center; }
+    #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+    #mark i { display:inline-block; height:8px; }
+  </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:182px"></i></span></div>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([
+    expect.stringMatching(/^bottom right: 8px, expected 17x\d+px; bottom left: 8px, expected 17x\d+px:/),
+  ]);
+  const mark = root.querySelector<HTMLElement>("#mark")!;
+  mark.style.borderRadius = "40px";
+  const drawn = /^bottom right: (\d+)px/.exec(findCornerIssues()[0]!.detail)![1];
+  expect(Math.abs(Number(drawn) - mark.getClientRects()[1]!.height / 2)).toBeLessThan(1);
+  mark.style.borderRadius = "";
+  mark.style.setProperty("-webkit-box-decoration-break", "slice");
+  root.querySelectorAll<HTMLElement>("i")[1]!.style.width = "188px";
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([
+    expect.stringMatching(/^bottom right: 8px, expected 17x\d+px; bottom left: 0px, expected 17x\d+px:/),
+  ]);
+});
+
+it("limits a surface split across columns by its joined height", () => {
+  const root = render(`<div style="width:200px;height:100px;columns:2;column-gap:20px;column-fill:auto">
+    <div id="split" style="height:140px;background:#ddd;border-radius:24px;corner-shape:squircle"></div></div>`);
+  const split = root.querySelector<HTMLElement>("#split")!;
+  expect([...split.getClientRects()].map(({ height }) => height)).toEqual([100, 40]);
+  const last = split.getClientRects()[1]!;
+  root.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${last.right - 24}px;top:${last.bottom - 24}px;width:20px;height:20px;background:#579;border-radius:4px;corner-shape:squircle"></b>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 4px, expected 20px/)]);
+});
+
+it("scales a surface split across columns with the card around it", () => {
+  const root = render(`<div style="transform:scale(1.5);transform-origin:0 0;width:200px;height:100px;columns:2;column-gap:20px;column-fill:auto"><div style="display:contents">
+    <div id="split" style="height:140px;background:#ddd;border-radius:24px;corner-shape:squircle"></div></div></div>`);
+  const split = root.querySelector<HTMLElement>("#split")!;
+  expect([...split.getClientRects()].map(({ height }) => height)).toEqual([150, 60]);
+  const last = split.getClientRects()[1]!;
+  root.insertAdjacentHTML("beforeend", `<b style="position:fixed;left:${last.right - 24}px;top:${last.bottom - 24}px;width:20px;height:20px;background:#579;border-radius:4px;corner-shape:squircle"></b>`);
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 4px, expected 32px/)]);
+});
+
+it("does not take a wrapped surface's short last line for one its card clips", () => {
+  const root = render(`<style>
+    #card { box-sizing:content-box; width:200px; overflow:hidden; background:#ddd; border-radius:24px; corner-shape:squircle; font:14px/20px monospace; }
+    #mark { padding:1px 6px; background:#579; border-radius:8px; corner-shape:squircle; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
+    #mark i { display:inline-block; height:8px; }
+  </style><div id="card">Notes<br><span id="mark"><i style="width:188px"></i><br><i style="width:184px"></i></span></div>`);
+  const mark = root.querySelector<HTMLElement>("#mark")!;
+  const below = root.querySelector("#card")!.getBoundingClientRect().bottom - mark.getBoundingClientRect().bottom;
+  mark.style.paddingBottom = `${1 + below}px`;
+  expect(findCornerIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(/^bottom right: 8px, expected 20x24px/)]);
+});
+
 it("treats a clipped full-size fill as the outer paint and checks a native window edge", () => {
   const root = render('<div id="outer" style="position:relative;width:160px;height:120px;overflow:hidden;background:#345;border-radius:24px;corner-shape:squircle"><div id="fill" style="position:absolute;inset:0;background:#789"></div></div>');
   expect(findCornerIssues()).toEqual([]);
@@ -1628,8 +1763,8 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
   try {
     const track = root.querySelector<HTMLElement>('[role="radiogroup"]')!;
     const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
-    // The control wraps, then takes its rows' height a moment later, and its corners with it.
-    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("20px");
+    // The control wraps, then takes its rows' height a moment later, and its corners with it: a 20px track, 2px round the thumb.
+    await expect.poll(() => getComputedStyle(thumb).borderRadius).toBe("18px");
     expect(thumb.offsetTop).toBeGreaterThan(thumb.offsetHeight);
     expect(findCornerIssues()).toEqual([]);
     track.style.setProperty("corner-shape", "squircle");
@@ -1638,6 +1773,31 @@ it("passes a SegmentedControl wrapped onto two rows in a theme of continuous cap
     await act(() => app.unmount());
   }
 });
+
+it.each([
+  ["the first segment", "Grid", {}, ""],
+  ["the last segment", "Map", {}, ""],
+  ["a glass track", "Grid", { glass: true }, ""],
+  ["a theme with a heavier shadow", "Grid", {}, "0 2px 6px rgb(0 0 0 / 0.8)"],
+] as const)("keeps a SegmentedControl's raised thumb and its shadow inside the track's corners: %s", async (_name, defaultValue, look, shadow) => {
+  const root = render('<div style="width:300px"></div>');
+  if (shadow) (root.firstElementChild as HTMLElement).style.setProperty("--shadow-sm", shadow);
+  const app = createRoot(root.firstElementChild!);
+  const items = ["Grid", "List", "Map"].map((label) => ({ value: label, label }));
+  await act(() => app.render(createElement(SegmentedControl, { label: "View", hideLabel: true, fullWidth: true, items, defaultValue, ...look })));
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(findCornerIssues()).toEqual([]);
+    const thumb = root.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
+    expect(getComputedStyle(thumb).boxShadow).not.toBe("none");
+    if ("glass" in look) return;
+    // A tighter corner than that is found.
+    thumb.style.borderRadius = "2px";
+    expect(findCornerIssues()[0]?.detail).toContain("expected");
+  } finally {
+    await act(() => app.unmount());
+  }
+}, paintTimeout);
 
 it("does not mistake a switch's round thumb inside a capsule for nested frames", () => {
   render('<div style="position:relative;width:36px;height:20px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div><div style="position:relative;width:20px;height:36px;background:#345;border-radius:9999px"><div style="position:absolute;left:2px;top:2px;width:16px;height:16px;background:white;border-radius:50%"></div></div>');
@@ -1949,6 +2109,13 @@ it.each([null, "saved"])("measures detached divider paint and restores its marke
   }
 }, paintTimeout);
 
+const badgedShape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
+const badgedNotch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
+const badgedRadius = "border-radius:17.6px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
+const badgedSurface = `<div class="frame" style="position:relative;width:80px;height:80px;${badgedRadius}">
+    <div class="surface" style='position:absolute;inset:0;background:#dce5ef;${badgedRadius};clip-path:path(evenodd, "${badgedShape} ${badgedNotch}")'></div>
+    <div class="badge" style="position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;corner-shape:round;background:#149b55"></div>
+  </div>`;
 it.each([
   ["the painted cutout", "cutout"],
   ["a square top-left corner", "square"],
@@ -1957,14 +2124,33 @@ it.each([
   ["a square beside the badge", "adjacent"],
   ["square paint through a translucent badge", "translucent"],
   ["an unnotched surface", "unnotched"],
+  ["the painted cutout under an ancestor's blur", "blurred"],
+  ["an uncovered corner under an ancestor's blur", "blurred leak"],
+  ["the painted cutout in a frame with a blur of its own", "blurred frame"],
+  ["an uncovered corner in a frame with a blur of its own", "blurred frame leak"],
+  ["a masked surface's cutout under an ancestor's blur", "blurred masked"],
+  ["a half-transparent masked surface's cutout under an ancestor's blur", "blurred masked half"],
+  ["a dark surface's cutout under an ancestor's 1px blur", "blurred dark 1"],
+  ["a dark surface's cutout under an ancestor's 2px blur", "blurred dark 2"],
+  ["a dark surface's cutout under an ancestor's 4px blur", "blurred dark 4"],
+  ["an uncovered corner of a masked surface under an ancestor's blur", "blurred masked leak"],
+  ["a thin strip crossing the badge's edge under an ancestor's blur", "blurred strip 2"],
+  ["the painted cutout inside a blurred wrapper", "wrapped"],
+  ["the painted cutout inside two blurred wrappers", "wrapped twice"],
+  ["an uncovered corner inside a blurred wrapper", "wrapped leak"],
+  ["an unnotched surface inside a blurred wrapper", "wrapped unnotched"],
+  ["the glow of a blurred wrapper round a sharp surface", "wrapped halo leak"],
+  ["the glow of a blurred wrapper round a sharp frame", "wrapped painted leak"],
+  ["the glow of a blurred wrapper with no surface in it", "wrapped alone leak"],
+  ["the glow of a blurred wrapper with an empty surface in it", "wrapped empty leak"],
+  ["the glow of a blurred wrapper with a small clipped shape in it", "wrapped small leak"],
+  ["the glow of a blurred wrapper with a square clipped layer in it", "wrapped square leak"],
+  ["the glow of a blurred wrapper under a sharp sibling", "wrapped sibling leak"],
+  ["the glow of a blurred wrapper under a drawn outline", "wrapped outline leak"],
+  ["the painted cutout inside a blurred wrapper beside hidden paint", "wrapped beside hidden"],
+  ["the glow of a blurred child beside it", "glow leak"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
-  const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
-  const notch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
-  const radius = "border-radius:17.6px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
-  const root = render(`<div class="frame" style="position:relative;width:80px;height:80px;${radius}">
-    <div class="surface" style='position:absolute;inset:0;background:#dce5ef;${radius};clip-path:path(evenodd, "${shape} ${notch}")'></div>
-    <div class="badge" style="position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;corner-shape:round;background:#149b55"></div>
-  </div>`);
+  const root = render(badgedSurface);
   const frame = root.querySelector<HTMLElement>(".frame")!;
   const surface = root.querySelector<HTMLElement>(".surface")!;
   const badge = root.querySelector<HTMLElement>(".badge")!;
@@ -1975,7 +2161,50 @@ it.each([
       element.style.borderTopLeftRadius = "0";
     }
   }
-  if (scenario === "leak" || scenario === "distant") {
+  if (scenario.startsWith("blurred")) (scenario.startsWith("blurred frame") ? frame : root).style.filter = `blur(${/\d$/.exec(scenario)?.[0] ?? 4}px)`;
+  if (scenario.startsWith("wrapped")) {
+    const wrapper = document.createElement("div");
+    wrapper.style.cssText = "position:absolute;inset:0;filter:blur(4px)";
+    frame.append(wrapper);
+    wrapper.append(surface, badge);
+    if (scenario === "wrapped twice") {
+      const inner = wrapper.cloneNode() as HTMLElement;
+      inner.append(surface, badge);
+      wrapper.append(inner);
+    }
+    if (scenario === "wrapped leak") wrapper.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
+    if (scenario === "wrapped halo leak") wrapper.before(surface.cloneNode());
+    if (scenario === "wrapped alone leak") {
+      wrapper.style.filter = "blur(8px)";
+      wrapper.innerHTML = '<div style="position:absolute;inset:10px;background:#b44939"></div><i style="position:absolute;left:14px;top:14px;width:8px;height:8px;border-radius:50%;corner-shape:round;background:#149b55"></i>';
+    }
+    if (scenario === "wrapped empty leak" || scenario === "wrapped small leak" || scenario === "wrapped square leak") {
+      wrapper.style.filter = "blur(8px)";
+      surface.style.clipPath = scenario === "wrapped square leak" ? "inset(0)" : `path("${badgedShape}")`;
+      if (scenario === "wrapped square leak") surface.style.cssText = "position:absolute;inset:0;clip-path:inset(0)";
+      if (scenario === "wrapped small leak") surface.style.transform = "scale(.2)";
+      else surface.style.background = "none";
+      badge.remove();
+      wrapper.insertAdjacentHTML("afterbegin", '<div style="position:absolute;inset:10px;background:#b44939"></div>');
+      if (scenario === "wrapped square leak") surface.innerHTML = '<div style="position:absolute;inset:20px;background:#b44939"></div>';
+    }
+    if (scenario === "wrapped sibling leak" || scenario === "wrapped outline leak") {
+      wrapper.style.filter = "blur(8px)";
+      surface.style.clipPath = `path("${badgedShape}")`;
+      badge.remove();
+      frame.insertAdjacentHTML("afterend", scenario === "wrapped sibling leak"
+        ? `<div style='position:absolute;left:0;top:0;width:80px;height:80px;background:#dce5ef;clip-path:path("${badgedShape}")'></div>`
+        : `<svg style="position:absolute;left:0;top:0;width:80px;height:80px;overflow:visible" viewBox="0 0 80 80"><path d="${badgedShape}" fill="none" stroke="#111" stroke-width="2"/></svg>`);
+    }
+    if (scenario === "wrapped painted leak") {
+      frame.style.background = "#dce5ef";
+      surface.style.clipPath = `path("${badgedShape}")`;
+      badge.remove();
+    }
+    if (scenario === "wrapped beside hidden") frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#fff;visibility:hidden"></div>');
+  }
+  if (scenario === "glow leak") frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:4px;top:4px;width:20px;height:20px;background:#b44939;filter:blur(8px)"></div>');
+  if (scenario === "leak" || scenario === "distant" || scenario === "blurred leak" || scenario === "blurred frame leak" || scenario === "blurred masked leak") {
     frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
   }
   if (scenario === "distant") {
@@ -1989,11 +2218,72 @@ it.each([
     badge.style.background = "rgba(20,155,85,.5)";
     badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;right:-4px;bottom:0;width:8px;height:8px;background:#b44939"></div>');
   }
-  if (scenario === "unnotched") surface.style.clipPath = `path("${shape}")`;
+  if (scenario.endsWith("unnotched")) surface.style.clipPath = `path("${badgedShape}")`;
+  if (scenario === "blurred strip 2") {
+    badge.style.background = "rgba(20,155,85,.5)";
+    badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;left:73.4px;top:74.8px;width:4px;height:1.2px;transform:rotate(-45deg);background:#b44939"></div>');
+  } else if (scenario.startsWith("blurred dark")) {
+    surface.style.background = "#111";
+  } else if (scenario.startsWith("blurred masked")) {
+    const alpha = scenario === "blurred masked half" ? 0.5 : 1;
+    if (alpha < 1) surface.style.background = "#111";
+    surface.style.maskImage = `linear-gradient(rgb(0 0 0 / ${alpha}), rgb(0 0 0 / ${alpha}))`;
+    surface.style.setProperty("mask-size", "100% 100%", "important");
+  }
+  const styles = () => [root, ...root.querySelectorAll("*")].map((element) => element.getAttribute("style"));
+  const original = styles();
   const findings = await findSquirclePaint();
-  if (scenario === "leak" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
-  else if (scenario === "unnotched") expect(findings).not.toEqual([]);
+  expect(styles()).toEqual(original);
+  if (scenario.endsWith("leak") || scenario === "blurred strip 2" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
+  else if (scenario.endsWith("unnotched")) expect(findings).not.toEqual([]);
   else expect(findings).toEqual([]);
+}, paintTimeout);
+
+it.each([
+  ["puts them back exactly", undefined, {}],
+  ["keeps another style the page sets meanwhile", (scene: HTMLElement) => { scene.style.color = "red"; }, { color: "rgb(255, 0, 0)" }],
+  ["keeps a blur the page removes meanwhile", (scene: HTMLElement) => { scene.style.filter = "none"; }, { filter: "none" }],
+  ["keeps a style attribute the page replaces meanwhile", (scene: HTMLElement) => { scene.setAttribute("style", "color:red"); }, { color: "rgb(255, 0, 0)", filter: "none", transitionDuration: "0s" }],
+] as const)("holds the blurs above a surface at zero while it is measured, and %s", async (_description, change, changed) => {
+  const root = render(`<style>.softened { filter: blur(3px); transition: filter 5s; }</style>
+    <div class="softened"><div class="inherits" style="filter:inherit;transition:filter 5s"><div class="scene" style="transition-duration:5s;filter:brightness(.9) blur(4px)">${badgedSurface}</div></div></div>`);
+  const [softened, inherits, scene] = [".softened", ".inherits", ".scene"].map((name) => root.querySelector<HTMLElement>(name)!) as [HTMLElement, HTMLElement, HTMLElement];
+  const original = [inherits, scene].map((element) => element.getAttribute("style"));
+  // A page's own animation on a blurred ancestor carries on.
+  const fade = softened.animate({ opacity: [0.99, 1] }, { duration: 1000, iterations: Infinity });
+  const seen = new Set<string>();
+  const observer = new MutationObserver(() => {
+    seen.add([softened, inherits, scene].map((element) => getComputedStyle(element).filter).join(" / "));
+    if (seen.size > 1) return;
+    change?.(scene);
+  });
+  observer.observe(scene, { attributeFilter: ["style"] });
+  try {
+    const findings = await findSquirclePaint();
+    if (!change) expect(findings).toEqual([]);
+  } finally {
+    observer.disconnect();
+  }
+  expect([...seen][0]).toBe("blur(0px) / blur(0px) / brightness(0.9) blur(0px)");
+  // Read at once: a blur that animated back would still be near zero.
+  expect(getComputedStyle(softened).filter).toBe("blur(3px)");
+  expect(getComputedStyle(inherits).filter).toBe("blur(3px)");
+  expect(getComputedStyle(scene)).toMatchObject({ filter: "brightness(0.9) blur(4px)", transitionDuration: "5s", ...changed });
+  expect(fade.playState).toBe("running");
+  fade.cancel();
+  expect(softened.getAttribute("style")).toBe(null);
+  expect(inherits.getAttribute("style")).toBe(original[0]);
+  if (!change) expect(scene.getAttribute("style")).toBe(original[1]);
+}, paintTimeout);
+
+it("holds a blur around the slot a surface is shown in", async () => {
+  const root = render(`<div class="host">${badgedSurface}</div>`);
+  const shadow = root.querySelector(".host")!.attachShadow({ mode: "open" });
+  shadow.innerHTML = '<div style="filter:blur(4px);transition:filter 5s"><slot></slot></div>';
+  expect(await findSquirclePaint()).toEqual([]);
+  // Read at once: a blur that animated back would still be running.
+  expect(getComputedStyle(shadow.firstElementChild!).filter).toBe("blur(4px)");
+  expect(shadow.getAnimations()).toEqual([]);
 }, paintTimeout);
 
 function renderNativeShadow() {
@@ -2495,6 +2785,101 @@ it.each(["before preparation", "during isolation", "during capture"])("drops a r
     state.__ouroPaintCapture = capture;
     await page.viewport(...size);
   }
+}, paintTimeout);
+
+it("shares one round between list cards without markers, the boxes in them and recoloured pictures", async () => {
+  const shape = (radius: number) => `border-radius:${radius}px;corner-shape:squircle;--sq-tl:${radius}px;--sq-tr:${radius}px;--sq-br:${radius}px;--sq-bl:${radius}px`;
+  const root = render(`<style>
+    #list { display:flex; gap:12px; margin:0; padding:12px; list-style:none; }
+    #list > li { position:relative; box-sizing:border-box; width:100px; height:80px; padding:var(--inset, 12px); background:#eef4fa; ${shape(16)}; }
+    #list .well { position:relative; height:100%; background:#d8e6f5; ${shape(12)}; }
+    #list .hue { width:20px; height:10px; background:#a63; filter:hue-rotate(170deg) saturate(1.6); }
+  </style><ul id="list"><li id="card"><div id="well" class="well"></div></li><li id="tinted"><div class="hue"></div></li><li id="plain"></li></ul>`);
+  const list = root.querySelector<HTMLElement>("#list")!;
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  const scan = async () => {
+    captures = 0;
+    return (await findSquirclePaint()).map((issue) => issue.element);
+  };
+  try {
+    expect(await scan()).toEqual([]);
+    // The cards are masked together, then the box in one of them: four shots, where each alone would take three.
+    expect(captures).toBe(4);
+
+    for (const [id, name] of [["card", "li#card"], ["well", "div#well.well"], ["tinted", "li#tinted"]] as const) {
+      const leak = document.createElement("div");
+      leak.style.cssText = "position:absolute;inset:0;background:#f40";
+      root.querySelector(`#${id}`)!.prepend(leak);
+      expect(await scan()).toEqual([name]);
+      leak.remove();
+    }
+
+    // A box in its card's corners shares too.
+    list.style.setProperty("--inset", "2px");
+    expect(await scan()).toEqual([]);
+    expect(captures).toBe(4);
+    list.style.removeProperty("--inset");
+    // A filter that spreads needs a round of its own, unless the card clips it; so does a marker.
+    const hue = root.querySelector<HTMLElement>(".hue")!;
+    hue.style.filter = "drop-shadow(1px 1px 1px #000)";
+    await scan();
+    expect(captures).toBeGreaterThan(4);
+    root.querySelector<HTMLElement>("#tinted")!.style.overflow = "hidden";
+    expect(await scan()).toEqual([]);
+    // Only a native squircle clips its contents to its curve.
+    if (CSS.supports("corner-shape", "squircle")) expect(captures).toBe(4);
+    hue.style.filter = "";
+    // The same goes for a shadow that a pseudo-element draws.
+    const shadow = document.createElement("style");
+    shadow.textContent = '#tinted::after { content:""; display:block; width:20px; height:10px; background:#a63; box-shadow:0 1px 2px #000; }';
+    root.append(shadow);
+    if (CSS.supports("corner-shape", "squircle")) {
+      expect(await scan()).toEqual([]);
+      expect(captures).toBe(4);
+    }
+    // Clipped one way only, the card lets it out the other.
+    root.querySelector<HTMLElement>("#tinted")!.style.overflow = "clip visible";
+    await scan();
+    expect(captures).toBeGreaterThan(4);
+    root.querySelector<HTMLElement>("#tinted")!.style.overflow = "";
+    shadow.remove();
+    list.style.listStyle = "inside disc";
+    await scan();
+    expect(captures).toBeGreaterThan(4);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+const chrome = /Chrome\//.test(navigator.userAgent);
+
+it("still finds a nested leak its card's lower layer matches, and text that runs out of a list card", async () => {
+  const shape = (radius: number) => `border-radius:${radius}px;corner-shape:squircle;--sq-tl:${radius}px;--sq-tr:${radius}px;--sq-br:${radius}px;--sq-bl:${radius}px`;
+  const inner = (style: string) => `<div id="inner" style="position:relative;height:100%;background:#d8e6f5;${shape(12)}"><div style="position:absolute;inset:0;background:${style}"></div></div>`;
+  const outer = `width:200px;height:140px;padding:24px;box-sizing:border-box;background:#fff;${shape(16)}`;
+  const root = render("");
+  // Masking the card with its box would move what lies under one of them over it, and hide the box's leak.
+  const found: boolean[] = [];
+  for (const html of [
+    `<div id="outer" style="position:relative;${outer}"><div style="position:absolute;inset:10px;z-index:-1;background:#f40"></div>${inner("#f40")}</div>`,
+    `<div style="position:relative;width:200px"><div style="position:absolute;left:18px;top:18px;width:164px;height:104px;background:#f40"></div><div id="outer" style="${outer}">${inner("#fff")}</div></div>`,
+    `<div id="outer" style="position:relative;transform-style:preserve-3d;${outer}">${inner("#f40")}<div style="position:absolute;inset:10px;transform:translateZ(-1px);background:#f40"></div></div>`,
+  ]) {
+    root.innerHTML = html;
+    found.push((await findSquirclePaint()).some((issue) => issue.element === "div#inner"));
+  }
+  // WebKit misses the last one, checked alone too.
+  expect(found.slice(0, chrome ? 3 : 2)).toEqual(chrome ? [true, true, true] : [true, true]);
+  root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px">
+    <li id="a" style="width:100px;height:80px;margin-bottom:20px;background:#eef4fa;${shape(16)}"><div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label that runs past the card</div></li>
+    <li id="b" style="width:100px;height:80px;background:#eef4fa;${shape(16)}"></li>
+  </ul>`;
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["li#a"]);
 }, paintTimeout);
 
 it.each(["first", "last", "unbatched"])("checks a leaking row that moves when the %s list neighbour disappears", async (removed) => {
@@ -3215,6 +3600,48 @@ it("finds a focus ring whose corner a rounded container cuts, and passes one wit
   expect(findFocusRingIssues()).toEqual([]);
 });
 
+it("does not report the empty space beside a wrapped link's focus ring", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div style="width:320px;padding:4px;overflow:hidden;border-radius:24px;background:#ddd;font:14px/24px monospace">
+      Read the long <a id="link" href="#x">guide<br>to rings</a> first,<br>then the rest<br>of the page
+    </div>`);
+  expect([...root.querySelector("#link")!.getClientRects()].filter((r) => r.width > 0)).toHaveLength(2);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("reports the painted corner of a wrapped link's clipped focus ring, not an empty corner", () => {
+  render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="width:320px;padding:4px;overflow:hidden;border-radius:24px;background:#ddd;font:14px/24px monospace">
+      <a id="link" href="#x">guide<br><span style="display:inline-block;width:308px;height:14px"></span></a><br>then the rest<br>of the page
+    </div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue).toMatchObject({ rule: "ring-nest", element: "a#link focus ring" });
+  expect(issue!.detail).toContain("top left corner");
+  expect(issue!.detail).not.toContain("top right corner");
+});
+
+it("reports a wrapped link's focus ring that is cut on its second line only, and passes it with room", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="box-sizing:border-box;width:320px;padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br><span id="second" style="display:inline-block;width:311px;height:14px"></span></a></div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue!.detail).toMatch(/^right by 2px: div#box clips the ring/);
+  root.querySelector<HTMLElement>("#second")!.style.width = "300px";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("leaves a wrapped link whose second line is scrolled out of its scroller to other rules", () => {
+  const root = render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="padding:8px;overflow:hidden;background:#ddd;font:14px/24px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
+  const box = root.querySelector<HTMLElement>("#box")!;
+  // Chromium also gives the line break a box of its own, so the second line is the last box, not the second.
+  const lines = [...root.querySelector("#link")!.getClientRects()];
+  const first = lines[0]!, last = lines.at(-1)!;
+  expect(findFocusRingIssues()).toEqual([]);
+  box.style.cssText += `;box-sizing:border-box;height:${first.bottom + 1 - box.getBoundingClientRect().top}px`;
+  expect(last.top).toBeGreaterThan(box.getBoundingClientRect().bottom);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
 it("finds a focus ring that the element's own clip-path cuts, as the squircle fallback's does", () => {
   render(`<button id="ring" style="${ringStyle};clip-path:inset(0 round 8px)"></button>`);
   expect(findFocusRingIssues()[0]!.detail).toContain("its own clip-path cuts the 4px ring");
@@ -3241,11 +3668,251 @@ it("reads percentage radii and a squircle container, keeps a control's inline tr
 });
 
 it("measures every corner of a bordered or clip-path container with room, and names classes and a plain-cornered control", () => {
-  render(`<div class="frame tight" style="padding:4px;border:2px solid #999;overflow:hidden;border-radius:24px;background:#eee"><button class="plain" style="outline:2px solid #06f;outline-offset:2px;border:0;padding:0;width:60px;height:30px;border-radius:8px"></button></div><div style="padding:8px;clip-path:inset(0 round 24px);background:#eee"><button style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" style="padding:0;overflow:hidden"><button class="open" style="${ringStyle}"></button></div>`);
+  render(`<div class="frame tight" style="padding:4px;border:2px solid #999;overflow:hidden;border-radius:24px;background:#eee"><button class="plain" style="outline:2px solid #06f;outline-offset:2px;border:0;padding:0;width:60px;height:30px;border-radius:8px"></button></div><div style="padding:12px;clip-path:inset(0 round 24px);background:#eee"><button style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" style="padding:0;overflow:hidden"><button class="open" style="${ringStyle}"></button></div>`);
   delete (window as unknown as { __ouroCheckRef?: number }).__ouroCheckRef;
   const issues = findFocusRingIssues();
   expect(issues.map((i) => i.element)).toEqual(["button.plain focus ring"]);
   expect(issues[0]!.detail).toContain("div.frame.tight's rounded corner clips the ring");
+});
+
+it.each([
+  ["inset(0 round 24px)", "4px", /^top (left corner )?by [\d.]+px, .*: div#box's clip-path cuts the ring/],
+  ["inset(3px)", "4px", /^top by 3px, right by 3px, bottom by 3px, left by 3px: div#box's clip-path cuts the ring/],
+  ["ellipse(closest-side closest-side)", "4px", /: div#box's clip-path cuts the ring/],
+  ["polygon(0 0, 100% 0, 100% 100%, 2px 100%)", "4px", /^left by [\d.]+px: div#box's clip-path cuts the ring/],
+])("asks the browser what a container's clip-path %s cuts, and passes the control with room", (path, padding, detail) => {
+  const root = render(`<div id="box" style="display:grid;padding:${padding};clip-path:${path};background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
+  expect(findFocusRingIssues()[0]!.detail).toMatch(detail);
+  root.querySelector<HTMLElement>("#box")!.style.padding = "60px";
+  expect(findFocusRingIssues()).toEqual([]);
+  expect(document.querySelectorAll("[popover]")).toHaveLength(0);
+});
+
+it("measures how much of the ring the element's own clip-path cuts, and passes one drawn outside the ring", () => {
+  const root = render(`<button id="ring" style="${ringStyle};clip-path:inset(-2px)"></button>`);
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^its own clip-path cuts the 4px ring: top by 2px, right by 2px, bottom by 2px, left by 2px/);
+  root.querySelector<HTMLElement>("#ring")!.style.clipPath = "inset(-12px)";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it.each([
+  ["inset(2px)", /top by 4px, right by 4px, bottom by 4px, left by 4px/],
+  ["polygon(10% 0, 100% 0, 90% 100%, 0 100%)", /^its own clip-path cuts the 4px ring: /],
+])("reports the ring when the element's own clip-path %s cuts into the element, and passes one that hides it", (clipPath, detail) => {
+  const root = render(`<button id="ring" style="${ringStyle};clip-path:${clipPath}"></button>`);
+  expect(findFocusRingIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(detail)]);
+  root.querySelector<HTMLElement>("#ring")!.style.clipPath = "inset(50%)";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it.each([
+  ["at one corner only", `<button id="ring" style="${ringStyle};corner-shape:round;clip-path:polygon(6px -4px,64px -4px,64px 34px,-4px 34px,-4px 6px)"></button>`, /^its own clip-path cuts the 4px ring: top left corner by 2px: /],
+  ["round a square control", `<button id="ring" style="${ringStyle};border-radius:0;clip-path:inset(-2px)"></button>`, /^its own clip-path cuts the 4px ring: top by 2px, right by 2px, bottom by 2px, left by 2px: /],
+  ["round an SVG control", `<svg id="ring" tabindex="0" style="${ringStyle};display:block;clip-path:inset(-2px)"></svg>`, /^its own clip-path cuts the 4px ring: top by 2px, right by 2px, bottom by 2px, left by 2px: /],
+])("reports a ring that the control's own clip-path cuts %s", (_, html, detail) => {
+  render(html);
+  expect(findFocusRingIssues().map((issue) => issue.detail)).toEqual([expect.stringMatching(detail)]);
+});
+
+it("leaves a clip-path alone when the browser can't say what it cuts, and takes its stand-in away", () => {
+  render(`<button id="ring" style="${ringStyle};clip-path:inset(0)"></button>`);
+  const asked = vi.spyOn(document, "elementFromPoint").mockReturnValue(null);
+  try {
+    expect(findFocusRingIssues()).toEqual([]);
+    expect(asked).toHaveBeenCalled();
+    expect(document.querySelectorAll("[popover]")).toHaveLength(0);
+  } finally {
+    asked.mockRestore();
+  }
+});
+
+it("reads a clip-path inside an open modal dialog and on a container wider than the window", () => {
+  const root = render(`<div id="wide" style="display:grid;box-sizing:border-box;padding:1px;width:3000px;clip-path:inset(0);background:#eee"><button id="far" style="${ringStyle};width:2998px"></button></div>
+    <dialog><div id="box" style="padding:1px;clip-path:inset(0)"><button id="ring" style="${ringStyle}"></button></div></dialog>`);
+  expect(findFocusRingIssues().map((i) => i.detail.split(":")[0])).toEqual(["top by 3px, right by 3px, bottom by 3px, left by 3px"]);
+  root.querySelector("dialog")!.showModal();
+  expect(findFocusRingIssues().map((i) => i.element)).toEqual(["button#ring focus ring"]);
+});
+
+it("leaves a control its container's clip-path hides, or has no size to ask about, to other rules", () => {
+  render(`<div style="padding:12px;clip-path:inset(0 0 26px)"><button style="${ringStyle}"></button></div><div style="height:0;clip-path:inset(0)"><button style="${ringStyle}"></button></div>`);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("judges overflow: clip one axis at a time, and gives it no rounded corner unless both axes clip", () => {
+  const root = render(`<div id="box" style="display:grid;padding:1px 12px;overflow-x:clip;border-radius:24px;background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
+  const box = root.querySelector<HTMLElement>("#box")!;
+  expect(findFocusRingIssues()).toEqual([]);
+  box.style.overflow = "visible clip";
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^top by 3px, bottom by 3px: div#box clips the ring/);
+  box.style.cssText = "display:grid;padding:4px;overflow:clip;border-radius:24px;background:#eee";
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^top left corner by [\d.]+px: div#box's rounded corner clips the ring/);
+});
+
+it("gives overflow: clip its margin where the browser has one", () => {
+  const root = render(`<div id="box" style="padding:1px;border:2px solid #999;overflow:clip;overflow-clip-margin:5px;background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
+  const box = root.querySelector<HTMLElement>("#box")!;
+  const supported = CSS.supports("overflow-clip-margin", "5px");
+  expect(findFocusRingIssues()).toHaveLength(supported ? 0 : 1);
+  if (!supported) return;
+  box.style.setProperty("overflow-clip-margin", "2px");
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^left by 1px/);
+  box.style.setProperty("overflow-clip-margin", "content-box 3px");
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^left by 1px/);
+  box.style.setProperty("overflow-clip-margin", "border-box 1px");
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("reads each line a wrapped link shows in an overflow: clip box, and leaves a line it hides", () => {
+  render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="box-sizing:border-box;height:46px;padding:12px 1px;overflow:clip;background:#ddd;font:14px/40px monospace"><a id="link" href="#x">guide<br>to rings</a></div>`);
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^left by 2px: div#box clips the ring: /);
+});
+
+it("lets a scroller cut the ring on a side it can still scroll to, and reports it at the end of the scroll", () => {
+  const root = render(`<div id="box" style="width:80px;height:60px;overflow:auto;scrollbar-width:none;background:#eee"><div style="width:200px;height:200px;padding:1px 0 0 1px;box-sizing:border-box"><button id="ring" style="${ringStyle}"></button></div></div>`);
+  const box = root.querySelector<HTMLElement>("#box")!;
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^left by 3px, top by 3px: div#box clips the ring/);
+  const content = box.firstElementChild as HTMLElement;
+  content.style.padding = "40px 0 0 40px";
+  box.scrollTo(39, 39);
+  expect(findFocusRingIssues()).toEqual([]);
+  box.style.direction = "rtl";
+  content.style.cssText = "width:200px;height:200px;padding:20px 1px 0 0;box-sizing:border-box";
+  box.scrollTo(0, 0);
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^right by 3px: div#box clips the ring/);
+});
+
+it("leaves a ring its scroller can still show whole alone in the boxes around the scroller too", () => {
+  const root = render(`<div id="card" style="width:80px;overflow:hidden;border-radius:16px;background:#eee"><div id="list" style="height:60px;overflow:auto;scrollbar-width:none"><div style="height:200px;padding:30px 0 0 10px;box-sizing:border-box"><button id="ring" style="${ringStyle};display:block"></button></div></div></div>`);
+  const card = root.querySelector<HTMLElement>("#card")!, list = root.querySelector<HTMLElement>("#list")!;
+  expect(findFocusRingIssues()).toEqual([]);
+  card.style.clipPath = "inset(0)";
+  expect(findFocusRingIssues()).toEqual([]);
+  card.style.clipPath = "";
+  // With nothing left to scroll, the same cut stays cut.
+  (list.firstElementChild as HTMLElement).style.height = "60px";
+  expect(findFocusRingIssues().map((i) => i.detail.split(";")[0])).toEqual([expect.stringMatching(/^bottom by 4px: div#list clips the ring/)]);
+});
+
+it("reports a ring cut at the edge a sticky box is held to, which scrolling never shows", () => {
+  const root = render(`<div id="box" style="width:80px;height:100px;overflow:auto;scrollbar-width:none;background:#eee"><div style="height:300px"></div><div id="bar" style="position:sticky;bottom:0;padding:10px 10px 0"><button id="ring" style="${ringStyle};display:block"></button></div><div style="height:100px"></div></div>`);
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/^bottom by 4px: div#box clips the ring/);
+  root.querySelector<HTMLElement>("#bar")!.style.position = "relative";
+  root.querySelector<HTMLElement>("#box")!.scrollTo(0, 240);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it.each([
+  ["display:flex;flex-direction:column-reverse", "bottom", "top"],
+  ["display:flex;flex-direction:row-reverse", "right", "left"],
+  ["writing-mode:vertical-rl", "right", "left"],
+])("reads which end a scroller starts from (%s)", (style, start, end) => {
+  const root = render(`<div id="box" style="width:100px;height:100px;overflow:auto;scrollbar-width:none;background:#eee;${style}"><div style="flex:none;position:relative;width:400px;height:400px"><button id="ring" style="${ringStyle};position:absolute"></button></div></div>`);
+  const ring = root.querySelector<HTMLElement>("#ring")!;
+  const across = start === "right";
+  ring.style.setProperty(across ? "top" : "left", "20px");
+  // Flush with the edge the scroll starts from: nothing further to scroll to.
+  ring.style.setProperty(start, "0");
+  if (across) root.querySelector<HTMLElement>("#box")!.scrollTop = 0;
+  expect(findFocusRingIssues()[0]!.detail).toMatch(new RegExp(`^${start} by 4px: div#box clips the ring`));
+  // Flush with the other edge of what shows: scrolling on shows it whole.
+  ring.style.setProperty(start, across ? "40px" : "70px");
+  expect(findFocusRingIssues(), `${end} edge`).toEqual([]);
+});
+
+it("reads the ring Ouro hides until a key moves focus, and puts the page's marks back", () => {
+  const html = document.documentElement;
+  const names = ["data-ouro-modality", "data-ouro-input-seen"];
+  const was = names.map((name) => html.getAttribute(name));
+  try {
+    for (const name of names) html.removeAttribute(name);
+    const root = render(`<div id="box" style="width:max-content;overflow:hidden"><button id="ring" data-ouro="button" class="focus-visible:outline-2 focus-visible:outline-offset-2 outline-ring"></button></div>`);
+    const ring = root.querySelector<HTMLElement>("#ring")!;
+    ring.style.cssText = "display:block;border:0;width:60px;height:30px";
+    expect(findFocusRingIssues()[0]?.detail).toMatch(/^left by 4px, top by 4px, right by 4px, bottom by 4px: div#box clips the ring/);
+    expect(names.map((name) => html.hasAttribute(name))).toEqual([false, false]);
+    // Focus a press put there wears a mark that hides the ring.
+    ring.focus();
+    ring.setAttribute("data-ouro-pressed-focus", "");
+    expect(findFocusRingIssues()).toHaveLength(1);
+    expect(document.activeElement).toBe(ring);
+    expect(ring.hasAttribute("data-ouro-pressed-focus")).toBe(true);
+  } finally {
+    names.forEach((name, i) => (was[i] === null ? html.removeAttribute(name) : html.setAttribute(name, was[i]!)));
+  }
+});
+
+it("does not judge the boxes around a scroller that has the control partly out of view", () => {
+  render(`<div style="overflow:hidden;width:80px;height:26px"><div style="overflow:auto;height:26px;scrollbar-width:none"><button style="${ringStyle}"></button></div></div>`);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it.each([
+  ["absolute", "", 0],
+  ["absolute", "position:relative", 1],
+  ["fixed", "position:relative", 0],
+  ["fixed", "transform:translateX(0)", 1],
+  ["fixed", "will-change:transform", 1],
+  ["fixed", "contain:layout", 1],
+])("clips a control with position: %s only from its containing block outwards (box: %s)", (position, style, count) => {
+  render(`<div id="box" style="width:80px;height:40px;padding:1px;overflow:hidden;${style}"><button id="ring" style="${ringStyle};position:${position}"></button></div>`);
+  expect(findFocusRingIssues()).toHaveLength(count);
+});
+
+it("ignores overflow on an inline box and any clip on one with display: contents", () => {
+  render(`<span style="overflow:hidden"><button style="${ringStyle}"></button></span><div style="display:contents;overflow:hidden;clip-path:inset(0)"><button style="${ringStyle}"></button></div>`);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+const tallLink = (child: string, padding = "12px") => `<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+  <div id="box" style="padding:${padding};overflow:hidden;background:#ddd;font:14px/20px monospace"><a id="link" href="#x">go ${child}</a></div>`;
+const swatch = "display:inline-block;width:20px;height:60px;background:#567";
+
+it.each([
+  ["an inline-block", `<span style="${swatch}"></span>`],
+  ["an inline-block in a span", `<b><span style="${swatch}"></span></b>`],
+  ["a picture", `<svg width="20" height="60" style="display:inline;vertical-align:top"></svg>`],
+])("measures a link's ring round %s taller than its line", (_, child) => {
+  const root = render(tallLink(child, "0 12px"));
+  expect(findFocusRingIssues()[0]!.detail).toMatch(/(^|; )top by 3px(, bottom by [\d.]+px)?: div#box clips the ring/);
+  root.querySelector<HTMLElement>("#box")!.style.padding = "12px";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("does not measure a ring round a link's hidden, floated or positioned children", () => {
+  render(tallLink(`<span style="${swatch};display:none"></span><span style="float:left;width:20px;height:60px"></span><span style="${swatch};position:absolute;top:0"></span>`));
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("measures a ring round a block inside a link only where the browser draws one", () => {
+  render(tallLink('<span style="display:block;width:60px;height:20px"></span> on', "12px 1px").replace("go ", "<br>").replace(" on", ""));
+  expect(findFocusRingIssues()).toHaveLength(navigator.vendor.startsWith("Apple") ? 1 : 0);
+});
+
+it("squares the inner corners of a wrapped link's joined ring only where the browser does", () => {
+  const lines = (height: number) => `<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="width:max-content;padding:5px;overflow:hidden;border-radius:12px;background:#ddd;font:14px/${height}px monospace"><a id="link" href="#x" style="border-radius:8px">guide to<br>rings in</a></div>`;
+  const root = render(lines(18));
+  const joined = findFocusRingIssues();
+  if (navigator.vendor.startsWith("Apple")) {
+    expect(joined[0]!.detail).toContain("top right corner");
+    expect(joined[0]!.detail).toContain("bottom left corner");
+    expect(joined[0]!.detail).not.toMatch(/top left|bottom right/);
+  } else expect(joined).toEqual([]);
+  root.innerHTML = lines(18).replace('id="box" style="', 'id="box" style="direction:rtl;');
+  if (navigator.vendor.startsWith("Apple")) expect(findFocusRingIssues()[0]!.detail).toMatch(/top left corner[^]*bottom right corner/);
+  else expect(findFocusRingIssues()).toEqual([]);
+  root.innerHTML = lines(40);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("squares the ring of a link that starts with an empty line only where the browser does", () => {
+  render(`<style>#link { outline:none } #link:focus { outline:2px solid #345; outline-offset:1px }</style>
+    <div id="box" style="width:max-content;padding:5px;overflow:hidden;border-radius:12px;background:#ddd;font:14px/18px monospace"><a id="link" href="#x" style="border-radius:8px"><br>guide</a></div>`);
+  const issues = findFocusRingIssues();
+  if (navigator.vendor.startsWith("Apple")) expect(issues).toEqual([]);
+  else expect(issues[0]!.detail).toContain("bottom left corner");
 });
 
 it("stops a surface that runs past its budget, naming the surface and the step", async () => {
@@ -3439,3 +4106,167 @@ describe("findHardCornerIssues: corners that belong to an edge", () => {
     expect(hardFound().map(([, element]) => element)).toEqual(['button "No reason"']);
   });
 });
+
+describe("a bar fixed over a rounded panel", () => {
+  const panel = "box-sizing:border-box;width:374px;border-radius:24px;background:#dce5ef";
+  const placed = `${panel};position:absolute;left:8px;top:8px`;
+  const bar = (style = "top:12px", role = "") => `<div id="bar" ${role} style="position:fixed;left:12px;width:366px;height:60px;background:#579;${style}"></div>`;
+  let size: readonly [number, number];
+
+  beforeEach(async () => {
+    size = [innerWidth, innerHeight];
+    await page.viewport(390, 600);
+  });
+
+  afterEach(async () => {
+    document.documentElement.removeAttribute("style");
+    document.body.style.overflow = "";
+    scrollTo({ left: 0, top: 0, behavior: "instant" });
+    await page.viewport(...size);
+  });
+
+  // On the page itself, not in `render`'s fixed box, so that the page scrolls the panel.
+  const show = (content: string, style = "") => {
+    host = document.createElement("div");
+    host.style.cssText = `position:absolute;left:0;top:0;width:390px;${style}`;
+    host.innerHTML = content;
+    document.body.append(host);
+  };
+  const judged = () => findCornerIssues().some((issue) => issue.element === "div#bar in div#panel");
+
+  it.each([
+    ["nothing scrolls", `<div id="panel" style="${placed};height:500px"></div>${bar()}`, ""],
+    ["the panel is stuck", `<div id="panel" style="${panel};position:sticky;top:8px;left:8px;height:400px"></div>${bar()}`, "height:3000px"],
+    ["the panel is stuck both ways", `<div id="panel" style="${panel};position:sticky;top:8px;left:8px;height:400px"></div>${bar()}`, "width:3000px;height:3000px"],
+    ["the panel is placed outside the scroller around it", `<div style="height:300px;overflow:auto"><div id="panel" style="${placed};height:500px"></div><div style="height:3000px"></div></div>${bar()}`, ""],
+    ["the bar sits on the panel's corner, whatever scrolls", `<div id="panel" style="${placed};height:3000px"></div>${bar("top:8px;left:8px")}`, ""],
+  ])("is compared with the panel when %s", (_, content, style) => {
+    show(content, style);
+    expect(judged()).toBe(true);
+  });
+
+  it.each([
+    ["the page scrolls the panel out from under it", `<div id="panel" style="${placed};height:3000px"></div>${bar()}`, ""],
+    ["it is flush with the side of a panel that scrolls away", `<div id="panel" style="${placed};height:3000px"></div>${bar("top:12px;left:8px")}`, ""],
+    ["it is at the foot of a panel that scrolls away", `<div id="panel" style="${placed};height:584px"></div>${bar("bottom:12px")}`, "height:3000px"],
+    ["a scroller around the panel scrolls it away", `<div style="position:absolute;inset:0;height:600px;overflow:auto"><div id="panel" style="${placed};height:3000px"></div></div>${bar()}`, ""],
+    ["a panel stuck down the page leaves sideways", `<div id="panel" style="${panel};position:sticky;top:8px;margin-left:8px;height:400px"></div>${bar()}`, "width:3000px;height:3000px"],
+    ["it is a toast, shown for a while", `<div id="panel" style="${placed};height:500px"></div>${bar("top:12px", 'role="status"')}`, ""],
+  ])("is left alone when %s", (_, content, style) => {
+    show(content, style);
+    expect(judged()).toBe(false);
+  });
+
+  it("is left alone when the panel leaves only on the way back up", () => {
+    show(`<div id="panel" style="${placed};top:404px;height:500px"></div>${bar()}`, "height:1000px");
+    scrollTo({ top: 396, behavior: "instant" });
+    expect(judged()).toBe(false);
+    expect(scrollY).toBe(396);
+  });
+
+  it.each([
+    ["down the page", "position:sticky;top:8px;left:8px", '<div style="height:52px"></div>', "height:3000px", 0, 300],
+    ["across the page", "position:sticky;top:8px;left:8px;margin-left:52px", "", "width:3000px;height:500px", 300, 0],
+  ] as const)("is compared with a panel stuck %s, though scrolling back would carry the panel to where it started", (_, place, above, style, left, top) => {
+    show(`${above}<div id="panel" style="${panel};${place};height:400px"></div>${bar()}`, style);
+    scrollTo({ left, top, behavior: "instant" });
+    expect(judged()).toBe(true);
+    expect([scrollX, scrollY]).toEqual([left, top]);
+  });
+
+  it("follows whether a person can scroll the page, on <html> or on <body>", () => {
+    show(`<div id="panel" style="${placed};height:3000px"></div>${bar()}`);
+    document.body.style.overflow = "hidden";
+    expect(judged()).toBe(true);
+    document.documentElement.style.overflow = "auto";
+    expect(judged()).toBe(false);
+    document.body.style.overflow = "";
+    document.documentElement.style.overflow = "hidden";
+    expect(judged()).toBe(true);
+  });
+
+  it.each([
+    ["stays", "position:sticky;top:8px;left:8px", [90, 300, 200, 500], true],
+    ["leaves", "position:relative;top:8px;left:8px", [90, 300, 0, 0], false],
+  ] as const)("puts every scroller back where it was when the panel %s", (_, place, at, found) => {
+    document.documentElement.style.scrollBehavior = "smooth";
+    show(`<div id="scroller" style="position:sticky;left:0;top:0;width:390px;height:600px;overflow:auto;scroll-behavior:smooth;scrollbar-width:none"><div style="width:3000px;height:3000px"><div id="panel" style="${panel};${place};height:400px"></div></div></div>${bar()}`, "width:1200px;height:2000px");
+    const scroller = host.querySelector("#scroller")!;
+    const places = () => [scrollX, scrollY, scroller.scrollLeft, scroller.scrollTop];
+    scrollTo({ left: at[0], top: at[1], behavior: "instant" });
+    scroller.scrollTo({ left: at[2], top: at[3], behavior: "instant" });
+    expect(places()).toEqual(at);
+    expect(judged()).toBe(found);
+    expect(places()).toEqual(at);
+  });
+});
+
+it("never passes a surface in a shared round for lying under a bar or being cut off by its scroller", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
+  const card = (id: string, inside = "") => `<div id="${id}" style="position:relative;width:100px;height:60px;background:#eef4fa;${shape}">${inside}</div>`;
+  const space = '<div style="height:1000px"></div>';
+  const bar = "z-index:9;height:120px;background:#fff";
+  const root = render("");
+  root.style.position = "absolute";
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  const scan = async (html: string) => {
+    root.innerHTML = html;
+    captures = 0;
+    return (await findSquirclePaint()).map((issue) => issue.element);
+  };
+  const gap = `<div style="height:${innerHeight - 160}px"></div>`;
+  try {
+    // A title its own box cuts off is no paint past the card, so the cards still share a round.
+    const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
+    expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
+    expect(captures).toBe(3);
+    // Neither does an empty layer over the window, as a toast library leaves. A painted one keeps the card under it out of the round.
+    const pair = `<div style="display:flex;gap:12px;padding:40px">${card("a")}${card("b")}</div>`;
+    expect(await scan(`<div style="position:fixed;z-index:9;inset:0;pointer-events:none"></div>${pair}`)).toEqual([]);
+    expect(captures).toBe(3);
+    expect(await scan(`<div style="position:fixed;z-index:9;left:152px;top:0;width:100px;height:200px;background:#fff"></div>${pair}`)).toEqual([]);
+    expect(captures).toBeGreaterThan(3);
+    expect(await scan(`<div style="position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
+    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}${gap}${card("b", leak)}${space}`)).toEqual(["div#b"]);
+    expect(await scan(`<div style="position:relative;height:400px"><div style="position:absolute;inset:0 0 auto;${bar}"></div><div style="height:400px;overflow:auto">${space}${card("a", leak)}${space}</div></div>`)).toEqual(["div#a"]);
+    expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a", '<div style="position:absolute;left:0;top:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#a"]);
+    expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a")}<div style="height:248px"></div>${card("b", '<div style="position:absolute;left:0;bottom:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#b"]);
+    // A bar no position gives away.
+    expect(await scan(`<div style="display:grid;height:400px"><div style="grid-area:1/1;overflow:auto;min-height:0">${space}${card("a", leak)}${space}</div><div style="grid-area:1/1;align-self:start;${bar}"></div></div>`)).toEqual(["div#a"]);
+    // One in view that the middle would hide stays where it was.
+    expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
+    // A bar that appears once the page has scrolled.
+    const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
+    addEventListener("scroll", appear);
+    try {
+      expect(await scan(`<div id="late" style="display:none;position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
+    } finally {
+      removeEventListener("scroll", appear);
+    }
+    // Only the end of a strip that starts inside the card is under the bar.
+    expect(await scan(`<div style="position:fixed;z-index:9;inset:0 0 auto;height:32px;background:#fff"></div>${space}${card("a", '<div style="position:absolute;left:10px;top:-10px;width:6px;height:70px;background:#f40"></div>')}${space}`)).toEqual(["div#a"]);
+    // A leak found in a shared round is looked at again where it can be seen, though another surface moved the page between.
+    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}<div style="position:relative;width:100px;margin-top:20px">${card("c")}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div><div style="height:${innerHeight - 372}px"></div>${card("b", leak)}${space}`)).toContain("div#b");
+  } finally {
+    state.__ouroPaintCapture = capture;
+    scrollTo(0, 0);
+  }
+}, paintTimeout);
+
+it("still finds what a card that clips one way only and text in a shadow root draw outside it", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="a" style="overflow-x:clip;overflow-y:visible;width:100px;height:60px;margin:40px;background:#eef4fa;${shape}"><div style="height:100%;box-shadow:0 -8px 0 #c00"></div></div>
+    <div id="b" style="width:100px;height:60px;margin:40px;background:#eef4fa;${shape}"></div>`);
+  const clipped = (await findSquirclePaint()).map((issue) => issue.element);
+  if (chrome) expect(clipped).toEqual(["div#a"]);
+  root.innerHTML = `<ul style="list-style:none;margin:0;padding:12px"><li id="a" style="width:100px;height:80px;margin-bottom:20px;background:#eef4fa;${shape}"><x-label style="display:block;width:100px"></x-label></li>
+    <li id="b" style="width:100px;height:80px;background:#eef4fa;${shape}"></li></ul>`;
+  root.querySelector("x-label")!.attachShadow({ mode: "open" }).innerHTML = '<div style="white-space:nowrap;color:#000;font:16px/16px monospace">A label that runs past the card</div>';
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(["li#a"]);
+}, paintTimeout);

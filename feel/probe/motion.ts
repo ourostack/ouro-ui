@@ -1,4 +1,5 @@
 import { springAt } from "../../registry/ouro/lib/ouro/spring.ts";
+import { createHardCuts } from "./hard-cut.ts";
 
 /** Colour properties, which change how a part looks without moving it, as Web Animations name them; a transition may fade them. */
 const INTERRUPTION_STILL = /^(color|backgroundColor|border(?:Top|Right|Bottom|Left|BlockStart|BlockEnd|InlineStart|InlineEnd)?Color|outlineColor|textDecorationColor|fill|stroke)$/;
@@ -113,6 +114,9 @@ interface Box { left: number; top: number; right: number; bottom: number }
 interface Settle {
   /** The box last read. */
   last: Box;
+  /** When this box was last read, and the duration of its preceding read interval. */
+  at: number;
+  lastFrameMs: number;
   /**
    * Each change of the box: px moved by its furthest edge, the frame's length in ms, the longest frame it could have been
    * drawn in (`wait`), and whether it came onto the release.
@@ -173,7 +177,8 @@ const underPointer = (element: Element): boolean => {
   return !!at && element.contains(at);
 };
 
-export function createMotionProbe(options: MotionOptions) {
+/** `quietly` runs a read of the page as the probe's own, which the app's counts of layout reads leave out. */
+export function createMotionProbe(options: MotionOptions, quietly: <T>(read: () => T) => T = (read) => read()) {
   const details: MotionDetail[] = [];
   const seen = new WeakSet<Animation>();
   const findings = new WeakMap<Element, Map<string, { action: number; index: number }>>();
@@ -217,9 +222,9 @@ export function createMotionProbe(options: MotionOptions) {
   if (reduced) counts.motionReduced = 0;
   // Under reduced motion a settle lands at once, which is correct, so jumps are not judged.
   else counts.motionSettleJumps = 0;
+  // Nor is a picture that changes at once, which is what reduced motion asks for.
+  if (!reduced) counts.motionHardCuts = 0;
   const settles = new Map<Element, Settle>();
-  let lastFrame = 0;
-  let lastFrameMs = 0;
 
   const name = (el: Element): string => {
     if (el.id) return `${el.tagName.toLowerCase()}#${CSS.escape(el.id)}`;
@@ -280,13 +285,21 @@ export function createMotionProbe(options: MotionOptions) {
     }
     return seen;
   };
+  const hardCuts = reduced ? undefined : createHardCuts({
+    visible: (element) => {
+      const [own, seen] = [box(element), view(element)];
+      return { left: Math.max(own.left, seen.left), top: Math.max(own.top, seen.top), right: Math.min(own.right, seen.right), bottom: Math.min(own.bottom, seen.bottom) };
+    },
+    found: (element, detail) => add("motionHardCuts", element, detail),
+    unsure: (reason) => { unmeasured.motionHardCuts ??= reason; },
+  });
   const inView = (a: Box, seen: Box) => a.right > seen.left && a.left < seen.right && a.bottom > seen.top && a.top < seen.bottom;
   const moved = (a: Box, b: Box) => Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.right - b.right), Math.abs(a.bottom - b.bottom));
   const watchSettle = (element: Element, released: boolean) => {
     if (reduced || !active) return;
     const current = settles.get(element);
     if (!current) {
-      settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element), leadMs: 0 });
+      settles.set(element, { last: box(element), at: performance.now(), lastFrameMs: 0, steps: [], frames: 0, still: 0, released, carried: carried(element), leadMs: 0 });
       return;
     }
     // A settle that starts after the release: any change before its first moving frame came onto the release. An element
@@ -415,17 +428,18 @@ export function createMotionProbe(options: MotionOptions) {
     } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= `a settle was still moving when the watch stopped (${shape(element)}, ${path.toFixed(1)}px over ${settle.steps.length} step${settle.steps.length === 1 ? "" : "s"})`;
     if (notes.length) add("motionSettleJumps", element, notes.join("; "));
   };
-  const sampleSettles = (now: number) => {
-    const ms = lastFrame ? now - lastFrame : 0;
-    lastFrame = now;
-    const wait = Math.max(ms, lastFrameMs);
-    lastFrameMs = ms;
+  const sampleSettles = () => {
     for (const [element, settle] of settles) {
       if (!element.isConnected) {
         settles.delete(element);
         continue;
       }
       const current = box(element);
+      const now = performance.now();
+      const ms = now - settle.at;
+      const wait = Math.max(ms, settle.lastFrameMs);
+      settle.at = now;
+      settle.lastFrameMs = ms;
       const previous = settle.last;
       settle.last = current;
       const offset = carried(element);
@@ -1004,9 +1018,10 @@ export function createMotionProbe(options: MotionOptions) {
     if (!active) return;
     ticks++;
     sampled = true;
-    sampleSettles(now);
+    sampleSettles();
     scan();
     sampleCustom();
+    quietly(() => hardCuts?.frame(now));
     frame = requestAnimationFrame(tick);
   };
   const keydown = (event: KeyboardEvent) => {
@@ -1168,7 +1183,14 @@ export function createMotionProbe(options: MotionOptions) {
       actionTarget = null;
       appeared = [];
     },
+    /** Whether a change of picture is still being judged. */
+    judging: () => hardCuts?.judging() ?? false,
+    /** The page is about to be drawn afresh by the test, so a picture that changes then is no change the app made. */
+    forget() {
+      quietly(() => hardCuts?.forget());
+    },
     stop() {
+      quietly(() => hardCuts?.stop());
       scan();
       sampleCustom();
       for (const watch of [...customWatches.values()]) {
@@ -1189,7 +1211,7 @@ export function createMotionProbe(options: MotionOptions) {
       document.removeEventListener("transitionrun", scan, true);
       marks?.disconnect();
       for (const [element, settle] of settles) judgeSettle(element, settle, "stopped");
-      const applicable = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", ...(options.frequent ? ["motionFrequent"] : []), ...(reduced ? ["motionReduced"] : ["motionSettleJumps"])];
+      const applicable = ["motionProperties", "motionDurations", "motionEasing", "motionKeyboard", ...(options.frequent ? ["motionFrequent"] : []), ...(reduced ? ["motionReduced"] : ["motionSettleJumps", "motionHardCuts"])];
       if (!supportsAnimations) for (const key of [...applicable, "motionInterruption"]) unmeasured[key] = "browser animation inspection is unavailable";
       if (!sampled) for (const key of applicable) unmeasured[key] ??= "no animation frame was sampled";
       if (typeof matchMedia !== "function") unmeasured.motionReduced ??= "reduced-motion preference is unavailable";

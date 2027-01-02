@@ -158,8 +158,9 @@ vitest=(npx --yes vitest@5.0.5)
 create_next_app=(npx --yes create-next-app@16.3.8)
 # Every component's runtime item (type registry:ui), in registry order, from this commit's registry.json. The github
 # variant reads the release tag's own instead, so it needs neither this commit's generated registry.json nor the
-# install that writes it (ci.yml's install-github job runs no install at the root).
-if [ "$variant" != github ]; then
+# install that writes it (ci.yml's install-github job runs no install at the root). Nor does a shard that reuses a prepared
+# app (OURO_REUSE_APP), which adds no item.
+if [ "$variant" != github ] && [ -z "${OURO_REUSE_APP:-}" ]; then
   # shellcheck disable=SC2207 # item names have no spaces
   items=($(node -e 'for (const item of require(process.argv[1]).items) if (item.type === "registry:ui") console.log(item.name)' "$root/registry.json"))
   [ "${#items[@]}" -gt 0 ] || { echo "registry.json lists no component"; exit 1; }
@@ -260,6 +261,10 @@ if [ "$variant" = next ]; then
     const list = names.map((name, index) => `  { name: "${name}", Section: Section${index} },`);
     fs.writeFileSync("src/app/sections/index.ts", `${imports.join("\n")}\n\nexport const sections = [\n${list.join("\n")}\n];\n`);
   '
+  # The Composed UI guide's first A2UI card, pasted as a page and imported from a server page.
+  mkdir -p src/app/a2ui-card src/app/a2ui-card-imported
+  sed 's|@/registry/ouro/|@/|' "$root/test/fixtures/a2ui/first-card.tsx" > src/app/a2ui-card/page.tsx
+  printf '%s\n' 'import FirstCard from "../a2ui-card/page";' '' 'export default function Page() {' '  return <FirstCard />;' '}' > src/app/a2ui-card-imported/page.tsx
   echo "::endgroup::"
 
   echo "::group::Type check, next build, and the install check"
@@ -272,6 +277,9 @@ if [ "$variant" = next ]; then
     while IFS= read -r pattern; do
       grep -q -- "$pattern" "$html" || { echo "the prerendered page has no \"$pattern\" ($section)"; exit 1; }
     done <<<"$patterns"
+  done
+  for card in a2ui-card a2ui-card-imported; do
+    grep -q 'Lemon orzo' ".next/server/app/$card.html" || { echo "the prerendered /$card page does not draw the Composed UI guide's A2UI card"; exit 1; }
   done
   node "$root/scripts/install-check.mjs" "$app" next runtime
   echo "::endgroup::"
@@ -353,7 +361,7 @@ if [ "$variant" = github ]; then
     named=$(names) || { echo "Could not read what $tag names."; exit 1; }
     echo "before $named" > "$evidence/refs"
     [ "$named" = "$want" ] || { echo "$tag names '${named:-nothing}', not $want: nothing is installed."; exit 1; }
-    git -C "$root" fetch --quiet --depth=1 origin "$want"
+    "$root/scripts/retry.sh" git -C "$root" fetch --quiet --depth=1 origin "$want"
     export OURO_EXPECT_SHA=$want OURO_FETCH_LOG=$evidence/fetches
     : > "$OURO_FETCH_LOG"
     harness="$registry/tag"
@@ -364,7 +372,7 @@ if [ "$variant" = github ]; then
     tar -x -f "$registry/tag.tar" -C "$harness"
   else
     tag=$(node "$root/scripts/latest-release.mjs")
-    git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+    git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || "$root/scripts/retry.sh" git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
     harness="$registry/tag"
     mkdir -p "$harness"
     # Through a file, as in ref mode: tar may stop at the archive's end marker while git still writes its padding.
@@ -445,7 +453,7 @@ if [ "$variant" = current ]; then
   # so it has what this commit's ouro-base adds (#1843's `--radius-ouro-*`, which `rounded-ouro-*` reads), and an app
   # already on this commit whose stylesheet is behind must get it too.
   from=${OURO_CURRENT_FROM:-$(node "$root/scripts/latest-release.mjs")}
-  git -C "$root" rev-parse -q --verify "refs/tags/$from^{commit}" >/dev/null || git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$from:refs/tags/$from"
+  git -C "$root" rev-parse -q --verify "refs/tags/$from^{commit}" >/dev/null || "$root/scripts/retry.sh" git -C "$root" fetch --quiet --depth=1 origin "refs/tags/$from:refs/tags/$from"
   harness="$registry/tag"
   mkdir -p "$harness"
   git -C "$root" archive "$from" test/install-fixture scripts/install-test.sh registry.json | tar -x -C "$harness"

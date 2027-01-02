@@ -1,0 +1,15 @@
+{
+  "repository": "ourostack/ouro-ui-core",
+  "coreTag": "v1.18.42",
+  "note": "Copied from the published core release's dist/hx files, byte for byte. Never edit them: take a new release and update this file.",
+  "files": {
+    "test/fixtures/turn/ouro-turn.mts": {
+      "from": "dist/hx/ouro-turn.mts",
+      "sha256": "5b52fa5ec008a3a380c80921b93a1ea5f365cb8dfe7b5abda97dcc3f8eb893a2"
+    },
+    "test/fixtures/turn/turn.cases.json": {
+      "from": "dist/hx/turn.cases.json",
+      "sha256": "ce3f5c381aaaf2c6d58ad31c09bf55f94af06c44c74c98449200c2f635f4a4e8"
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { appendFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  behaviourCaseNames, behaviourJobs, componentCaseNames, jobLog, kits,
+  appleBehaviour, behaviourCaseNames, behaviourJobs, behaviourSpecs, componentCaseNames, componentSpecs, jobLog, kits,
   latestMain, parseBehaviour, parseCases, parseComponentCases, sameCases, source,
 } from "./table.mjs";
 
@@ -75,7 +75,7 @@ export function reportFailure(allIssues, save, runUrl) {
   const existing = allIssues.find((issue) => issue.body?.includes(faultMarker(key)));
   return save(existing?.number, "Cross-kit grid could not run",
     `${faultMarker(key)}\nThe cross-kit grid could not be updated. Check [the workflow run](${runUrl}).`,
-    existing?.state === "closed");
+    existing?.state === "closed" ? "open" : undefined);
 }
 
 export function render(tables) {
@@ -111,12 +111,14 @@ function issues() {
   return monitorIssues(api("--paginate", "--slurp", `repos/${repo}/issues?state=all&per_page=100`));
 }
 
-function writeIssue(number, title, body, reopen = false) {
+export function writeIssue(number, title, body, state, call = api) {
   const args = number
     ? ["--method", "PATCH", `repos/${repo}/issues/${number}`, "-f", `body=${body}`]
     : ["--method", "POST", `repos/${repo}/issues`, "-f", `title=${title}`, "-f", `body=${body}`];
-  if (reopen) args.push("-f", "state=open");
-  return api(...args);
+  if (number && state) args.push("-f", `state=${state}`);
+  const issue = call(...args);
+  // GitHub ignores a state given while creating an issue.
+  return !number && state === "closed" ? writeIssue(issue.number, title, body, state, call) : issue;
 }
 
 export function readHistory(from, kit, pattern, parse, names) {
@@ -138,7 +140,7 @@ export function readHistory(from, kit, pattern, parse, names) {
 
 export function collectResults(groups, sources, warnings, bootstrap) {
   const tables = groups.map(({ kind, names, shown, pattern, parse }) => ({
-    kind, names, columns: Object.fromEntries(shown.map((kit) => [kit.kit, readCurrent(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log))])),
+    kind, names, columns: Object.fromEntries(shown.map((kit) => [kit.kit, kit.kit === "apple" && kind === "Behaviour" ? appleBehaviour(sources[kit.kit], kit) : readCurrent(sources[kit.kit], kit, pattern(kit), (log) => parse(kit, log))])),
   }));
   const currentWarnings = globalThis.structuredClone(warnings);
   for (const table of tables) {
@@ -155,20 +157,27 @@ export function collectResults(groups, sources, warnings, bootstrap) {
   return { tables, history, warnings: currentWarnings };
 }
 
+const cardCases = (coreRoot) => join(coreRoot, "standard/hx/a2ui/conformance/cases");
+
+/** What the scheduled grid lists for a checkout of core: each kind's cases, the kits that show it and how to read their logs. */
+export function gridGroups(coreRoot) {
+  const coreDir = cardCases(coreRoot);
+  const componentJobs = { windows: /^windows$/, android: /^build$/ };
+  return [
+    { kind: "Cards", names: readdirSync(coreDir).filter((file) => file.endsWith(".json")).sort(), shown: kits, pattern: (kit) => kit.job, parse: (kit, log) => parseCases(kit.kit, log) },
+    { kind: "Components", names: componentCaseNames(coreRoot, componentSpecs), shown: kits.filter((kit) => kit.kit in componentJobs), pattern: (kit) => componentJobs[kit.kit], parse: (kit, log) => parseComponentCases(kit.kit, log) },
+    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, behaviourSpecs), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
+  ];
+}
+
 function collect(coreRoot, roots, bootstrap) {
   const warnings = {};
   const sources = Object.fromEntries(kits.map((kit) => {
     const messages = warnings[kit.kit] = [];
     return [kit.kit, source((...args) => JSON.parse(gh(...args)), jobLog, (message) => messages.push(message))];
   }));
-  const coreDir = join(coreRoot, "standard/hx/a2ui/conformance/cases");
-  const componentJobs = { windows: /^windows$/, android: /^build$/ };
-  const groups = [
-    { kind: "Cards", names: readdirSync(coreDir).filter((file) => file.endsWith(".json")).sort(), shown: kits, pattern: (kit) => kit.job, parse: (kit, log) => parseCases(kit.kit, log) },
-    { kind: "Components", names: componentCaseNames(coreRoot, ["tabs", "tab-bar", "sidebar", "checkbox", "text-field", "switch", "select", "field", "message", "reaction-bar", "message-list", "composer", "table"]), shown: kits.filter((kit) => kit.kit in componentJobs), pattern: (kit) => componentJobs[kit.kit], parse: (kit, log) => parseComponentCases(kit.kit, log) },
-    { kind: "Behaviour", names: behaviourCaseNames(coreRoot, ["button", "switch", "select", "dialog"]), shown: kits, pattern: (kit) => behaviourJobs[kit.kit], parse: (_kit, log) => parseBehaviour(log) },
-  ];
-  const rows = kits.map((kit, i) => ({ kit: kit.kit, ...sameCases(coreDir, join(roots[i], kit.dir)), ...latestMain(sources[kit.kit], kit) }));
+  const groups = gridGroups(coreRoot);
+  const rows = kits.map((kit, i) => ({ kit: kit.kit, ...sameCases(cardCases(coreRoot), join(roots[i], kit.dir)), ...latestMain(sources[kit.kit], kit) }));
   const result = collectResults(groups, sources, warnings, bootstrap);
   const summary = ["| Kit | Cases identical to core | Latest main CI jobs running them | Commit |", "|---|---|---|---|",
     ...rows.map((row) => `| ${row.kit} | ${row.same}/${row.cases} | ${result.warnings[row.kit].length ? "unread" : row.url ? `[${row.result}](${row.url})` : row.result} | ${row.sha || "-"} |`)].join("\n");
@@ -190,15 +199,16 @@ export function publish(allIssues, collectGrid, save, summaryFile) {
   const output = `${summary}\n\n${render(tables)}`;
   const bootstrap = stored.bootstrap && tables.some((table) => Object.values(table.columns).some((column) => !column.read));
   const state = Buffer.from(JSON.stringify({ seen, bootstrap })).toString("base64url");
-  const body = `${statusMarker}\n<!-- cross-kit-seen ${state} -->\nLatest cross-kit grid, updated by [the scheduled workflow](https://github.com/${repo}/actions/workflows/cross-kit.yml).\n\n${output}`;
+  const body = `${statusMarker}\n<!-- cross-kit-seen ${state} -->\nLatest cross-kit grid, updated by [the scheduled workflow](https://github.com/${repo}/actions/workflows/cross-kit.yml). It stays closed because it asks for no work: a failing case gets its own open issue.\n\n${output}`;
   if (summaryFile) appendFileSync(summaryFile, `# Cross-kit grid\n\n${output}\n`);
-  const saved = save(status?.number, "Cross-kit grid", body, status?.state === "closed");
+  const saved = save(status?.number, "Cross-kit grid", body, "closed");
   for (const { fault, number, reopen } of reconcile(faults, allIssues)) {
     const marker = faultMarker(fault.key);
     const kit = kits.find((entry) => entry.kit === fault.kit);
     const column = tables.find((table) => table.kind === fault.kind).columns[fault.kit];
-    const issueBody = `${marker}\n${fault.kit} ([${kit.repo}](https://github.com/${kit.repo})) ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nRun: ${column.url}\nCommit: \`${column.commit}\`\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}).`;
-    save(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen);
+    const origin = column.provenance?.[fault.name] ?? column;
+    const issueBody = `${marker}\n${fault.kit} ([${kit.repo}](https://github.com/${kit.repo})) ${fault.kind} case \`${fault.name}\`: **${fault.result}**.\n\nRun: ${origin.url}\nCommit: \`${origin.commit}\`\n\nSee the [latest cross-kit grid](https://github.com/${repo}/issues/${saved.number}).`;
+    save(number, `Cross-kit: ${fault.kit} ${fault.kind} ${fault.name}`, issueBody, reopen ? "open" : undefined);
   }
 }
 

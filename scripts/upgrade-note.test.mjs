@@ -45,6 +45,14 @@ test("the README section is the note, between its markers, with the newest relea
   assert.equal(section[1], fillPlaceholder(noteBody(note), latestRelease()));
 });
 
+test("the upgrade note gives the line a control's frame needs in an app that keeps its old utility", () => {
+  const utility = read("registry/ouro/theme/ouro-base.css").match(/@utility rounded-ouro-control \{([^}]*)\}/);
+  const frame = utility?.[1].match(/^\s*(--ouro-fr: [^;]+);$/m);
+  assert.ok(frame, "rounded-ouro-control sets no --ouro-fr");
+  const instruction = note.split("\n").find((line) => line.startsWith("- **After") && line.includes("(corners inside a control)"));
+  assert.ok(instruction?.includes(`\`${frame[1]}\``), `the upgrade note lacks ${frame[1]}`);
+});
+
 test("the nested-corner upgrade gives every declaration of the current utility", () => {
   const utility = read("registry/ouro/theme/ouro-base.css").match(/@utility rounded-ouro-inner \{([^}]*)\}/);
   assert.ok(utility);

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { copyFileSync, cpSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium, type Page } from "playwright";
-import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { check, dealUnits, group, imagesReport, merge, pageClock, pageDeadlineOf, PAUSE_PAINT_ANIMATIONS, placeOf, RESUME_PAINT_ANIMATIONS, settle, summary, turnsOf, UNSETTLED, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { axe, browser, dir, fixtures, page, quiet, run, scratch, site, two } from "./kit.mts";
@@ -61,6 +61,155 @@ describe("Ouro check", () => {
     assert.equal(result.pages.length, 3);
     assert.deepEqual(result.findings.map((f) => `${f.rule} ${f.page} ${f.width} ${f.theme}: ${f.element}: ${f.detail}`), []);
   });
+  test("doubles Chromium's default text size at one narrow light size, finding vanished content", async () => {
+    const folder = site("large-text", {
+      "broken.html": page('<img id="brand" alt="Brand" src="/picture-960.png" style="display:block;width:min(9rem,calc(100vw - 15rem));height:auto"><p style="position:absolute;left:12rem;top:80px;width:max-content;white-space:nowrap">Moving off screen</p><p>Repeated text</p><p id="second-repeat">Repeated text</p><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("second-repeat").hidden = true;</script>', "<style>html{overflow-x:hidden}</style>"),
+      "fixed.html": page("<h1>Fixed</h1>", "<style>html{font-size:16px}</style>"),
+      "passing.html": page('<img id="brand" alt="Brand" src="/picture-960.png" style="display:block;width:clamp(5rem,calc(100vw - 15rem),9rem);height:auto">'),
+    });
+    copyFileSync(join(fixtures, "picture-960.png"), join(folder, "picture-960.png"));
+    const options = {
+      targets: [folder],
+      sizes: [[390, 844]] as [number, number][],
+      themes: ["light"],
+      largeText: true,
+      measured: false,
+      executablePath: browser,
+      chromium,
+      log: quiet,
+    };
+    const shardDirs = [dir("large-text-shard"), dir("large-text-shard")];
+    const shards = await Promise.all(shardDirs.map((out, index) => check({ ...options, out, shard: [index + 1, 2] })));
+    assert.deepEqual(shards.map((shard) => shard.textSize?.visits), [2, 1]);
+    const result = await merge({ dirs: shardDirs, out: dir("large-text-merged"), chromium, executablePath: browser });
+    const enlarged = result.findings.filter((finding) => finding.defaultFontSize === 32);
+    assert.equal(result.textSize?.visits, 3);
+    assert.equal(result.shots.filter((shot) => shot.defaultFontSize === 32).length, 3);
+    assert.ok(enlarged.some(({ page, rule, gated }) => page === "/broken.html" && rule === "off-screen" && !gated));
+    assert.ok(enlarged.some(({ page, rule, detail, gated }) => page === "/broken.html" && rule === "clipped-text" && detail.includes('visible content "Brand" disappeared') && !gated));
+    assert.ok(enlarged.some(({ page, rule, detail, gated }) => page === "/broken.html" && rule === "clipped-text" && detail.includes('visible content "Repeated text" disappeared') && !gated));
+    assert.deepEqual(enlarged.filter(({ page }) => page === "/passing.html"), []);
+    assert.deepEqual(result.findings.filter((finding) => finding.rule === "text-size-unapplied").map((finding) => finding.page), ["/fixed.html"]);
+    assert.match(summary(result), /3 extra 390×844 light visits; findings are reported without gating/);
+  });
+  test("reports when the Chromium-only text-size pass cannot run", async () => {
+    const folder = site("large-text-empty", {});
+    const webkit = await check({ targets: [folder], out: dir("large-text-webkit"), sizes: [[390, 844]], themes: ["light"], largeText: true, engine: "webkit", chromium, log: quiet });
+    assert.equal(webkit.textSize?.notRun, "Chromium is required");
+    const darkOut = dir("large-text-dark");
+    const dark = await check({ targets: [folder], out: darkOut, sizes: [[390, 844]], themes: ["dark"], largeText: true, chromium, log: quiet });
+    assert.equal(dark.textSize?.notRun, "the light theme is not in this run");
+    assert.match(summary(webkit), /Chromium default font size 32px not run: Chromium is required/);
+    const empty = await check({ targets: [folder], out: dir("large-text-no-sizes"), sizes: [], themes: ["light"], largeText: true, chromium, log: quiet });
+    assert.deepEqual(empty.textSize, { defaultFontSize: 32, width: 0, height: 0, visits: 0, notRun: "no screen sizes are in this run" });
+    const merged = await merge({ dirs: [darkOut], out: dir("large-text-unavailable-merged"), chromium, executablePath: browser });
+    assert.equal(merged.textSize?.notRun, dark.textSize?.notRun);
+    assert.match(summary(merged), /not run: the light theme is not in this run/);
+  });
+  test("does not call content that reflows below the fold disappeared", async () => {
+    const folder = site("large-text-reflow", {
+      "index.html": page('<div style="height:calc(740px + 3rem)"></div><p>Still reachable by scrolling</p>'),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-reflow"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(!result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Still reachable by scrolling" disappeared')));
+  });
+  test("finds content that disappears below the fold with larger text", async () => {
+    const folder = site("large-text-below-fold", {
+      "index.html": page('<div style="height:1000px"></div><p id="lost">Below the fold</p><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("lost").hidden = true;</script>'),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-below-fold"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Below the fold" disappeared')));
+  });
+  test("checks content even when the root text size is fixed", async () => {
+    const folder = site("large-text-fixed-root", {
+      "index.html": page('<button id="sized" style="font-size:medium">Size</button><p id="lost">Lost content</p><script>if (parseFloat(getComputedStyle(document.getElementById("sized")).fontSize) > 20) document.getElementById("lost").hidden = true;</script>', "<style>html{font-size:16px}</style>"),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-fixed-root"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail.includes('visible content "Lost content" disappeared')));
+  });
+  test("reports the measured root size when enlarged text only partly reaches it", async () => {
+    const folder = site("large-text-partial-root", {
+      "index.html": page("<h1>Partial</h1>", "<style>html{font-size:calc(10px + .5rem)}</style>"),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-partial-root"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ rule, detail }) => rule === "text-size-unapplied" && detail.includes("26px root, not twice the normal 18px root")));
+  });
+  test("finds disappearing text in generic containers", async () => {
+    const text = "Container text ".repeat(6).trim();
+    const folder = site("large-text-generic", {
+      "index.html": page(`<div id="lost">${text}</div><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) document.getElementById("lost").hidden = true;</script>`),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-generic"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ defaultFontSize, detail }) => defaultFontSize === 32 && detail === `visible content "${text.slice(0, 60)}…" disappeared`));
+  });
+  test("reports a larger-text page that never becomes ready without stopping the sweep", async () => {
+    const folder = site("large-text-unready", {
+      "index.html": page('<h1>Ready at normal size</h1><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) > 20) { document.querySelector("h1").hidden = true; document.body.dataset.appReady = "false"; }</script>'),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-unready"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, readyTimeout: 100, executablePath: browser, chromium, log: quiet });
+    assert.deepEqual(result.findings.filter(({ defaultFontSize }) => defaultFontSize === 32).map(({ rule, detail, gated }) => [rule, detail, gated]), [["not-ready", "no ready signal in 0.1 s", false]]);
+    assert.equal(result.textSize?.visits, 1);
+    assert.equal(result.shots.filter(({ defaultFontSize }) => defaultFontSize === 32).length, 0);
+  });
+  test("reports an unavailable normal-text baseline and still checks larger text", async () => {
+    const folder = site("large-text-no-baseline", {
+      "index.html": page('<h1>Ready only at larger size</h1><p style="position:absolute;left:12rem;width:max-content">Off screen</p><script>if (parseFloat(getComputedStyle(document.documentElement).fontSize) < 20) { document.querySelector("h1").hidden = true; document.body.dataset.appReady = "false"; }</script>', "<style>html{overflow-x:hidden}</style>"),
+    });
+    const result = await check({ targets: [folder], out: dir("large-text-no-baseline"), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, readyTimeout: 100, executablePath: browser, chromium, log: quiet });
+    assert.ok(result.findings.some(({ rule, detail, defaultFontSize }) => rule === "text-size-unapplied" && defaultFontSize === 32 && detail.includes("did not produce a ready content baseline")));
+    assert.ok(result.findings.some(({ rule, defaultFontSize }) => rule === "off-screen" && defaultFontSize === 32));
+  });
+  for (const fault of ["open", "throw", "reject", "hang"] as const) {
+    test(`reports a larger-text ${fault === "open" ? "page that cannot open" : `measurement that ${fault === "throw" ? "throws" : fault === "reject" ? "rejects with a non-Error" : "hangs"}`} and continues to the next page`, async () => {
+      const folder = site(`large-text-${fault}`, { "broken.html": page("<h1>Broken</h1>"), "fine.html": page("<h1>Fine</h1>") });
+      const acting = Object.create(chromium, {
+        launch: {
+          value: async (opts: Parameters<typeof chromium.launch>[0]) => {
+            const launched = await launchBrowser(chromium, opts);
+            if (!opts?.args?.some((arg) => arg.startsWith("--blink-settings=defaultFontSize="))) return launched;
+            const newContext = launched.newContext.bind(launched);
+            launched.newContext = async (...args) => {
+              const context = await newContext(...args);
+              const newPage = context.newPage.bind(context);
+              context.newPage = async () => {
+                const tab = await newPage();
+                if (fault === "open") {
+                  const goto = tab.goto.bind(tab);
+                  tab.goto = async (...args) => {
+                    const response = await goto(...args);
+                    if (args[0].endsWith("/broken.html") && response) {
+                      response.ok = () => false;
+                      response.status = () => 503;
+                    }
+                    return response;
+                  };
+                  return tab;
+                }
+                const evaluate = tab.evaluate.bind(tab);
+                tab.evaluate = (async (fn: unknown, arg?: unknown) => {
+                  if (typeof fn === "function" && fn.name === "visibleContent" && tab.url().endsWith("/broken.html")) {
+                    if (fault === "throw") throw new Error("measurement failed");
+                    if (fault === "reject") return Promise.reject("measurement failed");
+                    return new Promise((_, reject) => tab.once("close", () => reject(new Error("page closed"))));
+                  }
+                  return evaluate(fn as Parameters<typeof tab.evaluate>[0], arg);
+                }) as typeof tab.evaluate;
+                return tab;
+              };
+              return context;
+            };
+            return launched;
+          },
+        },
+      }) as typeof chromium;
+      const result = await check({ targets: [folder], out: dir(`large-text-${fault}`), sizes: [[390, 844]], themes: ["light"], largeText: true, measured: false, pageDeadline: 5000, executablePath: browser, chromium: acting, log: quiet });
+      const failed = result.findings.filter(({ page, defaultFontSize }) => page === "/broken.html" && defaultFontSize === 32);
+      assert.deepEqual(failed.map(({ rule, gated, timedOut }) => [rule, gated, timedOut]), [["not-ready", false, fault === "hang" ? true : undefined]]);
+      assert.match(failed[0]!.detail, fault === "open" ? /could not open the page: answered 503/ : fault === "hang" ? /did not finish its checks in 5 s/ : /stopped while checking larger text: measurement failed/);
+      assert.ok(result.shots.some(({ page, defaultFontSize }) => page === "/fine.html" && defaultFontSize === 32));
+      assert.equal(result.textSize?.visits, 2);
+    });
+  }
   test("names a page by site and path across several sites, a URL by its host and path, and the home page home", async () => {
     const server = await serve(fixtures);
     try {
@@ -116,7 +265,8 @@ describe("Ouro check", () => {
       const hung = result.findings.filter((f) => f.page === "/hang");
       assert.deepEqual(hung.map((f) => [f.rule, f.detail, f.timedOut]), [["not-ready", "did not finish its checks in 5 s, in opening the page", true]]);
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/hang")), lines.join("\n"));
-      assert.ok(lines.some((l) => l.startsWith("✗") && l.includes("/hang") && l.includes("did not finish")), lines.join("\n"));
+      const failed = lines.findIndex((l) => l.startsWith("✗") && l.endsWith("/hang: 1"));
+      assert.equal(lines[failed + 1], "  ✗ not-ready · the page · did not finish its checks in 5 s, in opening the page", lines.join("\n"));
       assert.ok(lines.some((l) => l.startsWith("→") && l.includes("/fine")), "the next page started");
       assert.ok(lines.some((l) => l.startsWith("✓") && l.includes("/fine")), lines.join("\n"));
       assert.deepEqual(result.findings.filter((f) => f.page === "/hang").length, 1);
@@ -125,6 +275,15 @@ describe("Ouro check", () => {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  test("an unjudged page still says what it had found before its time ran out", async () => {
+    const folder = site("starved-found", { "index.html": page(`<h1>Stuck</h1><img src="/gone.png" alt="Gone" width="20" height="20"><button type="button" aria-expanded="false" onclick="for (;;);">Open</button>`) });
+    const lines: string[] = [];
+    const result = await check({ targets: [folder], out: dir("starved-found-out"), sizes: [[390, 844]], themes: ["light"], axe: false, pageDeadline: 15_000, calibration: { baselineMs: 0.0001, factor: 1 }, chromium, log: (line) => lines.push(line) });
+    assert.match(result.unjudged ?? "", /^runner slow/);
+    const at = lines.findIndex((l) => l.startsWith("?") && l.includes("unjudged"));
+    assert.ok(at >= 0 && lines.slice(at + 1).some((l) => /^ {2}✗ broken-image · .+ · .+/.test(l)), lines.join("\n"));
   });
 
   test("a page that hangs on a starved runner is unjudged, not a not-ready finding", async () => {
@@ -306,7 +465,9 @@ describe("Ouro check", () => {
     const dark = (findings: Finding[]) => findings.filter((f) => f.rule === "dark-art").map((f) => [f.page, f.theme, f.element, f.detail]);
     const result = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["light", "dark"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(result.findings), [["/same.html", "dark", 'img "A meadow"', "the dark theme shows the light theme's picture, art.png"]]);
-    const darkFirst = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
+    // The dark run takes longer, so its light twin, which starts beside it, has its picture first.
+    writeFileSync(join(folder, "same.html"), readFileSync(join(folder, "same.html"), "utf8").replace("</style>", "@media (prefers-color-scheme: dark) { h1 { animation: hold 1.5s linear } } @keyframes hold { from { opacity: .9 } to { opacity: 1 } }</style>"));
+    const darkFirst = await check({ targets: [folder], pages: "same.html", out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(darkFirst.findings), []);
   });
 
@@ -370,6 +531,29 @@ describe("Ouro check", () => {
     const slow390LightDone = events.findIndex((line) => /^[✓✗]\s+390×844\s+light.*a-slow\.html/.test(line));
     const fastNextStart = events.findIndex((line) => /^→\s+(?:390×844\s+dark|1440×900).*b-fast\.html/.test(line));
     assert.ok(fastNextStart >= 0 && fastNextStart < slow390LightDone, `expected b-fast to advance across barriers before a-slow finished 390 light:\n${events.join("\n")}`);
+  });
+
+  test("visits one page's sizes side by side, and still photographs a repeated finding at the first", async () => {
+    const prose = "Words that run on and on across the whole width of a wide screen, far past a hundred characters a line, and on.";
+    const folder = site("side-by-side", {
+      "index.html": page(`<p>${prose} ${prose}</p>`, "<style>main{max-width:none}@media (min-width:1400px){p{animation:hold 1.5s linear}}@keyframes hold{from{opacity:.9}to{opacity:1}}</style>"),
+    });
+    const events: string[] = [];
+    const out = dir("side-by-side");
+    const result = await check({ targets: [folder], out, sizes: [[1440, 900], [1280, 800]], themes: ["light"], config: { walk: false, measure: { "/**": "100 chars" } }, chromium, log: (line) => events.push(line) });
+    const at = (mark: string, size: string) => events.findIndex((line) => line.startsWith(mark) && line.includes(size));
+    assert.ok(at("→", "1280×800") >= 0 && at("→", "1280×800") < at("✗", "1440×900"), events.join("\n"));
+    const long = result.findings.filter((f) => f.rule === "long-lines");
+    assert.deepEqual(long.map((f) => [f.width, !!f.closeUp]), [[1440, true], [1280, false]]);
+    // The 1280 visit ends first and photographs it too: only the first in the report's order stays, under its own name.
+    assert.match(long[0]!.closeUp!, /^findings\/home-\d+\.png$/);
+    assert.deepEqual(readdirSync(join(out, "findings")).filter((file) => file.startsWith(".")), []);
+  });
+
+  test("finishes when a size is listed twice", async () => {
+    const folder = site("size-twice", { "index.html": page('<p style="width:60px;overflow:hidden;white-space:nowrap">A line cut off by its box</p>') });
+    const result = await check({ targets: [folder], out: dir("size-twice"), sizes: [[390, 844], [390, 844]], themes: ["light", "dark"], config: { walk: false }, chromium, log: quiet });
+    assert.equal(result.findings.filter((f) => f.rule === "clipped-text" && f.closeUp).length, 1);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {
@@ -649,10 +833,10 @@ describe("Ouro check", () => {
       assert.deepEqual(waived.gated.map((f) => f.rule), ["edge-gutter"]);
       const reason = "Asked for on purpose, to check the site's own 404 page.";
       assert.deepEqual(waived.waivers, [{ pages: "/nope", rule: "http-error", reason }]);
-      const known = { known: { "lone-word": ["a"], overlap: ["a", "b"] } };
+      const known = { known: { "early-break": ["a"], overlap: ["a", "b"] } };
       assert.deepEqual((await merge({ dirs: [out, out], out: dir("own-404-merged"), chromium })).waivers, waived.waivers);
       assert.deepEqual((await merge({ dirs: [out], out: dir("own-404-known"), config: known, chromium })).waivers, [
-        { pages: "**", rule: "lone-word", reason: "1 known finding still to fix" },
+        { pages: "**", rule: "early-break", reason: "1 known finding still to fix" },
         { pages: "**", rule: "overlap", reason: "2 known findings still to fix" },
       ]);
       const older = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
