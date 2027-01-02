@@ -17,15 +17,27 @@ const cases = JSON.parse(source) as {
 const catalog = screenCatalog(cases.parts);
 let root: Root | undefined;
 let host: HTMLElement;
+let focusTarget: HTMLInputElement | undefined;
 const currentToast = () => document.querySelector<HTMLElement>('[data-ouro="toast"]:not([data-ending-style])');
-const advance = (ms: number) => act(async () => void vi.advanceTimersByTimeAsync(ms));
+const advance = (ms: number) => act(async () => {
+  const active = document.activeElement;
+  const focused = active instanceof HTMLElement && active !== document.body ? active : focusTarget;
+  if (!focused) throw new Error("Mount the toast fixture before advancing its clock.");
+  // Run Base UI's zero-delay focus resume before the held elapsed time.
+  focused.blur();
+  focused.focus({ preventScroll: true });
+  vi.advanceTimersByTime(ms);
+});
 const node = (id: string, component: string, props: ComposedNode["props"], children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 
 async function mount(initial: ComposedNode) {
-  const corner = document.body.appendChild(document.createElement("div"));
-  Object.assign(corner.style, { position: "fixed", top: "0", left: "0", width: "8px", height: "8px" });
-  await userEvent.click(corner);
-  corner.remove();
+  focusTarget = document.body.appendChild(document.createElement("input"));
+  focusTarget.setAttribute("data-test-harness", "");
+  focusTarget.setAttribute("aria-label", "Focus the test window");
+  focusTarget.tabIndex = -1;
+  Object.assign(focusTarget.style, { position: "fixed", top: "0", left: "0", width: "8px", height: "8px" });
+  // A bare corner click does not reliably activate WebKit's window.
+  await userEvent.click(focusTarget);
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -48,6 +60,8 @@ afterEach(async () => {
   await act(async () => root?.unmount());
   root = undefined;
   host?.remove();
+  focusTarget?.remove();
+  focusTarget = undefined;
   document.documentElement.classList.remove("dark");
   vi.useRealTimers();
 });
@@ -64,7 +78,7 @@ describe("OuroScreen Toast core replay", () => {
         const { heard, render } = await mount(tree);
         if (!("actionLabel" in sample.props)) {
           await advance(5000);
-          expect(currentToast()).toBeNull();
+          expect(currentToast(), `windowFocused=${document.hasFocus()} active=${document.activeElement?.tagName} hovered=${currentToast()?.matches(":hover")} events=${JSON.stringify(heard)}`).toBeNull();
           expect(heard).toEqual([{ id: "gone", event: "close" }]);
           await render({ ...tree, children: tree.children.slice(0, 1) });
           await render(tree);
