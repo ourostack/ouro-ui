@@ -827,13 +827,15 @@
 }
 /* A field's box under a pointer: its own border and a line inside it, 2px in all. A checked box is filled, so its edge is its tick's colour. */
 @utility ouro-fill-fields {
-  & :is([data-slot="field-control"], [data-slot="text-field-group"], [data-slot="textarea"], [data-slot="number-field-group"], [data-slot="otp-field-slot"], [data-slot="combobox-input-group"], [data-slot="combobox-trigger"], [data-slot="color-field-group"], [data-slot="file-field-drop-zone"], [data-slot="select-trigger"], [data-slot="native-select"], [data-slot="checkbox"], [data-slot="radio-group-item"]):not(:disabled, [data-disabled], [aria-disabled="true"], :has(:disabled)):hover {
-    border-color: var(--ouro-on);
-    box-shadow: inset 0 0 0 1px var(--ouro-on);
-  }
-  & :is([data-slot="checkbox"], [data-slot="radio-group-item"]):is([data-checked], [data-indeterminate]):not(:disabled, [data-disabled], [aria-disabled="true"], :has(:disabled)):hover {
-    border-color: var(--ouro-under);
-    box-shadow: inset 0 0 0 1px var(--ouro-under);
+  @media (hover: hover) and (pointer: fine) {
+    & :is([data-slot="field-control"], [data-slot="text-field-group"], [data-slot="textarea"], [data-slot="number-field-group"], [data-slot="otp-field-slot"], [data-slot="combobox-input-group"], [data-slot="combobox-trigger"], [data-slot="color-field-group"], [data-slot="file-field-drop-zone"], [data-slot="select-trigger"], [data-slot="native-select"], [data-slot="checkbox"], [data-slot="radio-group-item"]):not(:disabled, [data-disabled], [aria-disabled="true"], :has(:disabled)):hover {
+      border-color: var(--ouro-on);
+      box-shadow: inset 0 0 0 1px var(--ouro-on);
+    }
+    & :is([data-slot="checkbox"], [data-slot="radio-group-item"]):is([data-checked], [data-indeterminate]):not(:disabled, [data-disabled], [aria-disabled="true"], :has(:disabled)):hover {
+      border-color: var(--ouro-under);
+      box-shadow: inset 0 0 0 1px var(--ouro-under);
+    }
   }
 }
 /* What is around a filled row follows its own row, not one on another row: no step on the way down is an item. The steps leave
