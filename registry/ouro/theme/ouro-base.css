@@ -701,6 +701,203 @@
     --sq-bc: var(--sq-w, var(--ouro-bd));
   }
 }
+/* A row in a colour of the app's own (Item's fill, whose variables fillStyle() in lib/ouro/fill.ts writes). It draws everything with two
+   colours: --ouro-on is what words, symbols and lines are drawn in, and --ouro-under is what they are drawn on. A surface in the row
+   (a solid, soft or glass button, a solid or soft badge, an alert, an outlined card, an icon tile, a ring's button, a pressed toggle or reaction) swaps the two, and one inside it swaps
+   them back. The theme's tokens read the pair again on the row and on each surface, so whatever sits there follows. It goes by where
+   an element is in the page, so what opens over the page keeps the theme. Forced colours have no fill and a touch leaves no hover
+   behind, which the classes say (not-forced-colors, pointer-fine), because an install carries one level of rules in a utility. */
+@utility ouro-fill {
+  --ouro-fill: var(--ouro-fill-c, transparent);
+  --ouro-fill-hover: var(--ouro-fill-h, transparent);
+  --ouro-fill-pressed: var(--ouro-fill-p, transparent);
+  --ouro-on: var(--ouro-fill-w, currentColor);
+  --ouro-under: var(--ouro-fill, transparent);
+  --ouro-state-hover: 0%;
+  --ouro-state-pressed: 0%;
+  --ouro-fill-row: var(--ouro-fill);
+  --ouro-tint-hover: 0%;
+  --ouro-tint-pressed: 0%;
+  background-color: var(--ouro-fill-row);
+  color: var(--ouro-on);
+  @media (prefers-contrast: more) {
+    --ouro-fill: var(--ouro-fill-mc, transparent);
+    --ouro-fill-hover: var(--ouro-fill-mh, transparent);
+    --ouro-fill-pressed: var(--ouro-fill-mp, transparent);
+  }
+  &, & :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) {
+    --foreground: var(--ouro-on, currentColor);
+    --card-foreground: var(--ouro-on, currentColor);
+    --muted-foreground: var(--ouro-on, currentColor);
+    --secondary-foreground: var(--ouro-on, currentColor);
+    --accent-foreground: var(--ouro-on, currentColor);
+    --border: var(--ouro-on, currentColor);
+    --input: var(--ouro-on, currentColor);
+    --ring: var(--ouro-on, currentColor);
+    --primary: var(--ouro-on, currentColor);
+    --destructive: var(--ouro-on, currentColor);
+    --success: var(--ouro-on, currentColor);
+    --warning: var(--ouro-on, currentColor);
+    --background: var(--ouro-under, transparent);
+    --card: var(--ouro-under, transparent);
+    --muted: var(--ouro-under, transparent);
+    --secondary: var(--ouro-under, transparent);
+    --accent: var(--ouro-under, transparent);
+    --primary-foreground: var(--ouro-under, transparent);
+    --destructive-foreground: var(--ouro-under, transparent);
+    --success-foreground: var(--ouro-under, transparent);
+    --warning-foreground: var(--ouro-under, transparent);
+  }
+  & :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) {
+    --ouro-on: var(--ouro-fill, currentColor);
+    --ouro-under: var(--ouro-fill-w, transparent);
+    --ouro-bg: var(--ouro-under, transparent);
+    --ouro-bd: transparent;
+    --ouro-action: var(--ouro-under, transparent);
+    --ouro-action-hover: var(--ouro-under, transparent);
+    --ouro-action-active: var(--ouro-under, transparent);
+    --ouro-action-disabled: var(--ouro-under, transparent);
+    --ouro-glass-button-active-bg: var(--ouro-under, transparent);
+    background-color: var(--ouro-under);
+    color: var(--ouro-on);
+    /* The ring is outside the control, on what is around it. */
+    outline-color: var(--ouro-under);
+    box-shadow: none;
+  }
+  & :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) {
+    --ouro-on: var(--ouro-fill-w, currentColor);
+    --ouro-under: var(--ouro-fill, transparent);
+  }
+  & :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) {
+    --ouro-on: var(--ouro-fill, currentColor);
+    --ouro-under: var(--ouro-fill-w, transparent);
+  }
+  & :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) {
+    --ouro-on: var(--ouro-fill-w, currentColor);
+    --ouro-under: var(--ouro-fill, transparent);
+  }
+  /* A filled row on a surface of another one starts its own pair. */
+  & :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) [data-ouro-item-fill] :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) {
+    --ouro-on: var(--ouro-fill, currentColor);
+    --ouro-under: var(--ouro-fill-w, transparent);
+  }
+  & :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) [data-ouro-item-fill] :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) :is([data-ouro-surface], [data-ouro="alert"], [data-ouro="button"]:is([data-variant="solid"], [data-variant="soft"], [data-variant="glass"]), [data-ouro="toggle"][data-pressed]) {
+    --ouro-on: var(--ouro-fill-w, currentColor);
+    --ouro-under: var(--ouro-fill, transparent);
+  }
+  & :is([data-variant="outline"], [data-ouro="badge"]):not([data-ouro-surface]) {
+    --ouro-bd: var(--ouro-on, currentColor);
+  }
+  & [data-ouro="reaction-ring"] {
+    border-color: transparent;
+  }
+  /* An avatar with no hue of its own is a disc of the words' colour. */
+  & [data-ouro="avatar"] {
+    --secondary: var(--ouro-on, currentColor);
+    --secondary-foreground: var(--ouro-under, transparent);
+  }
+  /* A placeholder's shapes are a quiet tint of the words' colour, since they are no surface. */
+  & [data-ouro="skeleton"] {
+    --muted: color-mix(in srgb, var(--ouro-on, currentColor) 20%, transparent);
+  }
+  & [data-slot="switch"] [data-slot="switch-thumb"] {
+    background-color: var(--ouro-on);
+    box-shadow: none;
+  }
+  & [data-slot="switch"][data-checked] [data-slot="switch-thumb"] {
+    background-color: var(--ouro-under);
+  }
+  /* In the dark theme a field's box is a wash of --input, which here is the colour of its words. */
+  & :is([data-slot="field-control"], [data-slot="text-field-group"], [data-slot="textarea"], [data-slot="number-field-group"], [data-slot="otp-field-slot"], [data-slot="combobox-input-group"], [data-slot="combobox-trigger"], [data-slot="color-field-group"], [data-slot="file-field-drop-zone"], [data-slot="select-trigger"], [data-slot="native-select"], [data-slot="checkbox"], [data-slot="radio-group-item"])[data-slot]:not([data-checked]):not([data-indeterminate]):not([data-dragging]) {
+    background-color: transparent;
+  }
+  & [data-ouro="link"]:active {
+    opacity: 1;
+  }
+  & [data-ouro="card"] {
+    outline-offset: 2px;
+  }
+  /* The row takes its own shades, so a link or button stretched over it, or over a card on it, adds no tint. */
+  & :is(a, button)[data-stretched-link]::after {
+    background-color: transparent;
+  }
+  &:has(> [data-slot="item-body"] [data-stretched-link]:active) {
+    --ouro-fill-row: var(--ouro-fill-pressed, transparent);
+  }
+}
+/* A field's box under a pointer: its own border and a line inside it, 2px in all. A checked box is filled, so its edge is its tick's colour. */
+@utility ouro-fill-fields {
+  @media (hover: hover) and (pointer: fine) {
+    & :is([data-slot="field-control"], [data-slot="text-field-group"], [data-slot="textarea"], [data-slot="number-field-group"], [data-slot="otp-field-slot"], [data-slot="combobox-input-group"], [data-slot="combobox-trigger"], [data-slot="color-field-group"], [data-slot="file-field-drop-zone"], [data-slot="select-trigger"], [data-slot="native-select"], [data-slot="checkbox"], [data-slot="radio-group-item"]):not(:disabled, [data-disabled], [aria-disabled="true"], :has(:disabled)):hover {
+      border-color: var(--ouro-on);
+      box-shadow: inset 0 0 0 1px var(--ouro-on);
+    }
+    & :is([data-slot="checkbox"], [data-slot="radio-group-item"]):is([data-checked], [data-indeterminate]):not(:disabled, [data-disabled], [aria-disabled="true"], :has(:disabled)):hover {
+      border-color: var(--ouro-under);
+      box-shadow: inset 0 0 0 1px var(--ouro-under);
+    }
+  }
+}
+/* What is around a filled row follows its own row, not one on another row: no step on the way down is an item. The steps leave
+   room for a swiped row's two layers and the two a composed screen puts around each part.
+   The button that opens a swiped row's menu is over the end of a filled row, which keeps room for it there. */
+@utility ouro-fill-menu {
+  :has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]) + & {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    align-items: center;
+  }
+}
+@utility ouro-fill-ink {
+  :has(> [data-ouro-item-fill="black"], > :not([data-ouro="item"]) > [data-ouro-item-fill="black"], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill="black"], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill="black"]) + & {
+    --ouro-on: #000;
+  }
+  :has(> [data-ouro-item-fill="white"], > :not([data-ouro="item"]) > [data-ouro-item-fill="white"], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill="white"], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill="white"]) + & {
+    --ouro-on: #fff;
+  }
+  :has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]) + & {
+    --ouro-fill-edge: var(--ouro-on, currentColor);
+    --foreground: var(--ouro-on, currentColor);
+    --ring: var(--ouro-on, currentColor);
+    --ouro-state-hover: 0%;
+    --ouro-state-pressed: 0%;
+  }
+}
+/* A swiped row with a fill is as tall as what it slides in. */
+@utility ouro-fill-stretch {
+  &:has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]) {
+    display: grid;
+    align-self: stretch;
+  }
+}
+/* A divided group's list: a filled row's edge is its line, so it draws none below it and covers the one above. */
+@utility ouro-fill-lines {
+  & > li:has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]):not(:last-child) {
+    border-bottom-width: 0;
+  }
+  & > li:has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]):not(:first-child) {
+    position: relative;
+    z-index: 1;
+    margin-top: -1px;
+  }
+}
+/* A group's cell in columns: the fill reaches the bottom of the tallest cell beside it. */
+@utility ouro-fill-cell {
+  &:has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]), &:has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]) > [data-ouro="swipe-actions"] {
+    display: grid;
+  }
+}
+/* In columns each line is above its cell: a filled one drops its own and covers the one below it. */
+@utility ouro-fill-cell-lines {
+  &:has(> [data-ouro-item-fill], > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill], > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > :not([data-ouro="item"]) > [data-ouro-item-fill]) {
+    position: relative;
+    z-index: 1;
+    margin-bottom: -1px;
+    border-top-width: 0;
+  }
+}
 /* Composer's expand and collapse: a clip over the frame (set inline while it moves) opens or closes by --ouro-composer-gap, a ring layer
    draws the frame's border and focus ring along the clip's edge on the same keyframes, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;

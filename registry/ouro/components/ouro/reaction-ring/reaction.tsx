@@ -40,6 +40,7 @@ export function Reaction({ label, emoji, mine = false, disabled, onPress, ref }:
       data-slot="reaction"
       data-ouro-control="reaction"
       data-ouro-part="root"
+      data-ouro-surface={mine ? "" : undefined}
       aria-label={label}
       aria-pressed={mine}
       disabled={disabled}

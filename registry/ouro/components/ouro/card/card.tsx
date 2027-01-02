@@ -181,7 +181,8 @@ const backdropPictureStyle: CSSProperties = { position: "absolute", inset: 0, wi
 // A linked card's hover and press tint, which its stretched link draws as a plain rectangle, lies on the backdrop
 // instead, inside the picture's clip, since a card with a backdrop doesn't clip its corners. The link draws none, and
 // Card follows the link's hover and press itself, so no class of the tint's own is compiled where no card has a backdrop.
-const backdropTint = { none: "transparent", hovered: "color-mix(in oklab, var(--foreground) 3%, transparent)", pressed: "color-mix(in oklab, var(--foreground) 6%, transparent)" } as const;
+// A row with a fill turns the tint off (the fill utility).
+const backdropTint = { none: "transparent", hovered: "color-mix(in oklab, var(--foreground) var(--ouro-tint-hover, 3%), transparent)", pressed: "color-mix(in oklab, var(--foreground) var(--ouro-tint-pressed, 6%), transparent)" } as const;
 
 // With href, the title's link stretches over the card (`stretchedLinkClass`), so the whole
 // card is one link with one tab stop, and every control in any slot (a share button over
@@ -429,6 +430,7 @@ export function Card(props: CardProps): JSX.Element {
         onPointerLeave: (event: PointerEvent<HTMLElement>) => (rest.onPointerLeave?.(event), setTint("none")),
       }),
       "data-ouro": "card",
+      "data-ouro-surface": variant === "outline" ? "" : undefined,
       "data-linked": linked ? "" : undefined,
       "data-follows-link": linked ? "" : undefined,
       className: cn(

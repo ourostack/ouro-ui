@@ -1093,6 +1093,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   const row = {
     title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
     description: p.description as string | undefined,
+    fill: p.fill as string | undefined,
     variant: p.variant as ItemProps["variant"],
     size: p.size as ItemProps["size"],
     mediaSize: p.mediaSize as ItemProps["mediaSize"],

@@ -28,7 +28,8 @@ export const agentCases: AgentCase[] = [
     dev: "<Item selected={row.id === openId} onSelect={() => open(row.id)}>",
     names: ["tsc", "dev"],
   },
+  { id: "item11", habit: "a colour name as the fill", tsc: [], dev: '<Item fill="#4eac63">', names: ["dev"] },
 ];
 
 /** Valid item snippets: no type error, no development message, and hover on every prop. */
-export const validSnippets: string[] = ["item06", "item07", "item09", "item10"];
+export const validSnippets: string[] = ["item06", "item07", "item09", "item10", "item12"];

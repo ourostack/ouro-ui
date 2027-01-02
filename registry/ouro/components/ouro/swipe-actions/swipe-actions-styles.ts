@@ -57,8 +57,8 @@ const rootClass = "group/swipe relative box-border min-w-0 touch-pan-y overflow-
  */
 const trackClass = "relative flex min-w-0 items-center group-data-[dragging]/swipe:will-change-transform group-data-[ouro-settling]/swipe:will-change-transform pointer-coarse:min-h-ouro-11";
 
-/** The row the app passes in. @internal */
-const contentClass = "min-w-0 flex-1";
+/** The row the app passes in. One with a fill is as tall as the track. @internal */
+const contentClass = "min-w-0 flex-1 ouro-fill-stretch";
 
 /**
  * The actions on one side, outside the content's edge until the row slides. The `::after`
@@ -118,4 +118,4 @@ const fadeClass = "group-data-full/swipe:opacity-0";
  * @claim "On a touch screen it is" registry/ouro/components/ouro/swipe-actions/swipe-actions.touch.test.tsx verify:testExists(registry/ouro/components/ouro/swipe-actions/swipe-actions.touch.test.tsx::SwipeActions on a phone > keeps the actions button for screen readers without showing it, and shows it for keyboard focus)
  */
 const menuClass =
-  "flex shrink-0 justify-center pointer-fine:pe-2 pointer-coarse:[&:not(:has(:focus-visible))]:sr-only pointer-coarse:has-[:focus-visible]:min-w-ouro-11";
+  "ouro-fill-menu not-forced-colors:ouro-fill-ink not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_button:hover]:[--ouro-bd:var(--ouro-fill-edge,transparent)] not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_button:hover]:[box-shadow:inset_0_0_0_1px_var(--ouro-fill-edge,transparent)] flex shrink-0 justify-center pointer-fine:pe-2 pointer-coarse:[&:not(:has(:focus-visible))]:sr-only pointer-coarse:has-[:focus-visible]:min-w-ouro-11";

@@ -4,6 +4,7 @@ import { createElement, useId, type HTMLAttributes, type JSX, type MouseEvent, t
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { RouterLink, safeRel } from "@/registry/ouro/lib/ouro/router-link";
+import { fillColors, fillStyle } from "@/registry/ouro/lib/ouro/fill";
 import { followStretchedLink, raiseControlsClass, stretchedLinkClass } from "@/registry/ouro/lib/ouro/stretched-link";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -97,6 +98,19 @@ export interface ItemOwnProps {
    * @claim "`plain` has no frame, for rows" registry/ouro/components/ouro/item/item-group.test.tsx verify:testExists(registry/ouro/components/ouro/item/item-group.test.tsx::ItemGroup > has no lines with variant=plain)
    */
   variant?: "plain" | "outline" | (string & { 'Use "plain" or "outline"; muted is a Card': never }) | undefined;
+  /**
+   * A colour of the app's own behind the whole row, as `#rrggbb`: the same in light and dark. The words, symbols and
+   * lines on it are black or white, whichever reads better, whatever their tone. A solid or soft `Button` or `Badge`,
+   * an `Alert`, an outlined `Card` and the icon tile swap the two colours, and pictures keep their own. A `plain` row
+   * is filled across its whole width with square corners, and an `outline` one fills its box. Forced colours show no fill.
+   * @claim "The words, symbols and lines on" registry/ouro/components/ouro/item/item.fill.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.fill.test.tsx::Item with a fill > draws its words, symbols and lines in black or white, whatever their tone)
+   * @claim "A solid or soft `Button` or" registry/ouro/components/ouro/item/item.fill.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.fill.test.tsx::Item with a fill > swaps the two colours on a surface, and swaps them back on a surface inside one)
+   * @claim "A `plain` row is filled across" registry/ouro/components/ouro/item/item.fill.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.fill.test.tsx::Item with a fill > fills a plain row edge to edge with square corners, and an outline one's box, with 16px beside the words)
+   * @claim "Forced colours show no fill" registry/ouro/components/ouro/item/item.fill.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.fill.test.tsx::Item with a fill > has no fill under forced colours)
+   * @example
+   * <Item fill="#4eac63" title="The Fern Room" description="Ground floor" />
+   */
+  fill?: string | undefined;
   /**
    * Row height: `md` has 12px above and below, `sm` 8px for dense lists. @default "md"
    *
@@ -318,6 +332,22 @@ const linkRoot =
 // foreground, as muted text on a muted surface does, since the stock pair is under 4.5:1.
 const choosableRoot = "rounded-ouro-lg px-3";
 const selectedRoot = "bg-accent text-accent-foreground [&_[data-ouro-text]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+// A row in a colour of the app's own (the fill utility, ouro-base.css). The one shown rests at the pressed shade. In a swiped row, the
+// actions button sits over its end, so it keeps that button's room.
+const filledRoot =
+  "not-forced-colors:ouro-fill not-forced-colors:[@media(hover:hover)]:pointer-fine:has-[>[data-slot=item-body]_[data-stretched-link]:hover:not(:active)]:[--ouro-fill-row:var(--ouro-fill-hover)] " +
+  // A control's own border and a line inside it: 2px in all.
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[--ouro-bd:currentColor] not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_:is(a,button).state-layer:not(:disabled,[data-disabled],[aria-disabled=true]):hover]:[box-shadow:inset_0_0_0_1px_currentColor] " +
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[data-ouro=card]:has([data-card-link]:hover)]:[box-shadow:inset_0_0_0_2px_currentColor] " +
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[data-ouro=reaction-ring]:not(:disabled):hover]:border-current not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[data-ouro=reaction-ring]:not(:disabled):hover]:[box-shadow:inset_0_0_0_1px_currentColor] " +
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[data-ouro=reaction]:not(:disabled):hover]:[box-shadow:inset_0_0_0_2px_currentColor] " +
+  "not-forced-colors:ouro-fill-fields " +
+  // A switch has a line of its own when it is off, and is that colour throughout when it is on.
+  "not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[role=switch]:not([data-disabled]):hover]:[box-shadow:inset_0_0_0_1px_var(--ouro-on)] not-forced-colors:[@media(hover:hover)]:pointer-fine:[&_[role=switch][data-checked]:not([data-disabled]):hover]:[box-shadow:inset_0_0_0_2px_var(--ouro-under)] " +
+  "px-4 pointer-fine:[:has(+[data-ouro-swipe-actions-menu])>&]:pe-[calc(var(--ouro-size-8)+--spacing(6))] pointer-fine:[:has(+[data-ouro-swipe-actions-menu])_&:not([data-ouro=item]_&)]:pe-[calc(var(--ouro-size-8)+--spacing(6))] " +
+  "[:has(+[data-ouro-swipe-actions-menu]_:focus-visible)>&]:pe-[calc(var(--ouro-size-11)+--spacing(4))] [:has(+[data-ouro-swipe-actions-menu]_:focus-visible)_&:not([data-ouro=item]_&)]:pe-[calc(var(--ouro-size-11)+--spacing(4))]";
+const filledVariants = { plain: "rounded-none", outline: "border-0 forced-colors:border" } as const;
+const filledSelected = "[--ouro-fill-row:var(--ouro-fill-pressed)]!";
 // Forced colours drop the fills, so the layer the row's button or link stretches over the row draws its edge, and the
 // one shown a thicker Highlight edge, which keep.
 const choosableControl =
@@ -413,6 +443,7 @@ export function Item(props: ItemProps): JSX.Element {
     revealActions,
     stackBelow: stackBelowProp,
     variant: variantProp = "plain",
+    fill,
     size: sizeProp = "md",
     as: asProp = "div",
     className,
@@ -438,6 +469,7 @@ export function Item(props: ItemProps): JSX.Element {
   const mediaSize = Object.hasOwn(mediaSizes, mediaSizeProp) ? (mediaSizeProp as ItemMediaSize) : "sm";
   const stackBelow: "sm" | "md" | undefined = stackBelowProp === "sm" ? "sm" : stackBelowProp === "md" ? "md" : undefined;
   const mediaAbove = mediaAboveProp !== undefined && Object.hasOwn(above, mediaAboveProp) ? (mediaAboveProp as keyof typeof above) : undefined;
+  const filled = fill === undefined ? undefined : fillStyle(fill);
   const element = (elements as readonly string[]).includes(asProp) ? (asProp as (typeof elements)[number]) : "div";
   const linked = href !== undefined;
   const pressable = !linked && onSelect !== undefined;
@@ -459,6 +491,7 @@ export function Item(props: ItemProps): JSX.Element {
       ? () => [
           !title && ["title is required; it names the row", '<Item title="Braised short ribs">'],
           variant !== variantProp && [`variant="${String(variantProp)}" is not a variant; use "plain", "outline"`, '<Item variant="plain">'],
+          fill !== undefined && !filled && [`fill="${String(fill)}" is not a colour Item can read; use # and six hex digits`, '<Item fill="#4eac63">'],
           size !== sizeProp && [`size="${String(sizeProp)}" is not a size; use "md", "sm"`, '<Item size="md">'],
           mediaSize !== mediaSizeProp && [
             `mediaSize="${String(mediaSizeProp)}" is not a media size; use "icon", "sm", "md", "lg"`,
@@ -535,6 +568,7 @@ export function Item(props: ItemProps): JSX.Element {
       "data-linked": interactive ? "" : undefined,
       "data-follows-link": interactive ? "" : undefined,
       "data-choosable": choosable ? "" : undefined,
+      ...(filled && { "data-ouro-item-fill": fillColors(fill!)!.words === "#ffffff" ? "white" : "black", style: { ...filled, ...rest.style } }),
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
         content ? [contentRoot, media ? beside[mediaSize] : besideNothing, lifted?.beside] : wordsColumn,
@@ -545,7 +579,8 @@ export function Item(props: ItemProps): JSX.Element {
         variants[variant],
         sizes[size],
         choosable && variant === "plain" && choosableRoot,
-        choosable && selected && selectedRoot,
+        choosable && selected && !filled && selectedRoot,
+        filled && [filledRoot, filledVariants[variant], selected && filledSelected],
         reveal && "group/item [--ouro-item-exp:0] has-aria-expanded:[--ouro-item-exp:1]",
         className,
       ),
@@ -553,6 +588,7 @@ export function Item(props: ItemProps): JSX.Element {
     media && (
       <div
         data-slot="item-media"
+        data-ouro-surface={mediaSize === "icon" ? "" : undefined}
         aria-hidden={mediaSize === "icon" ? true : undefined}
         className={cn("shrink-0", mediaSizes[mediaSize], content && contentParts.media, (description || content) && !(lifted && mediaAbove === "always") && mediaWithDescription[mediaSize], lifted?.media, content && lifted?.gap)}
       >

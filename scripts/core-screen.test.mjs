@@ -8,6 +8,8 @@ import {
   mcpAppTreeResult, mcpAppTreeUpdateResult, screenCatalog, screenEventProblems, screenPartProblems,
   screenTreeProblems, treeUpdateProblems,
 } from "../registry/ouro/lib/ouro/a2ui-core.ts";
+import { fillColors } from "../registry/ouro/lib/ouro/fill.ts";
+import { fillColors as coreFillColors } from "../registry/ouro/lib/ouro/ouro-screen.mts";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url));
 const cases = JSON.parse(read("test/fixtures/a2ui/screen/screens.cases.json"));
@@ -60,4 +62,14 @@ test("every core-listed agent catalog refuser rejects screen names, while accept
       assert.throws(() => refuse(catalog(dotted)), new RegExp(dotted.replace(".", "\\.")), `${name}: ${dotted}`);
     }
   }
+});
+
+test("Item's fill gives the colours core's fillColors gives, in every shared case and across the colour cube", () => {
+  assert.ok(cases.fills.length > 0);
+  for (const c of cases.fills) assert.deepEqual(fillColors(c.fill, c.moreContrast), c.colors, c.why);
+  const steps = [0, 51, 102, 118, 119, 153, 204, 255].map((n) => n.toString(16).padStart(2, "0"));
+  for (const r of steps) for (const g of steps) for (const b of steps) for (const more of [false, true]) {
+    assert.deepEqual(fillColors(`#${r}${g}${b}`, more), coreFillColors(`#${r}${g}${b}`, more));
+  }
+  for (const bad of ["", "#fff", "green", "#4eac6", "#4eac63ff", "x#4eac63"]) assert.equal(fillColors(bad), undefined, bad);
 });

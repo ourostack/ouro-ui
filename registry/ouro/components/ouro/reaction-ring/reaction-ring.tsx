@@ -138,6 +138,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
         type="button"
         data-ouro="reaction-ring"
         data-slot="reaction-ring-trigger"
+        data-ouro-surface=""
         data-ouro-control="reaction-ring"
         data-ouro-part="trigger"
         aria-label={label}
