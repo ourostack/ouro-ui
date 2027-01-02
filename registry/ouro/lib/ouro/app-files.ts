@@ -67,7 +67,8 @@ class PictureMemory {
     this.files = files;
     files.watch((path, change) => {
       if (change === "deleted") this.forget(path);
-      else if (this.listeners.has(path)) this.look(path, true);
+      // A look goes on after its last listener has gone, and a later one may join it.
+      else if (this.listeners.has(path) || this.entries.get(path)?.looking) this.look(path, true);
     });
   }
 

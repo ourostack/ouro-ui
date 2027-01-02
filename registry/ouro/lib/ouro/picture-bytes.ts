@@ -9,16 +9,32 @@ type Found = Kind & { width: number; height: number };
 const word = (data: DataView, at: number): string => String.fromCharCode(data.getUint8(at), data.getUint8(at + 1), data.getUint8(at + 2), data.getUint8(at + 3));
 const uint24 = (data: DataView, at: number): number => data.getUint16(at, true) + data.getUint8(at + 2) * 0x10000;
 
-/** https://www.w3.org/TR/png-3/#5Chunk-layout */
-function readPng(data: DataView): Found {
+/** https://www.w3.org/TR/png-3/#D-CRCAppendix */
+function checksum(data: DataView, from: number, to: number): number {
+  let sum = 0xffffffff;
+  for (let at = from; at < to; at += 1) {
+    sum ^= data.getUint8(at);
+    for (let bit = 0; bit < 8; bit += 1) sum = sum & 1 ? (sum >>> 1) ^ 0xedb88320 : sum >>> 1;
+  }
+  return ~sum >>> 0;
+}
+
+/**
+ * Browsers can draw a damaged or empty PNG, so this refuses both.
+ *
+ * https://www.w3.org/TR/png-3/#5Chunk-layout
+ */
+function readPng(data: DataView): Found | null {
   let animated = false;
+  let drawn = false;
   for (let at = 8; ; ) {
     const length = data.getUint32(at);
     const name = word(data, at + 4);
-    // The chunk's checksum is its last four bytes, and reading them says the chunk is all here.
-    data.getUint32(at + 8 + length);
+    // The chunk's checksum is its last four bytes. Reading it first says the chunk is all here.
+    if (data.getUint32(at + 8 + length) !== checksum(data, at + 4, at + 8 + length)) return null;
+    if (name === "IDAT") drawn = true;
     if (name === "acTL") animated = true;
-    if (name === "IEND") return { type: "image/png", animated, width: data.getUint32(16), height: data.getUint32(20) };
+    if (name === "IEND") return drawn ? { type: "image/png", animated, width: data.getUint32(16), height: data.getUint32(20) } : null;
     at += length + 12;
   }
 }
@@ -38,7 +54,11 @@ function readJpeg(data: DataView): Found | null {
     if (marker === 0xff) { at += 1; continue; }
     if (marker === 0xd9) return drawn && size ? { type: "image/jpeg", animated: false, ...size } : null;
     // C0 to CF start a frame, except the three that hold tables.
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) size = { height: data.getUint16(at + 5), width: data.getUint16(at + 7) };
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      // Browsers draw the first frame, so a second one could only give a false size.
+      if (size) return null;
+      size = { height: data.getUint16(at + 5), width: data.getUint16(at + 7) };
+    }
     at += 2 + data.getUint16(at + 2);
     if (marker !== 0xda) continue;
     drawn = true;
@@ -64,7 +84,8 @@ function readWebp(data: DataView): Found | null {
 
 /**
  * What kind of picture these bytes are, from the bytes alone. Null when they aren't a PNG, JPEG or WebP, when some of the
- * picture is missing, or when a side is over `MOST_PICTURE_SIDE`. Whatever comes after the picture's end is ignored.
+ * picture is missing, when a PNG's checksums are wrong, or when a side is over
+ * `MOST_PICTURE_SIDE`. Whatever comes after the picture's end is ignored.
  *
  * @internal
  */

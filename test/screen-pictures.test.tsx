@@ -113,6 +113,7 @@ describe("OuroScreen pictures", () => {
   });
 
   it("draws each of core's good screens with a picture, first its emoji and then its file", async () => {
+    // The welcome page with `pals/hand.png` also needs `Screen.Centered`, which this kit doesn't draw yet (#8044).
     const drawn = (JSON.parse(screensText) as { trees: { why: string; tree: ComposedNode; problems: unknown[] }[] }).trees
       .filter(({ tree, problems }) => !problems.length && /pictures\/7f3a/.test(JSON.stringify(tree)) && !JSON.stringify(tree).includes("Screen.ReactedBy"));
     expect(drawn.map(({ why }) => why)).toEqual(["A picture somebody sent, before a row's words", "A drawing on the app's own paper", "A reaction that is a picture"]);

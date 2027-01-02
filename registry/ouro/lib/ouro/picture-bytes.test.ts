@@ -53,6 +53,26 @@ describe("checkPicture", () => {
     expect([sized(pictures.movingWebp, 24, 255, 3, 0, 255, 3, 0), sized(pictures.movingWebp, 24, 0, 4, 0, 9, 0, 0), sized(pictures.movingWebp, 24, 9, 0, 0, 0, 4, 0), sized(pictures.movingWebp, 24, 9, 0, 1, 9, 0, 0)]).toEqual([true, false, false, false]);
   });
 
+  it("refuses a PNG with a changed byte, a wrong checksum or no picture in it", async () => {
+    const png = await plainPng("red");
+    const start = new TextDecoder("latin1").decode(png).indexOf("IDAT") - 4;
+    const length = new DataView(png.buffer).getUint32(start);
+    for (const at of [20, start + 12, start + 8 + length]) {
+      const changed = png.slice();
+      changed[at]! ^= 1;
+      expect(checkPicture(changed), `byte ${at}`).toBeNull();
+    }
+    const end = new TextDecoder("latin1").decode(png).lastIndexOf("IEND") - 4;
+    expect(checkPicture(joined(png.slice(0, start), png.slice(end)))).toBeNull();
+  });
+
+  it("refuses a JPEG that gives a second size after its picture, since browsers draw the first", () => {
+    const second = [0xff, 0xc0, 0, 7, 8, 0, 10, 0, 10];
+    for (const jpeg of [pictures.turnedJpeg, pictures.progressiveJpeg]) {
+      expect(checkPicture(joined(jpeg.slice(0, -2), new Uint8Array([...second, 0xff, 0xd9])))).toBeNull();
+    }
+  });
+
   it("refuses anything else, whatever the file is called", () => {
     const riff = pictures.losslessWebp.slice();
     riff.set(text("WAVE"), 8);

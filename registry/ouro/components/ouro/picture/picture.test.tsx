@@ -163,6 +163,19 @@ describe("Picture", () => {
     expect(files.read).toHaveBeenCalledTimes(2);
   });
 
+  it("shows a file written while it was off the page, when the look it began there is still going", async () => {
+    const files = appFiles();
+    files.held = true;
+    const { host, root } = await mount(<AppFilesProvider files={files}>{face}</AppFilesProvider>);
+    await act(async () => root.render(<AppFilesProvider files={files}>{null}</AppFilesProvider>));
+    files.write("face", await plainPng("blue"));
+    await act(async () => root.render(<AppFilesProvider files={files}>{face}</AppFilesProvider>));
+    files.held = false;
+    files.answer();
+    expect((await shown(host)).start).toBe("blue");
+    expect(files.read).toHaveBeenCalledTimes(2);
+  });
+
   it("looks once more only once for a write during a look that finds nothing", async () => {
     const files = appFiles();
     files.held = true;
