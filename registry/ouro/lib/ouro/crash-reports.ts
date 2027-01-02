@@ -101,7 +101,7 @@ function read(error: unknown): { exceptionType: string; frames: Frame[] } | null
   const exceptionType = [thrown?.name, typeof constructor === "function" && constructor.name].find((each) => typeof each === "string" && /^[\w.$]{1,200}$/.test(each)) || "Error";
   const taken = typeof thrown?.stack === "string" ? steps(thrown) : [];
   // The browser's own steps, such as JSON.parse, have no address.
-  if (EXTENSION.test(taken.find(({ place }) => place.includes(":"))?.place ?? "")) return null;
+  if (EXTENSION.test(String(taken.find(({ place }) => place.includes(":"))?.place))) return null;
   return { exceptionType, frames: taken.slice(0, MOST_FRAMES).map(frame) };
 }
 
@@ -149,7 +149,9 @@ export function startCrashReports({ app, address, appVersion, buildNumber, offSe
     const now = new Date();
     const id = crypto.randomUUID();
     const report = {
-      kind: "crash", diagnosticId: id, platform: "web", environment: process.env.NODE_ENV === "production" ? "production" : "debug",
+      kind: "crash", diagnosticId: id, platform: "web",
+      // Stryker disable next-line StringLiteral: a build puts the environment's name here, and a test's is never production
+      environment: process.env.NODE_ENV === "production" ? "production" : "debug",
       appVersion: plain(appVersion, /[^\w.+-]/g), buildNumber: plain(buildNumber, /[^\w.+-]/g), osVersion: browser(navigator.userAgent),
       timestampEnd: now.toISOString(), ...found,
     };

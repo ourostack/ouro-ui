@@ -219,13 +219,20 @@ describe("a web app's crash reports", () => {
 
   it("says when a choice wasn't saved", async () => {
     const crashes = start();
-    const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore) {
+    // Its last step, so only the browser says that nothing was saved.
+    const last = vi.spyOn(IDBObjectStore.prototype, "delete").mockImplementation(function (this: IDBObjectStore) {
       this.transaction.abort();
-      return undefined as unknown as IDBRequest<IDBValidKey>;
+      return undefined as unknown as IDBRequest<undefined>;
     });
     await expect(crashes.setOff(true)).rejects.toBeDefined();
-    put.mockRestore();
+    last.mockRestore();
     expect(await crashes.isOff()).toBe(false);
+  });
+
+  it("asks the browser to have a choice on the disk before it says it's saved", async () => {
+    const opened = vi.spyOn(IDBDatabase.prototype, "transaction");
+    await start().setOff(true);
+    expect(opened).toHaveBeenLastCalledWith("data", "readwrite", { durability: "strict" });
   });
 
   it("closes what it opened", async () => {
@@ -246,6 +253,8 @@ describe("a web app's crash reports", () => {
       answers = [202, 400, 404];
       start();
       await waits(0);
+      // Time to send one more, if it did.
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
       expect(sent()).toEqual(['"1"', '"2"', '"3"']);
       for (const key of ["apple", "crasher"]) expect(await saved((data) => data.get(key))).toBe("other");
     });
@@ -410,6 +419,19 @@ describe("where the code stopped", () => {
     expect(letters).toBeGreaterThan(15_000);
     expect(report.appVersion).toBe(`1.4__7_${"0".repeat(73)}`);
     expect(report.buildNumber).toBe("7_8_9");
+  });
+
+  it("cuts nothing that just fits", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(CHROME);
+    const step = (letters: number) => `${"f".repeat(300)}@https://a.example/${"d".repeat(letters)}.js:1:2`;
+    const steps = Array<string>(28).fill(step(197));
+    const crashes = start();
+    crashes.report(broken(steps.join("\n")));
+    const room = 16_000 - JSON.stringify((await waits(1))[0]).length;
+    const around = JSON.stringify({ function: "f".repeat(300), file: ".js", line: 1, column: 2 }).length + 1;
+    crashes.report(broken([...steps, step(room - around)].join("\n")));
+    const more = (await waits(2)).find((report) => report.frames.length === 29);
+    expect(JSON.stringify(more)).toHaveLength(16_000);
   });
 
   it("has at most 64 steps", async () => {
