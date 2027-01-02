@@ -1,168 +1,16 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode, type RefObject } from "react";
 import { Stack } from "@/registry/ouro/components/ouro/stack/stack";
-import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { ConfirmDialogSurface } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
-import { DialogClose } from "@/registry/ouro/components/ouro/dialog/dialog-parts";
-import { SheetFrame, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
-import { Toaster } from "@/registry/ouro/components/ouro/toast/toaster";
-import { tabClass } from "@/registry/ouro/components/ouro/tab-bar/tab-bar-styles";
-import { fillColors, type ComposedNode, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { fillColors, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { pressOrigin, type PressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
-import { returnFocusTo } from "@/registry/ouro/lib/ouro/return-focus";
 import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { pageThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
-import { toast, type ToastOptions } from "@/registry/ouro/lib/ouro/toast";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
-
-/** Stops are fixed for the lifetime of an opening; content height remains adaptive. */
-const sheetStops: Record<string, SheetSnapPoint[] | undefined> = { partial: [0.7, 1], full: [1] };
-
-/** A native sheet retained until its exit finishes. @internal */
-export function ScreenSheet({ node, there, active, pendingClose, trigger, onClose, onGone, footer, children }: {
-  node: ComposedNode;
-  there: boolean;
-  active: boolean;
-  pendingClose: boolean;
-  trigger: RefObject<HTMLElement | null>;
-  onClose: () => Promise<void>;
-  onGone: () => void;
-  footer: ReactNode;
-  children: ReactNode;
-}): JSX.Element {
-  const [away, setAway] = useState(false);
-  const [down, setDown] = useState(false);
-  const height = String(node.props.height ?? "content");
-  const [opened, setOpened] = useState(height);
-  const opener = useRef(trigger.current);
-  const anchor = useRef<HTMLSpanElement>(null);
-  const marker = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    if (active) opener.current = trigger.current;
-  }, [active, trigger]);
-  const open = there && active && !away && !pendingClose;
-  if (down && opened !== height) setOpened(height);
-  if (down && open) setDown(false);
-  useEffect(() => {
-    if (down && !there) onGone();
-  });
-  return <><span ref={marker} hidden /><SheetFrame
-    key={opened}
-    title={(node.props["@label"] ?? node.props.title) as string}
-    hideTitle={node.props.hideTitle === true}
-    description={node.props.description as string | undefined}
-    closeLabel={(node.props.closeLabel as string | undefined) ?? "Close"}
-    side="bottom"
-    snapPoints={sheetStops[opened]}
-    open={open}
-    finalFocus={() => {
-      const current = marker.current?.closest('[data-ouro="ouro-screen"]')?.querySelector<HTMLElement>('[data-tab][aria-current="page"]');
-      return returnFocusTo(opener.current?.isConnected && !opener.current.closest("[hidden], [inert]") ? opener.current : current ?? null, anchor.current?.closest<HTMLElement>('[role="dialog"]'));
-    }}
-    onOpenChange={(next) => {
-      if (next || !open) return;
-      setAway(true);
-      void onClose().finally(() => setAway(false));
-    }}
-    onOpenChangeComplete={(next) => setDown(!next)}
-    footer={footer}
-  ><span ref={anchor} hidden />{children}</SheetFrame></>;
-}
-
-/** A tree-owned confirmation: only the app's next tree closes it. @internal */
-export function ScreenConfirmDialog({ node, active, trigger, onEvent }: {
-  node: ComposedNode;
-  active: boolean;
-  trigger?: RefObject<HTMLElement | null>;
-  onEvent: (event: "confirm" | "close", origin?: PressOrigin) => Promise<void>;
-}): JSX.Element {
-  const cancel = useRef<HTMLButtonElement>(null);
-  const anchor = useRef<HTMLSpanElement>(null);
-  const popup = useRef<HTMLDivElement>(null);
-  const running = useRef(false);
-  const mounted = useRef(false);
-  const [pending, setPending] = useState(false);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-  const confirm = (event: MouseEvent<HTMLButtonElement>) => {
-    if (!active || node.props.busy === true || running.current) return;
-    running.current = true;
-    setPending(true);
-    void onEvent("confirm", pressOrigin(event)).finally(() => {
-      running.current = false;
-      if (mounted.current) setPending(false);
-    });
-  };
-  const tone = node.props.tone === "destructive" ? "destructive" : "primary";
-  return <><span ref={anchor} hidden /><ConfirmDialogSurface
-    open={active}
-    title={node.props.title as string}
-    description={node.props.description as string | undefined}
-    descriptionLive="polite"
-    cancelRef={cancel}
-    popupRef={popup}
-    finalFocus={() => {
-      const screen = anchor.current?.closest('[data-ouro="ouro-screen"]');
-      const current = screen?.querySelector<HTMLElement>('[data-tab][aria-current="page"]');
-      const first = [...screen?.querySelectorAll<HTMLElement>('button, input, select, textarea, [tabindex="0"]') ?? []].find((element) => !element.closest("[hidden], [inert]"));
-      const opener = trigger?.current;
-      return returnFocusTo(active && opener?.isConnected && !opener.closest("[hidden], [inert]") ? opener : current ?? first ?? null, popup.current);
-    }}
-    onOpenChange={(open, details) => {
-      if (open || !active) return;
-      const origin = details.event instanceof KeyboardEvent ? "keyboard"
-        : details.event instanceof globalThis.MouseEvent ? pressOrigin(details.event) : undefined;
-      void onEvent("close", origin);
-    }}
-    data-ouro-control="ouro-screen"
-    data-ouro-part="confirm-popup"
-  >
-    <DialogClose ref={cancel} render={<Button variant="outline" tone="secondary" data-ouro-control="ouro-screen" data-ouro-part="confirm-close">{(node.props.cancelLabel ?? "Cancel") as string}</Button>} />
-    <Button tone={tone} loading={node.props.busy === true || pending} onClick={confirm} data-ouro-control="ouro-screen" data-ouro-part="confirm">{node.props.confirmLabel as string}</Button>
-  </ConfirmDialogSurface></>;
-}
-
-const tabPaths: Record<string, string[]> = {
-  home: ["m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z", "M9 21v-8h6v8"],
-  search: ["M21 21l-4.34-4.34", "M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0"],
-  chat: ["M16 3H4a2 2 0 0 0-2 2v12l4-4h10a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z", "M8 17v2a2 2 0 0 0 2 2h8l4 3V11a2 2 0 0 0-2-2"],
-  people: ["M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2", "M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0", "M22 21v-2a4 4 0 0 0-3-3.87", "M16 3.13a4 4 0 0 1 0 7.75"],
-  person: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M15 9a3 3 0 1 1-6 0 3 3 0 0 1 6 0", "M6 20v-1a6 6 0 0 1 12 0v1"],
-  settings: ["M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8", "M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z"],
-  list: ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
-  calendar: ["M8 2v4", "M16 2v4", "M3 10h18", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"],
-  heart: ["M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z"],
-  bell: ["M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9", "M10 21h4"],
-  target: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0"],
-  add: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M12 8v8", "M8 12h8"],
-  book: ["M12 7v14", "M3 3h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v17h-5a4 4 0 0 0-4 1 4 4 0 0 0-4-1H3Z"],
-  photo: ["M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z", "M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0", "m21 15-5-5L5 21"],
-  map: ["m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z", "M9 3v15", "M15 6v15"],
-  cart: ["M2 2h2l3 14h12l3-10H5", "M9 21a1 1 0 1 1-2 0 1 1 0 0 1 2 0", "M20 21a1 1 0 1 1-2 0 1 1 0 0 1 2 0"],
-};
-
-/** The decorative symbol named by core's screen contract. @internal */
-export function ScreenTabIcon({ name }: { name: string }): JSX.Element {
-  return <svg data-slot="ouro-screen-tab-icon" data-icon={name} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-6 shrink-0">
-    {tabPaths[name]!.map((path, index) => <path key={index} d={path} />)}
-  </svg>;
-}
-
-/** One of the screen's main destinations, using its word as its name. @internal */
-export function ScreenTab({ node, current, onSelect }: { node: ComposedNode; current: boolean; onSelect: (event: MouseEvent) => void }): JSX.Element {
-  return <button type="button" data-slot="ouro-screen-tab" data-ouro-control="ouro-screen" data-ouro-part="tab" data-tab={node.id} aria-current={current ? "page" : undefined} onClick={onSelect} className={cn(tabClass, "min-h-14 cursor-pointer border-0 bg-transparent py-1 font-[inherit] pointer-coarse:min-h-ouro-11 md:rounded-ouro-inner")}>
-    <TouchTarget />
-    <ScreenTabIcon name={(node.props.icon ?? "list") as string} />
-    <span data-slot="ouro-screen-tab-label" className="max-w-full text-center text-xs leading-tight font-semibold wrap-anywhere">{node.props.label as string}</span>
-  </button>;
-}
 
 /** How far a finger pulls, in px, before letting go refreshes. */
 const PULL = 96;
@@ -235,13 +83,12 @@ const holdOverscroll = rootStyle("overscroll-behavior-y");
 const holdScrollPadding = rootStyle("scroll-padding-top");
 
 /** The window's title, its colour, and the room the bar takes at the top of what scrolls. */
-function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refreshable, active }: { title: string; fill: string | undefined; refreshable: boolean; active: boolean }): void {
-  useEffect(() => active ? holdTitle(title) : undefined, [title, active]);
-  useEffect(() => active ? pageThemeColor(bar.current!, fill) : undefined, [bar, fill, active]);
+function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refreshable }: { title: string; fill: string | undefined; refreshable: boolean }): void {
+  useEffect(() => holdTitle(title), [title]);
+  useEffect(() => pageThemeColor(bar.current!, fill), [bar, fill]);
   // A pull is the page's own, so the browser's pull to reload is off.
-  useEffect(() => active && refreshable ? holdOverscroll("contain") : undefined, [refreshable, active]);
+  useEffect(() => refreshable ? holdOverscroll("contain") : undefined, [refreshable]);
   useEffect(() => {
-    if (!active) return;
     const element = bar.current!;
     let release: (() => void) | undefined;
     const sized = new ResizeObserver(() => {
@@ -257,7 +104,7 @@ function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refresha
     };
   },
   // Stryker disable next-line ArrayDeclaration: the ref stays the same for good.
-  [bar, active]);
+  [bar]);
 }
 
 /** Whether a downward touch is for something in the page: a scroller that is scrolled down, or what a finger drags. */
@@ -337,9 +184,6 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
 
 /** What {@link ScreenPage} takes. @internal */
 export interface ScreenPageProps {
-  active?: boolean | undefined;
-  contained?: boolean | undefined;
-  main?: boolean | undefined;
   props: ComposedNode["props"];
   label: string | undefined;
   /** Sends the page's `refresh`, and settles once the app has answered or it was refused. */
@@ -352,7 +196,7 @@ export interface ScreenPageProps {
  * The screen's page: its bar, what it holds, and how it refreshes. The document scrolls it.
  * @internal
  */
-export function ScreenPage({ props: p, label, onRefresh, buttonRef, children, active = true, contained = false, main = true }: ScreenPageProps): JSX.Element {
+export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: ScreenPageProps): JSX.Element {
   const title = p.title as string;
   const fill = p.fill as string | undefined;
   const refreshable = p.refreshable === true;
@@ -376,12 +220,11 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children, ac
     setAsked(false);
   };
   const colors = fill === undefined ? undefined : fillColors(fill, moreContrast);
-  useDocument(bar, { title, fill: colors?.fill, refreshable, active: active && main });
-  usePull(page, symbol, { on: active && refreshable, busy, reduced, refresh: () => void refresh("pointer") });
+  useDocument(bar, { title, fill: colors?.fill, refreshable });
+  usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
-  const Content = contained ? "div" : "main";
   return (
-    <div ref={page} data-slot="ouro-screen-page" role={contained ? main ? "main" : "region" : undefined} aria-labelledby={contained ? titleId : undefined} className={cn("box-border bg-background text-foreground", contained ? "min-h-full" : "min-h-dvh")}>
+    <div ref={page} data-slot="ouro-screen-page" className="box-border min-h-dvh bg-background text-foreground">
       <div data-slot="ouro-screen-page-top" className="sticky top-0 isolate z-10">
         {refreshable && (
           <div ref={symbol} data-slot="ouro-screen-page-pull" aria-hidden="true" className="group pointer-events-none invisible absolute inset-x-0 bottom-0 flex justify-center">
@@ -392,7 +235,6 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children, ac
         )}
         <header
           ref={bar}
-          role={contained ? "group" : undefined}
           data-slot="ouro-screen-page-bar"
           data-ouro-allow="opaque-scroll-shelf"
           data-ouro-allow-why="The page's bar is solid, so its title reads at full contrast on the app's colour whatever scrolls under it."
@@ -435,90 +277,9 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children, ac
         </header>
       </div>
       <div role="status" data-slot="ouro-screen-page-status" className="sr-only">{busy && ((p.refreshingLabel ?? "Refreshing") as string)}</div>
-      <Content aria-labelledby={contained ? undefined : titleId} data-slot="ouro-screen-page-main" className={p.layout === "edge" ? edgeClass : insetClass}>
+      <main aria-labelledby={titleId} data-slot="ouro-screen-page-main" className={p.layout === "edge" ? edgeClass : insetClass}>
         <Stack data-ouro-screen-column="" gap={p.layout === "edge" ? "none" : "md"} className={columnClass}>{children}</Stack>
-      </Content>
+      </main>
     </div>
   );
-}
-
-/**
- * A showing, or its tombstone until the newest tree omits or changes it.
- * @claim "A showing, or its tombstone until the newest tree omits or changes it." registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx::ScreenToasts lifetime > removes an omitted node silently and treats its return as a new showing) verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx::ScreenToasts lifetime > keeps an action toast, sends action only, and never resurrects the unchanged node)
- */
-interface ScreenToastShowing {
-  signature: string;
-  toastId: string;
-  showing: boolean;
-}
-
-/**
- * JSON objects have no meaningful key order; a copied tree is not a new showing.
- * @claim "JSON objects have no meaningful key order; a copied tree is not a new showing." registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.toast.test.tsx::ScreenToasts lifetime > does not restart for reordered prop keys and uses the newest callback)
- */
-function toastSignature(node: ComposedNode): string {
-  return JSON.stringify(node, (_key, value: unknown) => {
-    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
-      return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
-    }
-    return value;
-  });
-}
-
-/**
- * Joins the newest whole screen tree to the window's native toast queue. Mount once outside tab Activities.
- * @claim "Joins the newest whole screen tree to the window's native toast queue." test/ouro-screen-toast.cases.test.tsx verify:testExists(test/ouro-screen-toast.cases.test.tsx::OuroScreen Toast core replay > omits a toast with a cached tab page and starts a fresh showing when it returns)
- * @internal
- */
-export function ScreenToasts({ tree, emit }: { tree: ComposedNode; emit: (message: ScreenEventMessage) => void }): JSX.Element | null {
-  const scope = useId();
-  const [needed, setNeeded] = useState(false);
-  const hasToast = (node: ComposedNode): boolean => node.component === "Screen.Toast" || node.children.some(hasToast);
-  const present = hasToast(tree);
-  if (present && !needed) setNeeded(true);
-  const entries = useRef(new Map<string, ScreenToastShowing>());
-  const currentEmit = useRef(emit);
-  useLayoutEffect(() => { currentEmit.current = emit; }, [emit]);
-  useEffect(() => {
-    const nodes = new Map<string, ComposedNode>();
-    const visit = (node: ComposedNode) => {
-      if (node.component === "Screen.Toast") nodes.set(node.id, node);
-      node.children.forEach(visit);
-    };
-    visit(tree);
-    for (const [id, showing] of entries.current) {
-      if (nodes.has(id)) continue;
-      entries.current.delete(id);
-      showing.showing = false;
-      toast.dismiss(showing.toastId);
-    }
-    for (const [id, node] of nodes) {
-      const signature = toastSignature(node);
-      if (entries.current.get(id)?.signature === signature) continue;
-      const showing: ScreenToastShowing = { signature, toastId: `${scope}-screen-toast-${id}`, showing: true };
-      entries.current.set(id, showing);
-      const finish = (event: "action" | "close") => {
-        if (entries.current.get(id) !== showing || !showing.showing) return;
-        showing.showing = false;
-        if (event === "action") toast.dismiss(showing.toastId);
-        currentEmit.current({ id, event });
-      };
-      toast(node.props.message as string, {
-        id: showing.toastId,
-        description: node.props.description as string | undefined,
-        tone: node.props.tone as ToastOptions["tone"],
-        closeLabel: node.props.closeLabel as string | undefined,
-        action: node.props.actionLabel === undefined ? undefined : { label: node.props.actionLabel as string, onClick: () => finish("action") },
-        onClose: () => finish("close"),
-      });
-    }
-  }, [tree, scope]);
-  useEffect(() => () => {
-    for (const showing of entries.current.values()) {
-      showing.showing = false;
-      toast.dismiss(showing.toastId);
-    }
-    entries.current.clear();
-  }, []);
-  return needed || present ? <Toaster avoid={'[role="alertdialog"]:not([data-ouro="toast"]), [data-slot="ouro-screen-page-footer"]'} /> : null;
 }

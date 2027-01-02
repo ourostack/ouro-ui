@@ -86,7 +86,7 @@ function findOverlaps({ slack = 2, maxSteps = 40 }: OverlapOptions = {}): PageIs
       const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent";
       const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
       opaque ||= filled && Number(alpha) >= 0.9;
-      if ((style.position === "sticky" || style.position === "fixed") && opaque) return node;
+      if ((style.position === "sticky" || style.position === "fixed") && filled) return node;
       const box = node.getBoundingClientRect();
       const floating = (style.position === "absolute" || style.position === "fixed") && box.width >= 120 && box.height >= 48;
       if (opaque && (node.matches(overlay) || floating)) return node;
