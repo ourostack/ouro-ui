@@ -16,13 +16,13 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Android:** [ourostack/ouro-ui-android v0.34.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.34.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.34.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.35.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.35.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.35.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.36.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.36.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.36.0")
 
-Component names: Web has 158 of 170, Apple has 39 of 170, Android has 34 of 170, Windows has 39 of 170.[^matrix]
+Component names: Web has 158 of 170, Apple has 39 of 170, Android has 34 of 170, Windows has 40 of 170.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 113 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; Apple 108 not built yet, 14 covered, 9 not needed; Android 113 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -90,7 +90,7 @@ Components with no name there: Web 8 not built yet, 4 covered, 0 not needed; App
 | [toggle](https://ui.ouroboros.bot/docs/toggle/) | `toggle` | Not built yet | Not built yet | Not built yet |
 | [toggle-group](https://ui.ouroboros.bot/docs/toggle-group/) | `toggle-group` | Not built yet | Not built yet | Not built yet |
 | [button-group](https://ui.ouroboros.bot/docs/button-group/) | `button-group` | Not built yet | Not built yet | Not built yet |
-| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | Not built yet |
+| [otp-field](https://ui.ouroboros.bot/docs/otp-field/) | `otp-field` | `OuroOtpField` | Not built yet | `OuroOtpField` |
 | [file-field](https://ui.ouroboros.bot/docs/file-field/) | `file-field` | Not built yet | Not built yet | Not built yet |
 | [color-field](https://ui.ouroboros.bot/docs/color-field/) | `color-field` | Not built yet | Not built yet | Not built yet |
 | [swipe-actions](https://ui.ouroboros.bot/docs/swipe-actions/) | `swipe-actions` | Not built yet | `OuroSwipeActions` | `OuroSwipeActions` |
