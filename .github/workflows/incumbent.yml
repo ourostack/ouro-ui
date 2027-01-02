@@ -1,9 +1,15 @@
 name: Incumbent
 # The fixture app in test/incumbent-fixture/ (Mantine's components, its own tokens, one page moved to Ouro HX
 # beside the rest): the source rule judges it against its baseline, then the app builds and Ouro check runs
-# over both pages, and the generated actions run behind Mantine's Button and Ouro HX's. Runs on pull requests, in the merge queue and on main, and skips inside the job when a change reaches none of its paths; it shows whether Ouro works behind another design system.
+# over both pages, and the generated actions run behind Mantine's Button and Ouro HX's. Runs in the merge queue and on main, where it skips inside the job when a change reaches none of its paths, and on a pull request only when its change does; it shows whether Ouro works behind another design system.
 on:
+  # The paths the job's own check names: a pull request that reaches none of them starts no machine. The queue has no such filter.
   pull_request:
+    paths:
+      - test/incumbent-fixture/**
+      - registry/ouro/source-rules/**
+      - registry/ouro/check/**
+      - .github/workflows/incumbent.yml
   merge_group:
   push:
     branches: [main]
