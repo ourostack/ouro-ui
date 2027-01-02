@@ -1,3 +1,4 @@
+import { openDatabase, result } from "@/registry/ouro/lib/ouro/app-database";
 import { FRONT_JOBS, JOB_ERRORS_BY_KIND, STORE_JOBS, type Job, type JobError, type JobInputs, type Json, type SendOutcome } from "@/registry/ouro/lib/ouro/app-host-core";
 import type { stepAppHostModel } from "@/registry/ouro/lib/ouro/app-host-model";
 
@@ -17,7 +18,6 @@ const APP_JOB_LIMIT = 30_000;
 /** The longest delay setTimeout takes: https://developer.mozilla.org/en-US/docs/Web/API/Window/setTimeout#maximum_delay_value */
 export const LONGEST_TIMER = 2_147_483_647;
 const MOST_RANDOM_BYTES = 1_048_576;
-const OPEN_MS = 10_000;
 /** How long a browser has to say how a share ended after the person is back at the page. */
 const SHARE_SETTLE_MS = 1_000;
 
@@ -35,35 +35,6 @@ export class JobFailure extends Error {
 }
 
 const settled = (work: Promise<unknown>): Promise<void> => work.then(() => {}, () => {});
-
-function result<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
-function openDatabase(name: string): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const opening = indexedDB.open(`ouro-app:${name}`, 1);
-    let late = false;
-    // An open that another page blocks says nothing, and the app would wait on it with no page to show.
-    const timer = setTimeout(() => {
-      late = true;
-      reject(new Error("The browser didn't open the app's store"));
-    }, OPEN_MS);
-    opening.onupgradeneeded = () => opening.result.createObjectStore("data");
-    opening.onsuccess = () => {
-      clearTimeout(timer);
-      if (late) opening.result.close();
-      else resolve(opening.result);
-    };
-    opening.onerror = () => {
-      clearTimeout(timer);
-      reject(opening.error);
-    };
-  });
-}
 
 /** Storing a view of a larger buffer would store the whole buffer. */
 // Stryker disable next-line ConditionalExpression: a copy of a whole buffer stores the same bytes, only slower
