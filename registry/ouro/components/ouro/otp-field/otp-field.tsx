@@ -225,8 +225,8 @@ function Slots({ length, groupSize, slotLabel, onValueChange, onValueComplete, r
 
 /**
  * A one-time code entry on the Field contract: one slot per character, with focus that moves
- * as the person types, a whole code pasted or autofilled at once from any slot, and `autoComplete="one-time-code"` so
- * phones offer the code from a text message. Pass `label`, `length`, and `error` from your
+ * as the person types, paste or autofill from any slot, and `autoComplete="one-time-code"` for
+ * text-message codes. Pass `label`, `length`, and `error` from your
  * server action; `onValueComplete` or `autoSubmit` act when every slot is filled.
  *
  * Use `TextField` with `inputMode="numeric"` instead for a number with no fixed length, and

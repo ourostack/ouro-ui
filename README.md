@@ -934,7 +934,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ImageField** — A field for one photo, shown large: the photo already saved (`src`) or the one just chosen, with Choose photo (Change photo once one shows) and Remove. [Docs](docs/ImageField.md)
 - **NativeSelect** — A labeled native `<select>` on the Field contract: pass `label`, `options` (or `<option>` children) and `error`. [Docs](docs/NativeSelect.md)
 - **NumberField** — A labeled number input on the Field contract: pass `label`, and `error` from your server action or client check. [Docs](docs/NumberField.md)
-- **OtpField** — A one-time code entry on the Field contract: one slot per character, with focus that moves as the person types, a whole code pasted or autofilled at once from any slot, and `autoComplete="one-time-code"` so phones offer the code from a text message. [Docs](docs/OtpField.md)
+- **OtpField** — A one-time code entry on the Field contract: one slot per character, with focus that moves as the person types, paste or autofill from any slot, and `autoComplete="one-time-code"` for text-message codes. [Docs](docs/OtpField.md)
 - **Radio** — One choice in a `RadioGroup`, with its label to its right. [Docs](docs/Radio.md)
 - **RadioGroup** — A group of radios under one legend, on the Field contract, for picking exactly one choice: pass `legend`, and `options` (or `Radio` children). [Docs](docs/RadioGroup.md)
 - **Ring** — A ring for choosing one of a few ordered options. [Docs](docs/Ring.md)
