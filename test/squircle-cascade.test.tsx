@@ -4,11 +4,13 @@ import { page, userEvent } from "vitest/browser";
 import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { watchSquircleHosts } from "@/registry/ouro/lib/ouro/squircle-size";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { forceSquircleFallback } from "./squircle-fallback";
 
 it("keeps joined Message corners and squares a phone Lightbox in the same fallback", async () => {
   const restore = forceSquircleFallback();
+  const stopSizing = watchSquircleHosts();
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -23,7 +25,8 @@ it("keeps joined Message corners and squares a phone Lightbox in the same fallba
         <Lightbox label="Photos" images={[{ src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'/%3E", alt: "Photo" }]} />
       </>,
     ));
-    const bubble = host.querySelectorAll("[data-ouro-message-content]")[1]!;
+    const bubble = host.querySelectorAll<HTMLElement>("[data-ouro-message-content]")[1]!;
+    await expect.poll(() => bubble.style.getPropertyValue("--sq-m")).toMatch(/px$/);
     const style = getComputedStyle(bubble);
     const corners = ["tl", "tr", "br", "bl"].map((key) => parseFloat(style.getPropertyValue(`--sq-${key}`)));
     expect(corners[0]).toBeGreaterThan(0);
@@ -38,6 +41,7 @@ it("keeps joined Message corners and squares a phone Lightbox in the same fallba
   } finally {
     await act(async () => root.unmount());
     host.remove();
+    stopSizing();
     restore();
     await page.viewport(1280, 800);
   }

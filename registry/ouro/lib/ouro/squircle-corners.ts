@@ -26,6 +26,9 @@ interface Node {
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
 const KEYS = ["tl", "tr", "br", "bl"] as const;
+// What a round corner records as its squircle radius: too small to cut or draw anything, and negative, so a host can tell when
+// all its corners are round (--sq-own is 1) and keep its own border and outline. A later squircle class replaces it.
+const ROUND = "-0.01px";
 // Read left to right: `cornersOf` swaps each logical corner with its neighbour for right to left.
 const LONGHANDS: Record<string, number> = {
   "border-top-left-radius": 0, "border-start-start-radius": 0,
@@ -111,9 +114,19 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const rtl = cornersOf(rule, true);
         const corners = [...ltr, ...rtl];
         if (!corners.some((c) => c !== null && !isRound(c.value, rule))) {
+          const fullyRound = corners.every((c) => c !== null && isRound(c.value, rule));
           const own = (rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "corner-shape");
           // A rule that rounds every corner fully draws round in its own layer, so it beats ouro-base's squircle and preflight's alike.
-          if (!own && corners.every((c) => c !== null && isRound(c.value, rule))) rule.append!({ prop: "corner-shape", value: "round" });
+          if (!own && fullyRound) rule.append!({ prop: "corner-shape", value: "round" });
+          // An earlier squircle class on the element still holds its clip and layers, so the round corners clear them.
+          if (corners.some((c) => c !== null)) {
+            const ownFallbacks = fallbacksOf(rule, ltr, rtl);
+            if (fullyRound) {
+              const important = corners.every((c) => c?.important);
+              for (const fallback of ownFallbacks) fallback.nodes.push({ prop: "--sq-clip-use", value: "none", important });
+            }
+            fallbacks.push(...ownFallbacks);
+          }
           return;
         }
         // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a fallback host: Tailwind's
@@ -122,10 +135,18 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         if (!corners.some((c) => c !== null && !isRound(c.value, rule) && !isSquare(c.value))) {
           for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? nativeLone : native).add(s);
           // The radius is written again because an earlier rule's fallback may share this one's block, after this rule.
-          fallbacks.push(...fallbacksOf(rule, ltr, rtl));
+          const ownFallbacks = fallbacksOf(rule, ltr, rtl);
+          if (corners.every((c) => c !== null)) {
+            const important = corners.every((c) => c?.important);
+            for (const fallback of ownFallbacks) fallback.nodes.push({ prop: "--sq-clip-use", value: "none", important });
+          }
+          fallbacks.push(...ownFallbacks);
           return;
         }
-        fallbacks.push(...fallbacksOf(rule, ltr, rtl));
+        const ownFallbacks = fallbacksOf(rule, ltr, rtl);
+        const important = corners.some((c) => c !== null && !isRound(c.value, rule) && !isSquare(c.value) && c.important);
+        for (const fallback of ownFallbacks) fallback.nodes.push({ prop: "--sq-clip-use", value: "var(--sq-clip)", important });
+        fallbacks.push(...ownFallbacks);
         for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? lone : selectors).add(s);
       });
       // A sheet that only squares corners writes its fallbacks too: the hosts it squares may be in another sheet of the same bundle.
@@ -140,8 +161,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         holds.set(rule.parent!, set);
       });
       for (const [parent, set] of holds) {
-        const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
-        parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }, { prop: "--sq-seam", value: "1px" }] }] });
+        parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [...drawnRadii("var(--sq-hold)"), { prop: "--sq-seam", value: "1px" }] }] });
       }
       if (selectors.size + lone.size + native.size + nativeLone.size === 0) {
         // A stroke alone still reads --sq-m, so it needs the property's initial value.
@@ -162,14 +182,15 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             // no edge anti-aliased twice (a mask would also hide everything outside the border box). WebKit then paints
             // nothing a positioned descendant of a transformed element draws outside the host; Chromium does.
             ...lists.map((selector) => ({ selector, nodes: [
-              ...KEYS.map((k) => ({ prop: `--sq-d-${k}`, value: held(`var(--sq-${k})`) })),
+              ...drawnRadii(),
               { prop: "--sq-d", value: KEYS.map((k) => `var(--sq-d-${k})`).join(" ") },
-              { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
+              { prop: "--sq-own", value: `calc(-1 * max(${KEYS.map((k) => `sign(var(--sq-${k}))`).join(", ")}))` },
+              { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip-use, var(--sq-clip))" },
               { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },
             ] })),
             // Only an outline the plugin copied is redrawn by the ring's layer, so only a host that one of those rules selects hides
             // its own: an outline set anywhere else (inline, unprocessed CSS, the browser's focus ring) still draws.
-            ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "color-mix(in srgb, var(--sq-oc) calc(var(--sq-oi) * 100%), transparent)", important: true }]) : []),
+            ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "color-mix(in srgb, var(--sq-oc) calc(max(var(--sq-oi), var(--sq-own)) * 100%), transparent)", important: true }]) : []),
             { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
             // The hosts' selectors, once, for the runtime that sizes their corners; a state pseudo-class would match a host only while it is in that state.
@@ -186,7 +207,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       }
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const [name, syntax, initial] of PROPERTIES) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
+      root.prepend({ name: "property", params: "--sq-own", nodes: [{ prop: "syntax", value: '"<number>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0" }] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
+      root.prepend({ name: "property", params: "--sq-clip-use", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
       root.prepend({ name: "layer", params: "squircle-corners" });
     },
   };
@@ -196,6 +219,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
 // sets a copy the layers can: widths, offset, colours, and whether the style draws at all (Tailwind's via --tw-*-style).
 const PROPERTIES: [string, string, string | null][] = [
   ["--sq-m", '"<length-percentage>"', "50%"],
+  ["--sq-h", '"<length-percentage>"', "50%"],
   ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-oi", '"<number>"', "0"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
   ["--sq-wt", '"<length>"', "0px"], ["--sq-wr", '"<length>"', "0px"], ["--sq-wb", '"<length>"', "0px"], ["--sq-wl", '"<length>"', "0px"],
   ["--sq-bon", '"<number>"', "0"], ["--sq-tw-bon", '"<number>"', "1"], ["--sq-bc", '"*"', null],
@@ -553,7 +577,7 @@ function cornerDecls(drawn: (Corner | null)[], rule: Node): object[] {
   if (shared) vars.push({ prop: "--sq-r", value: first.value, important: first.important });
   const radii = drawn.map((c, i) => {
     if (c === null) return null;
-    vars.push({ prop: `--sq-${KEYS[i]}`, value: shared ? "var(--sq-r)" : plain(c) ? "0px" : c.value, important: c.important });
+    vars.push({ prop: `--sq-${KEYS[i]}`, value: shared ? "var(--sq-r)" : isRound(c.value, rule) ? ROUND : isSquare(c.value) ? "0px" : c.value, important: c.important });
     return plain(c) || isWide(c.value) ? c.value : `var(--sq-d-${KEYS[i]})`;
   });
   const same = new Set(radii).size === 1;
@@ -660,8 +684,9 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner. Keeping 50% (minus shift on an inset layer) beside var(--sq-m) guarantees neither
     // axis ever crosses half the box even when --sq-m is stale or wider than an axis, and stops a host-sized --sq-m from
-    // having shift subtracted off it.
-    const radius = stroke ? `var(--sq-r-${k})` : `min(var(--sq-${k}, 0px), var(--sq-m), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    // having shift subtracted off it. That 50% is --sq-h, so an element whose rounded corners each face a square one can lift
+    // both caps, as CSS shrinks a radius only when two corners on one side do not fit.
+    const radius = stroke ? `var(--sq-r-${k})` : `min(var(--sq-${k}, 0px), var(--sq-m), ${zero(shift) ? "var(--sq-h)" : `var(--sq-h) - ${shift}`})`;
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
@@ -724,8 +749,8 @@ function clipPath(): string {
 
 // A layer takes its pseudo-element only while the host draws what the layer finishes (a pseudo-element queries the element it
 // belongs to), so a component's own ::before and ::after (an avatar's initials, a current-page bar) are left alone otherwise.
-const DRAWS_BORDER = "style(--sq-bon: 1) and (not (style(--sq-wt: 0px) and style(--sq-wr: 0px) and style(--sq-wb: 0px) and style(--sq-wl: 0px)))";
-const DRAWS_RING = "style(--sq-on: 1) and style(--sq-oi: 0) and (not style(--sq-ow: 0px))";
+const DRAWS_BORDER = "style(--sq-bon: 1) and (not (style(--sq-wt: 0px) and style(--sq-wr: 0px) and style(--sq-wb: 0px) and style(--sq-wl: 0px))) and (not style(--sq-own: 1))";
+const DRAWS_RING = "style(--sq-on: 1) and style(--sq-oi: 0) and (not style(--sq-ow: 0px)) and (not style(--sq-own: 1))";
 
 /** Replaced elements and SVG, which cannot carry the border and ring layers in a ::before or ::after. */
 const REPLACED = "input, textarea, select, img, video, iframe, canvas, svg";
@@ -745,6 +770,8 @@ const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v
  */
 const HOLDING = 0.55;
 const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * min(${radius}, 50%))`;
+/** The radii a host's squircle corners draw. A round or square corner writes its own radius and doesn't read these. */
+const drawnRadii = (hold?: string) => KEYS.map((k) => ({ prop: `--sq-d-${k}`, value: held(`var(--sq-${k})`, hold) }));
 
 /**
  * A replaced element keeps its own outline and border, rounded by the circle that holds the squircle, and clips its box to the
@@ -762,7 +789,7 @@ function replacedHost(): object[] {
  * measured, the circle whose ring sits closest to a squircle ring.
  */
 function ringHost(): object[] {
-  return [{ prop: "border-radius", value: KEYS.map((k) => `calc(0.5 * min(var(--sq-${k}), 50%))`).join(" "), important: true }];
+  return drawnRadii("0.5").map((decl) => ({ ...decl, important: true }));
 }
 
 /**
