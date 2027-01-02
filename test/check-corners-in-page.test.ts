@@ -4394,7 +4394,30 @@ describe("a bar fixed over a rounded panel", () => {
   });
 });
 
-it("never passes a surface in a shared round for lying under a bar or being cut off by its scroller", async () => {
+it("reads a covered surface again when a later surface's capture removes its cover", async () => {
+  const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
+  const root = render(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>
+    <div id="b" style="position:absolute;left:20px;top:40px;width:100px;height:60px;background:#eef4fa;${shape}"><div style="position:absolute;inset:0;background:#f40"></div></div>
+    <div id="c" style="position:absolute;left:300px;top:40px;width:100px;height:60px;background:#eef4fa;${shape}"></div>`);
+  root.style.position = "absolute";
+  const capture = state.__ouroPaintCapture!;
+  let uncovered = false;
+  state.__ouroPaintCapture = (clip) => {
+    if (clip.x > 200 && root.querySelector("#toast")) {
+      root.querySelector("#toast")!.remove();
+      uncovered = true;
+    }
+    return capture(clip);
+  };
+  try {
+    expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(["div#b"]);
+    expect(uncovered).toBe(true);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
+it.each(["covered", "popups", "returning"] as const)("never passes a surface in a shared round for lying under a bar or being cut off by its scroller (%s)", async (part) => {
   const shape = "border-radius:16px;corner-shape:squircle;--sq-tl:16px;--sq-tr:16px;--sq-br:16px;--sq-bl:16px";
   const leak = '<div style="position:absolute;inset:0;background:#f40"></div>';
   const card = (id: string, inside = "") => `<div id="${id}" style="position:relative;width:100px;height:60px;background:#eef4fa;${shape}">${inside}</div>`;
@@ -4404,7 +4427,7 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
   root.style.position = "absolute";
   const capture = state.__ouroPaintCapture!;
   let captures = 0;
-  let captured = (_clip: { x: number }) => {};
+  let captured: (clip: { x: number }) => void = () => { };
   state.__ouroPaintCapture = (clip) => {
     captures++;
     captured(clip);
@@ -4416,148 +4439,150 @@ it("never passes a surface in a shared round for lying under a bar or being cut 
     return (await findSquirclePaint()).map((issue) => issue.element);
   };
   const gap = `<div style="height:${innerHeight - 160}px"></div>`;
+  const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
+  const follow = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - scrollY}px`; };
   try {
-    // A title its own box cuts off is no paint past the card, so the cards still share a round.
-    const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
-    expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
-    expect(captures).toBe(3);
-    // Neither does an empty layer over the window, as a toast library leaves. A painted one keeps the card under it out of the round.
-    const pair = `<div style="display:flex;gap:12px;padding:40px">${card("a")}${card("b")}</div>`;
-    expect(await scan(`<div style="position:fixed;z-index:9;inset:0;pointer-events:none"></div>${pair}`)).toEqual([]);
-    expect(captures).toBe(3);
-    expect(await scan(`<div style="position:fixed;z-index:9;left:152px;top:0;width:100px;height:200px;background:#fff"></div>${pair}`)).toEqual([]);
-    expect(captures).toBeGreaterThan(3);
-    expect(await scan(`<div style="position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
-    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}${gap}${card("b", leak)}${space}`)).toEqual(["div#b"]);
-    expect(await scan(`<div style="position:relative;height:400px"><div style="position:absolute;inset:0 0 auto;${bar}"></div><div style="height:400px;overflow:auto">${space}${card("a", leak)}${space}</div></div>`)).toEqual(["div#a"]);
-    expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a", '<div style="position:absolute;left:0;top:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#a"]);
-    expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a")}<div style="height:248px"></div>${card("b", '<div style="position:absolute;left:0;bottom:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#b"]);
-    // A bar no position gives away.
-    expect(await scan(`<div style="display:grid;height:400px"><div style="grid-area:1/1;overflow:auto;min-height:0">${space}${card("a", leak)}${space}</div><div style="grid-area:1/1;align-self:start;${bar}"></div></div>`)).toEqual(["div#a"]);
-    // One in view that the middle would hide stays where it was.
-    expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
-    // One in view under a bar is looked at again after the tall card around it, whose scroll uncovers it.
-    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div><div id="tall" style="position:relative;width:200px;height:${innerHeight * 1.5}px;background:#dde;${shape}"><div style="position:absolute;left:40px;top:${innerHeight - 100}px">${card("b", leak)}</div></div>`)).toEqual(["div#b"]);
-    // One a header covers at the start is read where the scrolls to the ones before it leave it clear.
-    const at = (id: string, left: number, top: number, of: string) => `<div style="position:absolute;left:${left}px;top:${top}px">${card(id, of)}</div>`;
-    const bars = `<div style="position:fixed;z-index:9;inset:0 0 auto;${bar}"></div><div style="position:fixed;z-index:9;inset:auto 0 0;${bar}"></div>`;
-    const start = innerHeight;
-    for (const [of, leaks] of [["", ["div#b"]], [leak, ["div#a", "div#b"]]] as const) {
-      root.innerHTML = `${bars}<div style="position:relative;height:${innerHeight * 4}px">${at("z", 20, start - innerHeight * 0.4, "")}${at("a", 20, start + innerHeight * 0.25, of)}${at("b", 200, start + 10, leak)}</div>`;
-      scrollTo(0, start);
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(leaks);
-      expect(scrollY).toBe(start);
-    }
-    scrollTo(0, 0);
-    // So is one whose cover goes while a later surface is read, with nothing scrolled.
-    captured = ({ x }) => { if (x > 200) root.querySelector("#toast")?.remove(); };
-    expect(await scan(`<div id="toast" style="position:fixed;z-index:9;left:0;top:0;width:200px;height:300px;background:#fff"></div>${at("b", 20, 40, leak)}${at("c", 300, 40, "")}<div style="position:absolute;left:390px;top:30px;width:20px;height:20px;background:#07c"></div>`)).toEqual(["div#b"]);
-    captured = () => {};
-    // A fixed panel's scroll closes an open menu, so the panel waits for its turn: with the menu in view or half below the window, and
-    // with what is in view in the menu covered until the page scrolls.
-    const panel = `<div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:200px;overflow:auto">${space}${card("p")}</div>`;
-    const closeMenu = (event: Event) => { if ((event.target as Element).id === "panel") root.querySelector("#menu")?.remove(); };
-    const uncover = () => { root.querySelector<HTMLElement>("#cover")?.style.setProperty("display", scrollY > 10 ? "none" : "block"); };
-    document.addEventListener("scroll", closeMenu, true);
-    addEventListener("scroll", uncover);
-    for (const top of [0, innerHeight - 100]) {
-      expect(await scan(`<div id="menu" style="position:absolute;left:0;top:${top}px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>${panel}`)).toEqual(["div#i"]);
-    }
-    expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="menu" style="position:absolute;left:0;top:${innerHeight - 100}px;width:140px">${card("b", leak)}</div>${panel}<div id="cover" style="position:fixed;z-index:9;left:0;bottom:0;width:140px;height:120px;background:#fff"></div>`)).toEqual(["div#b"]);
-    document.removeEventListener("scroll", closeMenu, true);
-    removeEventListener("scroll", uncover);
-    // A popup that follows its trigger off the window is back when the page is, so what its scroller hides is read then.
-    const follow = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - scrollY}px`; };
-    addEventListener("scroll", follow);
-    expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="popup" style="position:fixed;left:200px;top:20px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`)).toEqual(["div#i"]);
-    removeEventListener("scroll", follow);
-    // So is one placed on the page, whose trigger is in a pane that scrolls.
-    const followPane = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - root.querySelector("#pane")!.scrollTop}px`; };
-    document.addEventListener("scroll", followPane, true);
-    const hidden = `width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`;
-    expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
-    document.removeEventListener("scroll", followPane, true);
-    // One that slides back, at once or after a delay, is read once it is there, and one still sliding after 3 s is left out, though
-    // the end of its slide is so slow that it looks still. One that jumps back with a
-    // countdown running on it is read, as are two that fade out where they are, and one whose top alone is cut off.
-    const below = `<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div>`;
-    const away = `translateY(${innerHeight}px)`;
-    for (const [property, gone, back, found] of [
-      ["transform", away, "600ms linear", ["div#i"]],
-      ["transform", away, "100ms linear 600ms", ["div#i"]],
-      ["transform", away, "90s cubic-bezier(0, 1, 0, 1)", []],
-      ["transform", away, "0s", ["div#i"]],
-      ["opacity", "0", "0s", ["div#i"]],
-      ["transform", "translateY(-90px)", "0s", ["div#i"]],
-    ] as const) {
-      const slide = () => {
-        const tray = root.querySelector<HTMLElement>("#tray")!;
-        tray.style.transition = scrollY > 10 ? "none" : `${property} ${back}`;
-        tray.style.setProperty(property, scrollY > 10 ? gone : property === "opacity" ? "1" : "none");
-      };
-      addEventListener("scroll", slide);
-      const top = property === "transform" && gone !== away ? '<div style="position:absolute;left:0;top:0;width:100px;height:20px;background:#f40"></div>' : leak;
-      expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:${property === "opacity" ? 200 : 100}px;overflow:auto${back === "0s" && gone === away ? ";animation:ouro-test-countdown 60s linear" : ""}">${space}${property === "opacity" ? card("h") : ""}${card("i", top)}</div><style>@keyframes ouro-test-countdown { to { --left: 0 } }</style>`)).toEqual(found);
-      removeEventListener("scroll", slide);
-    }
-    // Two that fade back at different times are each read once they show, so the first's round doesn't settle the second.
-    const stagger = () => {
-      for (const [id, back] of [["h", "100ms"], ["i", "1200ms"]] as const) {
-        const popup = root.querySelector<HTMLElement>(`#${id}`)!.parentElement!;
-        popup.style.transition = scrollY > 10 ? "none" : `opacity 0s ${back}`;
-        popup.style.opacity = scrollY > 10 ? "0" : "1";
-        if (scrollY > 10) popup.querySelector<HTMLElement>("[hidden]")?.removeAttribute("hidden");
+    if (part === "covered") {
+      // A title its own box cuts off is no paint past the card, so the cards still share a round.
+      const title = '<div style="overflow:hidden;white-space:nowrap">A long title that runs past the card</div>';
+      expect(await scan(`${space}${card("a", title)}<div style="height:20px"></div>${card("b", title)}${space}`)).toEqual([]);
+      expect(captures).toBe(3);
+      // Neither does an empty layer over the window, as a toast library leaves. A painted one keeps the card under it out of the round.
+      const pair = `<div style="display:flex;gap:12px;padding:40px">${card("a")}${card("b")}</div>`;
+      expect(await scan(`<div style="position:fixed;z-index:9;inset:0;pointer-events:none"></div>${pair}`)).toEqual([]);
+      expect(captures).toBe(3);
+      expect(await scan(`<div style="position:fixed;z-index:9;left:152px;top:0;width:100px;height:200px;background:#fff"></div>${pair}`)).toEqual([]);
+      expect(captures).toBeGreaterThan(3);
+      expect(await scan(`<div style="position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
+      expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}${gap}${card("b", leak)}${space}`)).toEqual(["div#b"]);
+      expect(await scan(`<div style="position:relative;height:400px"><div style="position:absolute;inset:0 0 auto;${bar}"></div><div style="height:400px;overflow:auto">${space}${card("a", leak)}${space}</div></div>`)).toEqual(["div#a"]);
+      expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a", '<div style="position:absolute;left:0;top:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#a"]);
+      expect(await scan(`<div style="height:400px;overflow:auto">${space}${card("a")}<div style="height:248px"></div>${card("b", '<div style="position:absolute;left:0;bottom:-10px;width:16px;height:10px;background:#f40"></div>')}${space}</div>`)).toEqual(["div#b"]);
+      // A bar no position gives away.
+      expect(await scan(`<div style="display:grid;height:400px"><div style="grid-area:1/1;overflow:auto;min-height:0">${space}${card("a", leak)}${space}</div><div style="grid-area:1/1;align-self:start;${bar}"></div></div>`)).toEqual(["div#a"]);
+      // One in view that the middle would hide stays where it was.
+      expect(await scan(`<div style="position:fixed;z-index:9;left:0;right:0;top:${innerHeight * 0.35}px;height:${innerHeight * 0.3}px;background:#fff"></div><div style="height:${innerHeight * 0.75}px"></div><div style="position:relative;width:100px">${card("a", leak)}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div>${space}`)).toEqual(["div#a"]);
+      // One in view under a bar is looked at again after the tall card around it, whose scroll uncovers it.
+      expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div><div id="tall" style="position:relative;width:200px;height:${innerHeight * 1.5}px;background:#dde;${shape}"><div style="position:absolute;left:40px;top:${innerHeight - 100}px">${card("b", leak)}</div></div>`)).toEqual(["div#b"]);
+      // One a header covers at the start is read where the scrolls to the ones before it leave it clear.
+      const bars = `<div style="position:fixed;z-index:9;inset:0 0 auto;${bar}"></div><div style="position:fixed;z-index:9;inset:auto 0 0;${bar}"></div>`;
+      const start = innerHeight;
+      for (const [of, leaks] of [["", ["div#b"]], [leak, ["div#a", "div#b"]]] as const) {
+        root.innerHTML = `${bars}<div style="position:relative;height:${innerHeight * 4}px">${at("z", 20, start - innerHeight * 0.4, "")}${at("a", 20, start + innerHeight * 0.25, of)}${at("b", 200, start + 10, leak)}</div>`;
+        scrollTo(0, start);
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        expect((await findSquirclePaint()).map(({ element }) => element)).toEqual(leaks);
+        expect(scrollY).toBe(start);
       }
-    };
-    addEventListener("scroll", stagger);
-    const faded = (id: string, left: number) => `<div style="position:fixed;left:${left}px;top:20px">${card(id, leak.replace("<div", "<div hidden"))}</div>`;
-    expect(await scan(`${below}${faded("h", 130)}${faded("i", 260)}`)).toEqual(["div#h", "div#i"]);
-    // So is one whose fill is a child's.
-    const filled = faded("i", 260).replace("background:#eef4fa;", "");
-    expect(await scan(`${below}${faded("h", 130)}${filled}`)).toEqual(["div#h", "div#i"]);
-    removeEventListener("scroll", stagger);
-    // A bar that is hidden after a scroll is settled in the round before it. Its own shots, the only ones that start at it, never match.
-    let turns = 0;
-    const hide = () => { if (scrollY > 10) root.classList.add("scrolled"); };
-    addEventListener("scroll", hide);
-    captured = ({ x }) => {
-      const surface = root.querySelector<HTMLElement>("#b")!;
-      const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
-      if (root.classList.contains("scrolled") && x > 110 && !masked) root.classList.toggle("showing", ++turns % 2 === 1);
-    };
-    expect(await scan(`${below}<div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#07c8;${shape}">${leak}</div><style>.scrolled:not(.showing) #b { opacity: 0 } :not(.showing) > #b > div { visibility: hidden }</style>`)).toEqual([]);
-    expect(turns).toBeGreaterThan(1);
-    root.classList.remove("scrolled", "showing");
-    captured = () => {};
-    removeEventListener("scroll", hide);
-    // One that won't hold still before or after the page's own order, and is off the window in its turn, doesn't fail the scan.
-    let shots = 0;
-    addEventListener("scroll", follow);
-    captured = () => {
-      const surface = root.querySelector<HTMLElement>("#i")!;
-      const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
-      (surface.firstElementChild as HTMLElement).style.visibility = scrollY === 0 && !masked && ++shots % 2 ? "hidden" : "visible";
-    };
-    for (const glass of ["", "backdrop-filter:blur(4px)"]) {
-      shots = 0;
-      expect(await scan(`${below}<div id="popup" style="position:fixed;left:200px;top:20px"><div id="i" style="position:relative;width:100px;height:60px;background:#eef4fa80;${shape};${glass}">${leak}</div></div>`)).toEqual([]);
-      expect(shots).toBeGreaterThan(4);
+      scrollTo(0, 0);
     }
-    captured = () => {};
-    removeEventListener("scroll", follow);
-    // A bar that appears once the page has scrolled.
-    const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
-    addEventListener("scroll", appear);
-    try {
-      expect(await scan(`<div id="late" style="display:none;position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
-    } finally {
-      removeEventListener("scroll", appear);
+    if (part === "popups") {
+      // A fixed panel's scroll closes an open menu, so the panel waits for its turn: with the menu in view or half below the window, and
+      // with what is in view in the menu covered until the page scrolls.
+      const panel = `<div id="panel" style="position:fixed;left:200px;top:0;width:140px;height:200px;overflow:auto">${space}${card("p")}</div>`;
+      const closeMenu = (event: Event) => { if ((event.target as Element).id === "panel") root.querySelector("#menu")?.remove(); };
+      const uncover = () => { root.querySelector<HTMLElement>("#cover")?.style.setProperty("display", scrollY > 10 ? "none" : "block"); };
+      document.addEventListener("scroll", closeMenu, true);
+      addEventListener("scroll", uncover);
+      for (const top of [0, innerHeight - 100]) {
+        expect(await scan(`<div id="menu" style="position:absolute;left:0;top:${top}px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>${panel}`)).toEqual(["div#i"]);
+      }
+      expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="menu" style="position:absolute;left:0;top:${innerHeight - 100}px;width:140px">${card("b", leak)}</div>${panel}<div id="cover" style="position:fixed;z-index:9;left:0;bottom:0;width:140px;height:120px;background:#fff"></div>`)).toEqual(["div#b"]);
+      document.removeEventListener("scroll", closeMenu, true);
+      removeEventListener("scroll", uncover);
+      // A popup that follows its trigger off the window is back when the page is, so what its scroller hides is read then.
+      addEventListener("scroll", follow);
+      expect(await scan(`<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div><div id="popup" style="position:fixed;left:200px;top:20px;width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`)).toEqual(["div#i"]);
+      removeEventListener("scroll", follow);
+      // So is one placed on the page, whose trigger is in a pane that scrolls.
+      const followPane = () => { root.querySelector<HTMLElement>("#popup")!.style.top = `${20 - root.querySelector("#pane")!.scrollTop}px`; };
+      document.addEventListener("scroll", followPane, true);
+      const hidden = `width:140px;height:200px;overflow:auto">${space}${card("i", leak)}</div>`;
+      expect(await scan(`<div id="pane" style="width:180px;height:300px;overflow:auto">${space}${space}${card("x")}</div><div id="popup" style="position:absolute;left:200px;top:20px;${hidden}`)).toEqual(["div#i"]);
+      document.removeEventListener("scroll", followPane, true);
     }
-    // Only the end of a strip that starts inside the card is under the bar.
-    expect(await scan(`<div style="position:fixed;z-index:9;inset:0 0 auto;height:32px;background:#fff"></div>${space}${card("a", '<div style="position:absolute;left:10px;top:-10px;width:6px;height:70px;background:#f40"></div>')}${space}`)).toEqual(["div#a"]);
-    // A leak found in a shared round is looked at again where it can be seen, though another surface moved the page between.
-    expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}<div style="position:relative;width:100px;margin-top:20px">${card("c")}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div><div style="height:${innerHeight - 372}px"></div>${card("b", leak)}${space}`)).toContain("div#b");
+    if (part === "returning") {
+      // One that slides back, at once or after a delay, is read once it is there, and one still sliding after 3 s is left out, though
+      // the end of its slide is so slow that it looks still. One that jumps back with a
+      // countdown running on it is read, as are two that fade out where they are, and one whose top alone is cut off.
+      const below = `<div style="position:absolute;left:0;top:${innerHeight * 3}px">${card("z")}</div>`;
+      const away = `translateY(${innerHeight}px)`;
+      for (const [property, gone, back, found] of [
+        ["transform", away, "600ms linear", ["div#i"]],
+        ["transform", away, "100ms linear 600ms", ["div#i"]],
+        ["transform", away, "90s cubic-bezier(0, 1, 0, 1)", []],
+        ["transform", away, "0s", ["div#i"]],
+        ["opacity", "0", "0s", ["div#i"]],
+        ["transform", "translateY(-90px)", "0s", ["div#i"]],
+      ] as const) {
+        const slide = () => {
+          const tray = root.querySelector<HTMLElement>("#tray")!;
+          tray.style.transition = scrollY > 10 ? "none" : `${property} ${back}`;
+          tray.style.setProperty(property, scrollY > 10 ? gone : property === "opacity" ? "1" : "none");
+        };
+        addEventListener("scroll", slide);
+        const top = property === "transform" && gone !== away ? '<div style="position:absolute;left:0;top:0;width:100px;height:20px;background:#f40"></div>' : leak;
+        expect(await scan(`${below}<div id="tray" style="position:fixed;left:200px;top:20px;width:140px;height:${property === "opacity" ? 200 : 100}px;overflow:auto${back === "0s" && gone === away ? ";animation:ouro-test-countdown 60s linear" : ""}">${space}${property === "opacity" ? card("h") : ""}${card("i", top)}</div><style>@keyframes ouro-test-countdown { to { --left: 0 } }</style>`)).toEqual(found);
+        removeEventListener("scroll", slide);
+      }
+      // Two that fade back at different times are each read once they show, so the first's round doesn't settle the second.
+      const stagger = () => {
+        for (const [id, back] of [["h", "100ms"], ["i", "1200ms"]] as const) {
+          const popup = root.querySelector<HTMLElement>(`#${id}`)!.parentElement!;
+          popup.style.transition = scrollY > 10 ? "none" : `opacity 0s ${back}`;
+          popup.style.opacity = scrollY > 10 ? "0" : "1";
+          if (scrollY > 10) popup.querySelector<HTMLElement>("[hidden]")?.removeAttribute("hidden");
+        }
+      };
+      addEventListener("scroll", stagger);
+      const faded = (id: string, left: number) => `<div style="position:fixed;left:${left}px;top:20px">${card(id, leak.replace("<div", "<div hidden"))}</div>`;
+      expect(await scan(`${below}${faded("h", 130)}${faded("i", 260)}`)).toEqual(["div#h", "div#i"]);
+      // So is one whose fill is a child's.
+      const filled = faded("i", 260).replace("background:#eef4fa;", "");
+      expect(await scan(`${below}${faded("h", 130)}${filled}`)).toEqual(["div#h", "div#i"]);
+      removeEventListener("scroll", stagger);
+      // A bar that is hidden after a scroll is settled in the round before it. Its own shots, the only ones that start at it, never match.
+      let turns = 0;
+      const hide = () => { if (scrollY > 10) root.classList.add("scrolled"); };
+      addEventListener("scroll", hide);
+      captured = ({ x }) => {
+        const surface = root.querySelector<HTMLElement>("#b")!;
+        const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
+        if (root.classList.contains("scrolled") && x > 110 && !masked) root.classList.toggle("showing", ++turns % 2 === 1);
+      };
+      expect(await scan(`${below}<div id="b" style="position:fixed;left:200px;top:20px;width:100px;height:60px;background:#07c8;${shape}">${leak}</div><style>.scrolled:not(.showing) #b { opacity: 0 } :not(.showing) > #b > div { visibility: hidden }</style>`)).toEqual([]);
+      expect(turns).toBeGreaterThan(1);
+      root.classList.remove("scrolled", "showing");
+      captured = () => { };
+      removeEventListener("scroll", hide);
+      // One that won't hold still before or after the page's own order, and is off the window in its turn, doesn't fail the scan.
+      let shots = 0;
+      addEventListener("scroll", follow);
+      captured = () => {
+        const surface = root.querySelector<HTMLElement>("#i")!;
+        const masked = surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo");
+        (surface.firstElementChild as HTMLElement).style.visibility = scrollY === 0 && !masked && ++shots % 2 ? "hidden" : "visible";
+      };
+      for (const glass of ["", "backdrop-filter:blur(4px)"]) {
+        shots = 0;
+        expect(await scan(`${below}<div id="popup" style="position:fixed;left:200px;top:20px"><div id="i" style="position:relative;width:100px;height:60px;background:#eef4fa80;${shape};${glass}">${leak}</div></div>`)).toEqual([]);
+        expect(shots).toBeGreaterThan(4);
+      }
+      captured = () => { };
+      removeEventListener("scroll", follow);
+      // A bar that appears once the page has scrolled.
+      const appear = () => { root.querySelector<HTMLElement>("#late")!.style.display = scrollY > 10 ? "block" : "none"; };
+      addEventListener("scroll", appear);
+      try {
+        expect(await scan(`<div id="late" style="display:none;position:fixed;inset:0 0 auto;${bar}"></div>${space}${card("a", leak)}${space}`)).toEqual(["div#a"]);
+      } finally {
+        removeEventListener("scroll", appear);
+      }
+      // Only the end of a strip that starts inside the card is under the bar.
+      expect(await scan(`<div style="position:fixed;z-index:9;inset:0 0 auto;height:32px;background:#fff"></div>${space}${card("a", '<div style="position:absolute;left:10px;top:-10px;width:6px;height:70px;background:#f40"></div>')}${space}`)).toEqual(["div#a"]);
+      // A leak found in a shared round is looked at again where it can be seen, though another surface moved the page between.
+      expect(await scan(`<div style="position:fixed;inset:auto 0 0;${bar}"></div>${space}${card("a")}<div style="position:relative;width:100px;margin-top:20px">${card("c")}<span style="position:absolute;right:-4px;top:-4px;width:12px;height:12px;background:#07c"></span></div><div style="height:${innerHeight - 372}px"></div>${card("b", leak)}${space}`)).toContain("div#b");
+    }
   } finally {
     state.__ouroPaintCapture = capture;
     scrollTo(0, 0);

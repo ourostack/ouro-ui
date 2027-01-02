@@ -1,1 +1,2 @@
 - Fixed: Ouro check's `squircle-paint` rule no longer reports a rounded focus ring, or a count pill on an icon beside the surface, as paint outside a corner. A square ring or a square count is still reported.
+- Fixed: Ouro check [reads a covered surface again after later surfaces uncover it](https://github.com/ourostack/ouro-ui/blob/main/test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::reads a covered surface again when a later surface's capture removes its cover)").
