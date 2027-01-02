@@ -1,0 +1,15 @@
+{
+  "repository": "ourostack/ouro-ui-core",
+  "coreTag": "v1.18.42",
+  "note": "Copied from the published core release's dist/hx files, byte for byte. Never edit them: take a new release and update this file.",
+  "files": {
+    "test/fixtures/action-reports/ouro-action-reports.mts": {
+      "from": "dist/hx/ouro-action-reports.mts",
+      "sha256": "20edd395ba6b7a8e097996041e336af80305beb283896e0e24f75f281344701f"
+    },
+    "test/fixtures/action-reports/action-reports.cases.json": {
+      "from": "dist/hx/action-reports.cases.json",
+      "sha256": "fff703367e57c55c4ac6814f1970c0d19629ed40dec57ca95941a2bfbdb59568"
+    }
+  }
+}

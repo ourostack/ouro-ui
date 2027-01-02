@@ -24,11 +24,9 @@ export default function AndroidHome(): JSX.Element {
         description={
           <div className="grid gap-3">
             <p>
-              {claim("26 components in Jetpack Compose, and AppFunctions for agents, from the same declaration.", {
+              {claim("Core's components in Jetpack Compose, and AppFunctions for agents, from the same declaration.", {
                 source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" },
                 verify: [
-                  { count: "site/src/platforms/kits.json#android.components", is: 26 },
-                  { testExists: "site/src/platforms/platforms.test.tsx::platform pages > every component the Android page counts is a composable in the parity matrix" },
                   { fileLine: "site/src/platforms/kits.json", pattern: "AppFunctions for agents, both from ouro-ui-core's one defineAction declaration" },
                 ],
               })}{" "}
@@ -36,9 +34,9 @@ export default function AndroidHome(): JSX.Element {
               They&rsquo;re composables, so they sit in your own screens beside anything you write yourself.
             </p>
             <p className="apple-fine">
-              {claim("Release 0.26.0, from Maven Central.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.26.0" },
-                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.26.0" },
+              {claim("Release 0.34.0, from Maven Central.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-android/releases/tag/v0.34.0" },
+                verify: { equals: "site/src/platforms/kits.json#android.release", is: "0.34.0" },
               })}
             </p>
           </div>
@@ -147,11 +145,11 @@ export default function AndroidHome(): JSX.Element {
       <Container className="apple-soon">
         <p className="site-eyebrow">Where it stands</p>
         <p className="apple-soon-line">
-          {claim("Ouro UI for Android 0.26.0 has 26 components, AppFunctions with the person's yes built in, and agent cards drawn natively.", {
+          {claim("Ouro UI for Android 0.34.0 has core's components, AppFunctions with the person's yes built in, and agent cards drawn natively.", {
             source: { spec: "https://github.com/ourostack/ouro-ui-android/blob/1f47ebe626806473f8c2c971d3e91da32b641dc5/README.md" },
             verify: [
-              { equals: "site/src/platforms/kits.json#android.release", is: "0.26.0" },
-              { count: "site/src/platforms/kits.json#android.components", is: 26 },
+              { equals: "site/src/platforms/kits.json#android.release", is: "0.34.0" },
+              { fileLine: "docs/platforms/parity.md", pattern: "`OuroComposedSurface`" },
             ],
           })}{" "}
           <a className="apple-inline-link" href={href("/hx/#coverage")}>

@@ -45,7 +45,7 @@ const elsewhere = [
   // What is swept: a component's change sweeps its stories, and what they share waits for the daily run.
   /^registry\/ouro\/(components\/ouro\/.+|lib\/ouro\/[^/]+)$/,
   // vitest.config.ts loads these for every project: reports, shards, coverage and timing. None changes what a page shows.
-  /^scripts\/(control-matrix|motion-reporter|vitest-shards|shared-instrumenter|headroom-reporter|stall-reporter|quarantine-reporter)\.mts$/,
+  /^scripts\/(control-matrix|motion-reporter|vitest-shards|shared-instrumenter|headroom-reporter|stall-reporter|quarantine-reporter|unused-controls-reporter)\.mts$/,
   /^(scripts\/quarantined-files\.mjs|test\/warm-stories\.ts|site\/scripts\/proof\.mts)$/,
   // How long each story takes, which only says how the stories are dealt out to the slices.
   /^test\/story-costs\.json$/,

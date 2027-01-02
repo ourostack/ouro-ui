@@ -192,7 +192,7 @@ test("every script test file the runner finds runs in exactly one scripts shard,
   const found = scriptTestFiles();
   const cli = (...args) => spawnSync(process.execPath, [join(root, "scripts/shard.mjs"), ...args], { cwd: root, encoding: "utf8" }).stdout.trim().split("\n");
   const shards = (kind, count) => Array.from({ length: count }, (_, index) => cli(kind, `${index + 1}/${count}`)).flat();
-  const ran = [...shards("scripts", 3), ...shards("scripts-browser", 4)];
+  const ran = [...shards("scripts", 3), ...shards("scripts-browser", 6)];
   // Sorted and compared whole, so a file in two shards, or a file no shard runs, fails. The files that run as their own jobs are the only ones left out.
   assert.deepEqual([...ran, ...ownJobs].sort(), found);
 });

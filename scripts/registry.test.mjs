@@ -467,7 +467,7 @@ test("every registry file ships in exactly one item, except the repository's own
   assert.equal(itemForFile("registry/ouro/lib/ouro/cn.ts"), "lib-cn");
   assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-screen.mts"), null);
   assert.equal(itemForFile("registry/ouro/lib/ouro/ouro-composed.mts"), null);
-  for (const file of ["app-host-core.ts", "app-host-model.ts", "app-host-model.test.ts"]) assert.equal(itemForFile(`registry/ouro/lib/ouro/${file}`), null);
+  for (const file of ["app-host-core.ts", "app-host-model.ts", "app-host-model.test.ts", "app-host-brain.ts", "app-host-brain.test.ts", "app-host-browser.ts", "app-host-browser.test.ts", "app-host-device.ts", "app-host-device.test.ts", "app-host-runtime.ts", "app-host-runtime.test.ts"]) assert.equal(itemForFile(`registry/ouro/lib/ouro/${file}`), null);
   assert.deepEqual(item("lib-a2ui-core").files.map((file) => file.path), ["registry/ouro/lib/ouro/a2ui-core.ts"]);
   assert.ok(registry.items.every((entry) => (entry.files ?? []).every((file) => !file.path.endsWith("/ouro-screen.mts") && !file.path.endsWith("/ouro-composed.mts"))));
   assert.equal(itemForFile("registry/ouro/lib/ouro/env.d.ts"), "lib-env");
@@ -667,7 +667,7 @@ test("each item has a one-line description and a docs message with its docs URL"
   assert.match(item("heading").docs, /import \{ Heading \} from "@\/components\/ouro\/text\/heading"/);
   // ouro-base is the one item an app adds by hand, once; the helpers come with what imports them.
   assert.match(item("ouro-base").description, /^Add it once per app, before your first component; no component installs it, /);
-  for (const name of libs.filter((each) => !["lib-ouro-provider", "lib-claims", "lib-fragment-focus-script", "lib-live-facts"].includes(each))) assert.match(item(name).description, /^Installed with the components that import it; you don't need to add it\. /, name);
+  for (const name of libs.filter((each) => !["lib-ouro-provider", "lib-claims", "lib-fragment-focus-script", "lib-live-facts", "lib-early-input"].includes(each))) assert.match(item(name).description, /^Installed with the components that import it; you don't need to add it\. /, name);
   // OuroProvider is imported only by the app, so its description says when to add it by name.
   assert.doesNotMatch(item("lib-ouro-provider").description, /you don't need to add it/);
   assert.match(item("lib-ouro-provider").description, /add it by name/);
@@ -677,6 +677,8 @@ test("each item has a one-line description and a docs message with its docs URL"
   assert.match(item("lib-fragment-focus-script").description, /^fragmentFocusScript\(\), .* No component imports it; add it by name\. /);
   // settleHtml goes in an app's Worker, build or page, and no component imports it.
   assert.match(item("lib-live-facts").description, /^settleHtml\(\), .* No component imports it; add it by name\. /);
+  // Early input goes in an app's page shell, and no component imports it.
+  assert.match(item("lib-early-input").description, /^earlyInputScript\(\), .* No component imports it; add it by name\. /);
   assert.match(item("ouro-testing").description, /^Installed with every -tests item; you don't need to add it\. /);
   assert.match(item("sheet-tests").docs, /https:\/\/ui\.ouroboros\.bot\/docs\/testing\.md$/);
   for (const name of components) {
