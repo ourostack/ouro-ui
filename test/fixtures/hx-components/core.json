@@ -87,6 +87,14 @@
       "from": "dist/hx/components/reaction-bar.spec.json",
       "sha256": "8d8e55860739573c82ff8c608d56fd9f16b4da0be6673cc843a72a23828aa8d2"
     },
+    "test/fixtures/hx-components/reaction-ring.spec.json": {
+      "from": "dist/hx/components/reaction-ring.spec.json",
+      "sha256": "b01680f4abe30a9b657c4ce5cade5552c41a9d7f517c8eacb26053dd248b2f47"
+    },
+    "test/fixtures/hx-components/reaction.spec.json": {
+      "from": "dist/hx/components/reaction.spec.json",
+      "sha256": "dcc703bdda1b50bf727e0206e0e3e1cf2b33c4480afdb31da1ae328df3f1f7e2"
+    },
     "test/fixtures/hx-components/reorderable.spec.json": {
       "from": "dist/hx/components/reorderable.spec.json",
       "sha256": "2c63855e2be258b094e95be5e984ebeb95bfada6489e5d097cc8a165b25b9039"
