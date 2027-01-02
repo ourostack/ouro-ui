@@ -639,7 +639,9 @@ Components:
 `progress`,
 `queue-dock`,
 `radio-group`,
+`reaction`,
 `reaction-bar`,
+`reaction-ring`,
 `read-receipt`,
 `relative-time`,
 `reorderable`,
@@ -904,6 +906,8 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ColorSchemeToggle** — The dark mode control: it switches the app between light, dark and the system's scheme, and keeps the choice. [Docs](docs/ColorSchemeToggle.md)
 - **CopyButton** — A button that puts a piece of text on the clipboard: an API key, a link, a command. [Docs](docs/CopyButton.md)
 - **copyText** — Puts text on the clipboard: through the Clipboard API, or a text selection where the page may not use it (plain http, an older browser). [Docs](docs/copyText.md)
+- **Reaction** — An emoji button that reports whether it is the person's reaction. [Docs](docs/Reaction.md)
+- **ReactionRing** — A button that opens reactions around decorative content, or in a scrolling panel when space is short. [Docs](docs/ReactionRing.md)
 - **share** — Shares a link through the system's share sheet, or copies it where there is none, and says which happened. [Docs](docs/share.md)
 - **ShareButton** — A button that shares a link: through the system's share sheet where there is one (phones, Safari), and by copying it where there is not, when it says "Link copied" for two seconds and screen readers hear it once. [Docs](docs/ShareButton.md)
 - **ThemePicker** — The look chooser: each look's name in its own heading face and ink, on its own paper, ending in one flat square of its primary, so the name is the specimen. [Docs](docs/ThemePicker.md)

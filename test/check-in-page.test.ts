@@ -988,6 +988,16 @@ describe("findOverlaps", () => {
     expect(scrollY).toBe(0);
   });
 
+  it("passes text scrolled under a sticky bar whose solid fill is on a box in it, and finds text under one with no solid fill", () => {
+    const bar = (fill: string, text: string) => `
+      <section style="position:relative">
+        <div style="position:sticky;top:0;z-index:1"><div style="${fill}"><h2 style="margin:0;font-size:16px;line-height:20px">${text}</h2></div></div>
+        <p style="margin:-20px 0 0;line-height:20px">Scrolled under it</p>
+      </section>`;
+    render(bar("background:white", "Solid") + bar("background:rgba(255,255,255,0.5)", "See-through") + bar("", "No fill"));
+    expect(findOverlaps().map((issue) => issue.element)).toEqual(['h2 "See-through" × p "Scrolled under it"', 'h2 "No fill" × p "Scrolled under it"']);
+  });
+
   it("leaves out the part of a picture a clipping box cuts away, and a label on an opaque backing of its own, but not one on a see-through backing", async () => {
     const url = await picture(100, 100);
     render(`
