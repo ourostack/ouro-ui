@@ -1,0 +1,1 @@
+- Fixed: the claims lint again skips the task prompt a Copilot cloud agent quotes in its pull request. GitHub stopped writing the marker that ended it, so the check failed on the prompt's own sentences.

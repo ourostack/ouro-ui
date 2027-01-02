@@ -20,7 +20,10 @@
 // its gate reads runner speed, so a slow runner can fail it with the change sound, and a re-run of
 // it alone is cheaper than a pull request run cancelled for it. Nor, on pull requests, does a job
 // whose runner was too slow for Ouro check to judge its pages (isUnjudged), or whose runner GitHub lost
-// (isRunnerLost). A run whose LAST job has finished
+// (isRunnerLost). A failed mutation shard on a pull request counts only once the MUTATION job has
+// finished too: each shard names other mutants no test fails on, and that job keeps what every shard
+// found for the next push, so a run cancelled at the first one showed one shard's gaps, kept nothing
+// and took another run for the next shard's. A run whose LAST job has finished
 // is left alone: nothing is left to free. It never fails: a failed call is a warning and the next
 // read tries again, and it gives up at SWEEP_DEADLINE_MS, under its job's time limit. It calls gh
 // with fixed arguments, never through a shell.
@@ -59,6 +62,8 @@ export const LAST = "ci-budget";
 export const TOLERATED = ["plan", "fresh-main"];
 /** Jobs that a slow runner can fail with the change sound on a pull request: their failure is left to a re-run of that job, not a cancelled run. */
 export const RERUN_ALONE = ["latency"];
+/** The job that runs once every mutation shard has finished, and keeps their results for the pull request's next push. */
+export const MUTATION = "mutation";
 /** Failure-level annotation messages GitHub emits only when an external runner shutdown or lost connection aborts a job (#6131). */
 export const RUNNER_SHUTDOWN = /^(?:The operation was canceled\.|The runner has received a shutdown signal\.|The runner has lost communication with the server\.)/;
 /**
@@ -177,8 +182,8 @@ export function hasLiveQuarantine(entries, nowMs = Date.now()) {
  * from the jobs API): leave the run ("done", LAST has finished, so a failure would free nothing),
  * cancel the run (a counted job failed and finished), or wait. On `pull_request`, RERUN_ALONE jobs
  * (`latency`) and jobs whose runner was too slow for Ouro check to judge (isUnjudged) or was lost
- * (isRunnerLost), with the gates that repeat them, are left for a rerun; on `merge_group`, a failed check evicts the queue entry
- * anyway, so they cancel too.
+ * (isRunnerLost), with the gates that repeat them, are left for a rerun, and a mutation shard waits
+ * for MUTATION; on `merge_group`, a failed check evicts the queue entry anyway, so they cancel too.
  * @returns {{ kind: "done" } | { kind: "cancel", failed: string[] } | { kind: "wait" }}
  */
 export function decide(jobs, attempt, { event = "pull_request" } = {}) {
@@ -193,9 +198,11 @@ export function decide(jobs, attempt, { event = "pull_request" } = {}) {
     left.push(...gates);
     for (const gate of gates) names.add(gate.name).add(idOf(gate.name));
   }
+  const shardsReport = event === "pull_request" && !current.some((job) => job.name === MUTATION && job.status === "completed");
   const failed = current.filter(
     (job) =>
       !left.includes(job) &&
+      !(shardsReport && idOf(job.name) === "mutation-shard") &&
       !TOLERATED.includes(job.name) &&
       !rerunAlone.includes(job.name.replace(/ \(\d+\/\d+\)$/, "")) &&
       !isRunnerShutdown(job) &&

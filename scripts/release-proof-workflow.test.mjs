@@ -198,11 +198,14 @@ test("the proven job clears its own release commit for the tag once the evidence
   // Another edit to main's package.json, its pin unchanged, is no newer main.
   const edited = proven({ after: (f) => onMain(f, (mover) => write(mover, "package.json", `${JSON.stringify({ name: "ouro-ui", description: "moved", ouro: { latestRelease: "v1.0.0" } }, null, 2)}\n`)) });
   assert.equal(edited.status, 0, edited.stdout + edited.stderr);
+  // Nor are its workflows: the release branch holds the ones the tag carries (#7950).
+  const workflows = proven({ after: (f) => onMain(f, (mover) => write(mover, ".github/workflows/ci.yml", "ci: moved\n")) });
+  assert.equal(workflows.status, 0, workflows.stdout + workflows.stderr);
   assert.equal(ok.env, `CANDIDATE_PASSED=${ok.f.release}\nPROVEN=true\n`);
   assert.match(readFileSync(join(ok.temp, "proof.md"), "utf8"), /`v1\.0\.0` showed the recorded incompatibility again, and `v9\.9\.9` \(`\w{40}`\) passed the whole install from GitHub as candidate/);
 });
 
-test("the proven job clears nothing when the proof did not finish, its evidence is short of the record, or GitHub moved: the branches, the pin, main's workflows, pin or record", () => {
+test("the proven job clears nothing when the proof did not finish, its evidence is short of the record, or GitHub moved: the branches, the pin, main's pin or record", () => {
   const cases = [
     [{ env: { PROVE_RESULT: "failure" } }, /did not run to the end \(failure\)/],
     [{ env: { PROVE_RESULT: "cancelled" } }, /did not run to the end \(cancelled\)/],
@@ -213,18 +216,6 @@ test("the proven job clears nothing when the proof did not finish, its evidence 
     [{ candidate: { "base-ui": "1.9.0\n" } }, /@base-ui\/react 1\.9\.0, not 1\.10\.0/],
     [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.main}:refs/heads/release/v9.9.9`) }, /release\/v9\.9\.9 no longer names/],
     [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.release}:refs/heads/${CANDIDATE}`) }, new RegExp(`${CANDIDATE} no longer names`)],
-    [
-      {
-        after: (f) => {
-          const mover = join(f.dir, "mover");
-          git(f.dir, "clone", "-q", pathToFileURL(f.origin).href, mover);
-          write(mover, ".github/workflows/ci.yml", "ci: moved\n");
-          git(mover, "commit", "-qam", "main moves its workflows");
-          git(mover, "push", "-q", "origin", "main");
-        },
-      },
-      /main's workflows moved past/,
-    ],
     [{ after: (f) => git(f.work, "push", "-q", "--force", "origin", `${f.main}:refs/tags/v1.0.0`) }, /v1\.0\.0 names \w{40} now, not \w{40}, the commit whose install failed/],
     [{ after: (f) => git(f.work, "push", "-q", "origin", ":refs/tags/v1.0.0") }, /v1\.0\.0 names nothing now/],
     [{ after: (f) => onMain(f, (mover) => write(mover, "package.json", `${JSON.stringify({ ouro: { latestRelease: "v1.0.1" } })}\n`)) }, /main pins v1\.0\.1 now, not v1\.0\.0/],
@@ -236,9 +227,8 @@ test("the proven job clears nothing when the proof did not finish, its evidence 
     assert.notEqual(refused.status, 0, String(problem));
     assert.match(refused.stdout + refused.stderr, problem);
     assert.doesNotMatch(refused.env, /PROVEN=true|CANDIDATE_PASSED/);
-    // Only a newer main hands the release on (the handoff job): its workflows, its pin or its record moved. Every other
-    // refusal does not.
-    assert.equal(refused.output, /main's workflows moved past|main pins|not the record/.test(String(problem)) ? "superseded=true\n" : "", String(problem));
+    // Only a newer main hands the release on (the handoff job): its pin or its record moved. Every other refusal does not.
+    assert.equal(refused.output, /main pins|not the record/.test(String(problem)) ? "superseded=true\n" : "", String(problem));
   }
 });
 
@@ -400,7 +390,6 @@ test("pages, docs-pin, attest and finish wait for the release to be published by
     "normal success, proof skipped": [normal, { prove: false, proven: false, pages: true, "docs-pin": true, attest: true }],
     "recovery published": [{ release: out("success", { new: "true", published: "false", proving: "true" }), prove: out("success"), proven: out("success", { published: "true" }) }, { prove: true, proven: true, pages: true, "docs-pin": true, attest: true }],
     "proof failed": [{ release: out("success", { new: "true", published: "false", proving: "true" }), prove: out("failure"), proven: out("failure", { published: "false" }) }, { prove: true, proven: true, pages: false, "docs-pin": false, attest: false }],
-    superseded: [{ release: out("success", { new: "false", published: "false", proving: "false" }), prove: out("skipped"), proven: out("skipped") }, { prove: false, proven: false, pages: false, "docs-pin": false, attest: false }],
     "already released": [{ release: out("success", { new: "false", published: "false", proving: "false" }), prove: out("skipped"), proven: out("skipped") }, { prove: false, proven: false, pages: false, "docs-pin": false, attest: false }],
     "release failed before its tag": [{ release: out("failure", { new: "true", published: "false", proving: "false" }), prove: out("skipped"), proven: out("skipped") }, { prove: false, proven: false, pages: false, "docs-pin": false, attest: false }],
   };
@@ -581,17 +570,17 @@ test("finish reports only what this run did, and gives a command only for a stat
 test("the handoff starts Release auto only after a verified newer commit superseded this one and cleanup finished", () => {
   const out = (result, outputs) => ({ result, outputs });
   const proving = (proven) => ({ release: out("success", { new: "true", proving: "true", main_sha: "m" }), prove: out("success"), proven });
-  assert.equal(starts("handoff", { release: out("success", { new: "false", superseded: "true" }), prove: out("skipped"), proven: out("skipped") }), true, "superseded before the push");
+  assert.equal(starts("handoff", { release: out("success", { new: "true", published: "true" }), prove: out("skipped"), proven: out("skipped") }), false, "a release with no proof to run");
   assert.equal(starts("handoff", proving(out("failure", { superseded: "true", cleaned: "true" }))), true, "superseded while the proof ran");
   assert.equal(starts("handoff", proving(out("failure", { superseded: "true", cleaned: "false" }))), false, "a cleanup that failed");
   assert.equal(starts("handoff", proving(out("failure", { superseded: "", cleaned: "true" }))), false, "an ordinary failure");
   assert.equal(starts("handoff", proving(out("success", { published: "true", cleaned: "false" }))), false, "a release");
   assert.equal(starts("handoff", proving(out("cancelled", { superseded: "true", cleaned: "true" })), true), false, "a cancellation");
-  assert.equal(starts("handoff", { release: out("failure", { new: "true", superseded: "true" }), prove: out("skipped"), proven: out("skipped") }), false, "a release job that failed");
+  assert.equal(starts("handoff", { release: out("failure", { new: "true" }), prove: out("skipped"), proven: out("skipped") }), false, "a release job that failed");
   const block = release.split(/^ {2}handoff:\n/m)[1].split(/^ {2}[\w-]+:\n/m)[0];
   assert.match(block, /^ {4}permissions:\n {6}actions: write # [^\n]+\n {6}contents: read # [^\n]+\n {4}timeout/m);
   assert.doesNotMatch(release.split(/^ {2}prove:\n/m)[1].split(/^ {2}pages:\n/m)[0], /actions: write|workflow run/, "prove and proven start no workflow");
-  // The step checks main's workflows itself before it starts anything.
+  // The step checks main's pin and record itself before it starts anything.
   const start = stepRun("handoff", "Start Release auto, once main has moved past the commit");
   const bin = scratchDir("ouro-release-handoff-gh-");
   writeFileSync(join(bin, "gh"), `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${join(bin, "calls.log")}"\n`);
@@ -621,10 +610,6 @@ test("the handoff starts Release auto only after a verified newer commit superse
   const pin = fixture();
   onMain(pin, (mover) => write(mover, "package.json", `${JSON.stringify({ ouro: { latestRelease: "v1.0.1" } })}\n`));
   starts_(pin, {}, "its pin \\(v1\\.0\\.0 to v1\\.0\\.1\\)");
-  // Without a recorded incompatibility, only main's workflows count.
-  const pinOnly = fixture();
-  onMain(pinOnly, (mover) => write(mover, "package.json", `${JSON.stringify({ ouro: { latestRelease: "v1.0.1" } })}\n`));
-  stays(pinOnly, { PIN: "" }, "a pin move with no recorded incompatibility");
   const record = fixture();
   onMain(record, (mover) => write(mover, ".github/release-pin-incompatibility.json", "{}\n"));
   starts_(record, {}, "its incompatibility record");
@@ -633,10 +618,10 @@ test("the handoff starts Release auto only after a verified newer commit superse
   starts_(removed, {}, "its incompatibility record");
   const workflows = fixture();
   onMain(workflows, (mover) => write(mover, ".github/workflows/ci.yml", "ci: moved\n"));
-  starts_(workflows, { PIN: "" }, "its workflows");
+  stays(workflows, {}, "main's workflows");
   // A read that fails starts nothing.
   const unread = fixture();
-  onMain(unread, (mover) => write(mover, ".github/workflows/ci.yml", "ci: moved\n"));
+  onMain(unread, (mover) => write(mover, ".github/release-pin-incompatibility.json", "{}\n"));
   git(unread.work, "remote", "set-url", "origin", pathToFileURL(join(unread.dir, "missing.git")).href);
   const failed = handoff(unread);
   assert.notEqual(failed.status, 0);
