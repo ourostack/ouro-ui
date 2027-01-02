@@ -1,7 +1,8 @@
 import { createElement, type ComponentProps } from "react";
 import { expectTypeOf } from "vitest";
-import { OuroApp, useRefusedEvent, type OuroAppFallback, type OuroAppProps } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
+import { OuroApp, type OuroAppFallback, type OuroAppProps } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
 import type { Brain } from "@/registry/ouro/lib/ouro/app-host-brain";
+import { useRefusedEvent } from "@/registry/ouro/lib/ouro/use-refused-event";
 
 declare const brain: Brain;
 const worker = () => new Worker("/groceries.js");

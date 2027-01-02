@@ -1,8 +1,9 @@
 type AnyObject = Record<string, unknown>;
 type Timestamp = number | bigint;
-const INT64_MIN = -(1n << 63n);
-const INT64_MAX = (1n << 63n) - 1n;
-const TAKEOVER_LIMIT_MS = 2_000n;
+// Called, because an app that targets less than ES2020, as Next's do, can't compile `1n`.
+const INT64_MIN = -(BigInt(1) << BigInt(63));
+const INT64_MAX = (BigInt(1) << BigInt(63)) - BigInt(1);
+const TAKEOVER_LIMIT_MS = BigInt(2_000);
 type HostMessage = AnyObject & { type: string; now?: Timestamp };
 type InboxEntry = { id: string; value: unknown; tries?: number };
 type StartMessage = HostMessage & { type: "start"; capabilities: string[]; link: string | null };
@@ -243,11 +244,11 @@ const takeoverIsDue = (host: AppHostModel, now: Timestamp): boolean => {
   if (host.takeoverAskedAt === null) return false;
   const waited = asBigInt(now) - asBigInt(host.takeoverAskedAt);
   // A clock that was set back can't say how long the other tab has waited.
-  return waited >= TAKEOVER_LIMIT_MS || waited < 0n;
+  return waited >= TAKEOVER_LIMIT_MS || waited < BigInt(0);
 };
 
 const minutePassed = (host: AppHostModel, now: Timestamp): boolean =>
-  host.startedAt !== null && asBigInt(now) - asBigInt(host.startedAt) >= 60_000n;
+  host.startedAt !== null && asBigInt(now) - asBigInt(host.startedAt) >= BigInt(60_000);
 
 function askLock(host: AppHostModel, effects: Effect[]): void {
   if (host.lock === "released") {

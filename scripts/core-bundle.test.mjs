@@ -75,6 +75,11 @@ test("appHostModule puts core's imports first, read from a2ui-core, then the ban
   assert.throws(() => appHostModule("export const x = 1;\n", ""), /no longer imports/);
 });
 
+test("appHostModule calls BigInt where core writes one short, which an app that targets less than ES2020 can't compile", () => {
+  const source = 'import { a } from "../composed/ouro-screen.mts";\n\n// 1n stays here.\nexport const MAX = (1n << 63n) - 1_000n;\nexport const text = "2n";\n';
+  assert.match(appHostModule(source, "// Banner."), /\/\/ 1n stays here\.\nexport const MAX = \(BigInt\(1\) << BigInt\(63\)\) - BigInt\(1_000\);\nexport const text = "2n";\n$/);
+});
+
 test("the reference host imports web's copy of the protocol, and the protocol may not import the reference's modules", async () => {
   const source = 'import { V } from "./app-host.mts";\nimport { isObj } from "./composed.mts";\nimport { S } from "./screen.mts";\n\nexport const all = [V, isObj, S];\n';
   const core = { repository: "o/core", coreTag: "v1", note: "", files: { [APP_HOST_REFERENCE.path]: { from: APP_HOST_REFERENCE.from, sha256: "" } } };

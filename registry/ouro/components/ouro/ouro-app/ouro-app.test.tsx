@@ -2,13 +2,14 @@ import { StrictMode, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cdp, server, userEvent } from "vitest/browser";
-import { OuroApp, useRefusedEvent, type OuroAppOwnProps } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
+import { OuroApp, type OuroAppOwnProps } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
 import type { OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import type { ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import type { Brain } from "@/registry/ouro/lib/ouro/app-host-brain";
 import { JobFailure } from "@/registry/ouro/lib/ouro/app-host-browser";
 import type { Message, NormalReply } from "@/registry/ouro/lib/ouro/app-host-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { useRefusedEvent } from "@/registry/ouro/lib/ouro/use-refused-event";
 
 const node = (id: string, component: string, props: ComposedNode["props"] = {}, children: ComposedNode[] = []): ComposedNode => ({ id, component, props, children });
 const stack = (...children: ComposedNode[]) => node("root", "Stack", {}, children);

@@ -158,10 +158,12 @@ test("the source graph follows runtime imports but not type-only imports", () =>
     'import { type F } from "./possibly-side-effectful";',
     "import {\n  e,\n  f,\n} from '@/registry/e';",
     'const g = lazy(() => import("./g"));',
+    'const worker = () => new Worker(new URL("./w.ts", import.meta.url), { type: "module" });',
+    'const link = new URL("./not-a-file", location.href);',
     'const text = \'import "./not-a-module"\';',
     '// import "./not-a-comment"',
   ].join("\n");
-  assert.deepEqual(specifiers(source).sort(), ["./a", "./c.css", "./d", "./g", "./possibly-side-effectful", "@/registry/e"]);
+  assert.deepEqual(specifiers(source).sort(), ["./a", "./c.css", "./d", "./g", "./possibly-side-effectful", "./w.ts", "@/registry/e"]);
 });
 
 test("glob imports find a typed loader's single path and an array of paths", () => {

@@ -3,9 +3,10 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { ConfirmDialog } from "@/registry/ouro/components/ouro/dialog/confirm-dialog";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
-import { OuroApp, useRefusedEvent } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
+import { OuroApp } from "@/registry/ouro/components/ouro/ouro-app/ouro-app";
 import type { OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
+import { useRefusedEvent } from "@/registry/ouro/lib/ouro/use-refused-event";
 
 const parts = {
   "App.AddItem": {

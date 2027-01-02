@@ -1170,9 +1170,9 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
         ? <Row key={key} {...at} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
         : <Stack key={key} {...at} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
-      return <Heading key={key} {...at} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
+      return <Heading key={key} data-slot="ouro-screen-heading" {...at} aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
-      return <Text key={key} {...at} data-slot="ouro-screen-text" aria-label={label} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
+      return <Text key={key} data-slot="ouro-screen-text" {...at} aria-label={label} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
     case "Image":
       return <AspectRatio key={key} {...at} ratio={aspects[String(p.aspect ?? "landscape")]!}><img src={p.url as string} alt={label ?? p.description as string} /></AspectRatio>;
     case "Badge":
@@ -1180,7 +1180,7 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     case "List": {
       const items = (p.items as string[]).map((item, index) => <li key={index}>{item}</li>);
       const listClass = "m-0 grid gap-1 ps-5 text-base text-foreground marker:text-muted-foreground";
-      return p.ordered ? <ol key={key} {...at} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-decimal")}>{items}</ol> : <ul key={key} {...at} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-disc")}>{items}</ul>;
+      return p.ordered ? <ol key={key} data-slot="ouro-screen-list" {...at} aria-label={label} className={cn(listClass, "list-decimal")}>{items}</ol> : <ul key={key} data-slot="ouro-screen-list" {...at} aria-label={label} className={cn(listClass, "list-disc")}>{items}</ul>;
     }
     case "DescriptionList":
       return <DescriptionList key={key} {...at} aria-label={label} items={(p.items as { term: string; detail: string }[]).map((item) => ({ term: item.term, details: item.detail }))} />;

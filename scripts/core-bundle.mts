@@ -85,7 +85,8 @@ const REFERENCE_IMPORTS: Record<string, string> = { "app-host.mts": "@/registry/
 
 /**
  * One of core's app-host modules: its imports first, read from web's copies (`from`) instead of core's own files, then the
- * banner, then the rest as core wrote it. Throws when it imports a file `from` does not name.
+ * banner, then the rest as core wrote it, with `BigInt(1)` for `1n`: an app that targets less than ES2020, as Next's do,
+ * can't compile the short form. Throws when it imports a file `from` does not name.
  */
 export function appHostModule(source: string, banner: string, from: Record<string, string> = APP_HOST_IMPORTS): string {
   const file = ts.createSourceFile("ouro-app-host.mts", source, ts.ScriptKind.TS);
@@ -98,7 +99,18 @@ export function appHostModule(source: string, banner: string, from: Record<strin
     return source.slice(statement.getStart(), statement.getEnd()).replace(specifier.text, here);
   });
   const rest = [...imports].reverse().reduce((text, statement) => text.slice(0, statement.getStart()) + text.slice(statement.getEnd() + 1), source);
-  return `${lines.join("\n")}\n\n${banner}\n\n${rest.replace(/\n{3,}/g, "\n\n")}`;
+  return `${lines.join("\n")}\n\n${banner}\n\n${calledBigInts(rest).replace(/\n{3,}/g, "\n\n")}`;
+}
+
+function calledBigInts(source: string): string {
+  const found: ts.Node[] = [];
+  const file = ts.createSourceFile("ouro-app-host.mts", source, ts.ScriptKind.TS);
+  const visit = (node: ts.Node) => {
+    if (node.kind === ts.SyntaxKind.BigIntLiteral) found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found.reverse().reduce((text, node) => `${text.slice(0, node.getStart(file))}BigInt(${text.slice(node.getStart(file), node.getEnd() - 1)})${text.slice(node.getEnd())}`, source);
 }
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -123,7 +135,7 @@ export const A2UI_MODULES = ["src/composed.mts", "src/mcp-app.mts", "src/a2ui.mt
 
 const appHostBanner = (repository: string, tag: string, from: string) =>
   [
-    `// Vendored from ${repository} ${tag}: ${from}, with its imports read from web's copies by scripts/core-bundle.mts.`,
+    `// Vendored from ${repository} ${tag}: ${from}, with its imports read from web's copies and its BigInts called, by scripts/core-bundle.mts.`,
     "// Never edit it: run `node scripts/core-bundle.mts --update <tag>`.",
   ].join("\n");
 

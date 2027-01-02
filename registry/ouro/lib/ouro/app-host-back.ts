@@ -1,7 +1,8 @@
+const KEY = "ouroApp";
+
 /** Where the page stands in the tab's history: on the app's own entry, or on the one added after it. */
 type Place = "base" | "guard";
 
-const KEY = "ouroApp";
 /**
  * A browser answers a move within a few frames. One that goes nowhere, such as past the end, gets no answer.
  *

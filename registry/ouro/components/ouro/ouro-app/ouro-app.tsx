@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Empty } from "@/registry/ouro/components/ouro/empty/empty";
 import { AppBack } from "@/registry/ouro/lib/ouro/app-host-back";
@@ -20,6 +20,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { reachable, tabbable } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
+import { RefusedEvents, type Listeners, type Refused } from "@/registry/ouro/lib/ouro/use-refused-event";
 
 /** The words on OuroApp's own pages, for apps in other languages. */
 export interface OuroAppLabels {
@@ -136,32 +137,6 @@ const words = {
 } satisfies Record<keyof OuroAppLabels, string>;
 
 const inWords = (labels: OuroAppLabels | undefined, word: keyof OuroAppLabels): string => labels?.[word] ?? words[word];
-
-type Refused = { id: string; event: string };
-type Listeners = Set<(refused: Refused) => void>;
-const RefusedEvents = createContext<Listeners | null>(null);
-
-/**
- * Tells a part of `OuroApp` that an event it sent was refused, so the app never acted on it: the screen had changed, or
- * the app stopped. A part that empties its field as it sends puts the words back here.
- *
- * Use a job's own failure in the shared code instead for work that began and failed.
- *
- * @claim "an event it sent was refused" registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-app/ouro-app.test.tsx::OuroApp keeps focus where a person is > tells a part that what it sent was refused)
- * @group App setup
- * @example
- * useRefusedEvent(node.id, () => setText(sent.current));
- */
-export function useRefusedEvent(id: string, onRefused: (event: string) => void): void {
-  const listeners = useContext(RefusedEvents);
-  const latest = useRef(onRefused);
-  useLayoutEffect(() => { latest.current = onRefused; });
-  useEffect(() => {
-    const hear = (refused: Refused) => { if (refused.id === id) latest.current(refused.event); };
-    listeners?.add(hear);
-    return () => { listeners?.delete(hear); };
-  }, [id, listeners]);
-}
 
 /**
  * When each app's last host has let go of its storage, so the next one doesn't find the app open in its own tab.

@@ -38,8 +38,7 @@ it("adds, deletes with a confirm question, saves, and opens again as it was", as
   await expect.element(page.getByRole("textbox", { name: "Something to buy" })).toHaveValue("");
 
   await userEvent.click(page.getByRole("button", { name: "Delete Orzo" }));
-  await expect.element(page.getByRole("alertdialog", { name: "Delete Orzo?" })).toBeVisible();
-  await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+  await userEvent.click(page.getByRole("alertdialog", { name: "Delete Orzo?" }).getByRole("button", { name: "Cancel" }));
   await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Delete Orzo");
   expect(items()).toHaveLength(4);
 
@@ -59,7 +58,7 @@ it("closes the question with the browser's back, and stays on the page", async (
   history.pushState({ page: "groceries" }, "");
   await open();
   await userEvent.click(page.getByRole("button", { name: "Delete Lemons" }));
-  await expect.element(page.getByRole("alertdialog")).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
   history.back();
   await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull();
   expect(items()).toContain("Lemons");
