@@ -247,7 +247,7 @@ test("a branch that adds a component merges cleanly with one that times every ot
     writeFileSync(join(dir, name), format(value));
     return join(dir, name);
   };
-  for (const name of ["a-new-part", "menu-new-part"]) {
+  for (const name of ["a-new-part", "menu-new-part", "zz-new-part"]) {
     const merged = spawnSync("git", ["merge-file", "-p", file("ours", adds(name)(baseline)), file("base", baseline), file("theirs", sweepsAgain(baseline))], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     assert.equal(merged.status, 0, `adding ${name} conflicts`);
     assert.equal(merged.stdout, format(adds(name)(sweepsAgain(baseline))));
