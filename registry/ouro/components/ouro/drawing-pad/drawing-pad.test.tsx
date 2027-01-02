@@ -224,6 +224,7 @@ describe("DrawingPad", () => {
     await mount(<DrawingPad label="Draw" defaultDrawing={line} />);
     await pointer("pointerdown", 0.2, 0.2);
     await press("Undo");
+    expect(count()).toBe("1 line");
     await pointer("pointerup", 0.2, 0.2);
     expect(count()).toBe("1 line");
     await pointer("pointerdown", 0.2, 0.2);
@@ -527,6 +528,10 @@ describe("DrawingPad picture", () => {
 
   it("measures only the ink that is on the paper", () => {
     expect(inkBox([])).toBeUndefined();
+    // Both round ends are on the paper.
+    const whole = inkBox([{ color: "#000000", points: [{ x: 0.2, y: 0.5 }, { x: 0.8, y: 0.5 }] }])!;
+    expect(whole.left).toBeCloseTo(0.175, 3);
+    expect(whole.right).toBeCloseTo(0.825, 3);
     // Out through the right edge at a slant: the paper's corner stays empty.
     const box = inkBox([{ color: "#000000", points: [{ x: 0.9, y: 0.5 }, { x: 1.9, y: 1.5 }] }])!;
     expect(box.right).toBe(1);

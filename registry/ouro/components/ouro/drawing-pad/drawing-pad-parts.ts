@@ -160,14 +160,12 @@ function paintLines(canvas: HTMLCanvasElement, lines: readonly DrawingLine[]): v
 /** The outline of the ink between `a` and `b`, with its round ends. */
 function outline(a: DrawingPoint, b: DrawingPoint): DrawingPoint[] {
   const along = Math.atan2(b.y - a.y, b.x - a.x);
-  const points: DrawingPoint[] = [];
-  for (const [end, turn] of [[a, Math.PI / 2], [b, -Math.PI / 2]] as const) {
-    for (let step = 0; step <= ROUND; step++) {
+  return ([[a, Math.PI / 2], [b, -Math.PI / 2]] as const).flatMap(([end, turn]) =>
+    Array.from({ length: ROUND + 1 }, (_, step) => {
       const angle = along + turn + (Math.PI * step) / ROUND;
-      points.push({ x: end.x + RADIUS * Math.cos(angle), y: end.y + RADIUS * Math.sin(angle) });
-    }
-  }
-  return points;
+      return { x: end.x + RADIUS * Math.cos(angle), y: end.y + RADIUS * Math.sin(angle) };
+    }),
+  );
 }
 
 /** The part of a convex shape on the paper: the paper's edges cut it in turn (Sutherland–Hodgman). */
