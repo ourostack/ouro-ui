@@ -82,7 +82,7 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
   const measure = useCallback(() => {
     const button = trigger.current!;
     const rect = button.getBoundingClientRect();
-    const size = Math.max(16, parseFloat(getComputedStyle(button).fontSize) || 16);
+    const size = Math.max(16, parseFloat(getComputedStyle(button).fontSize));
     const disc = 14 * size;
     const gap = size / 2;
     const width = document.documentElement.clientWidth;
