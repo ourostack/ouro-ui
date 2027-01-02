@@ -56,7 +56,7 @@ const named = (host: Element, name: string) => host.querySelector<HTMLElement>(`
 describe("Item with a fill", () => {
   it.each([["#4eac63", green, black], ["#51554d", slate, white]])("draws its words, symbols and lines in black or white, whatever their tone", async (fill, under, on) => {
     const { host, item } = await render(
-      <Item fill={fill} title="Maya" description="6 minutes ago" chevron onSelect={() => {}}
+      <Item fill={fill} title="Maya" description="6 minutes ago" onSelect={() => {}}
         content={<><Badge variant="outline" tone="success" data-testid="badge">Quiet</Badge><Button variant="plain" tone="destructive" data-testid="plain">Hide</Button></>}
         actions={<Button variant="outline" data-testid="outline">Reply</Button>} />,
     );
@@ -216,7 +216,7 @@ describe("Item with a fill", () => {
 
   it("runs under a swiped row's actions button, which takes the words' colour", async () => {
     const { host, item } = await render(
-      <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}><Item fill="#51554d" title="Maya" onSelect={() => {}} actions={<Button size="sm" data-testid="act">React</Button>} /></SwipeActions>,
+      <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onClick: () => {} }]}><Item fill="#51554d" title="Maya" onSelect={() => {}} actions={<Button size="sm" data-testid="act">React</Button>} /></SwipeActions>,
     );
     const menu = host.querySelector('[data-ouro-swipe-actions-menu] button')!;
     expect(item.getBoundingClientRect().width).toBe(480);
@@ -277,7 +277,7 @@ describe("Item with a fill", () => {
     const { host } = await render(
       <ItemGroup variant="divided">
         <Item title="A" />
-        <SwipeActions label="B" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}><Item title="B" content={inside} /></SwipeActions>
+        <SwipeActions label="B" trailing={[{ label: "Delete", tone: "destructive", onClick: () => {} }]}><Item title="B" content={inside} /></SwipeActions>
         <Item title="C" />
       </ItemGroup>,
     );
@@ -301,7 +301,7 @@ describe("Item with a fill", () => {
   it("fills its cell in a group with columns when it can be swiped", async () => {
     const { host } = await render(
       <ItemGroup columns={2}>
-        <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}><Item fill="#4eac63" title="Maya" /></SwipeActions>
+        <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onClick: () => {} }]}><Item fill="#4eac63" title="Maya" /></SwipeActions>
         <Item title="Leo" description="Two lines" content={<p>And a third</p>} />
       </ItemGroup>,
     );
@@ -352,7 +352,7 @@ describe("Item with a fill", () => {
 
   it("keeps its actions button over its end when a row on it holds another colour", async () => {
     const { host } = await render(
-      <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}>
+      <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onClick: () => {} }]}>
         <Item fill="#4eac63" title="Maya" content={<Item title="Leo" content={<Item fill="#51554d" title="Ana" />} />} />
       </SwipeActions>,
     );
@@ -365,7 +365,7 @@ describe("Item with a fill", () => {
     const { host } = await render(
       <ItemGroup variant="divided">
         <Item title="A" />
-        <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onAction: () => {} }]}>
+        <SwipeActions label="Maya" trailing={[{ label: "Delete", tone: "destructive", onClick: () => {} }]}>
           <div><div className="contents"><Item fill="#4eac63" title="Maya" data-testid="row" content={<Item fill="#51554d" title="Ana" data-testid="on-row" />} /></div></div>
         </SwipeActions>
         <Item title="C" />
