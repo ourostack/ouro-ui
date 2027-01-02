@@ -1615,6 +1615,7 @@
     "registry/ouro/e2e/ouro/date-picker.spec.ts": 26246,
     "registry/ouro/e2e/ouro/description-list.spec.ts": 3408,
     "registry/ouro/e2e/ouro/dialog.spec.ts": 18471,
+    "registry/ouro/e2e/ouro/drawing-pad.spec.ts": 13695,
     "registry/ouro/e2e/ouro/edit-sheet.spec.ts": 36268,
     "registry/ouro/e2e/ouro/emoji-picker.spec.ts": 30736,
     "registry/ouro/e2e/ouro/emoji.spec.ts": 19149,
