@@ -1329,6 +1329,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       };
       let showNested: (() => void) | undefined;
       let found: { corner: number; x: number; y: number } | null = null;
+      let measuredRect: DOMRect | undefined;
       const seen = new Set<number>();
       // Only the page's own order can fail the scan: a read before or after it may meet a surface still arriving, and leaves it at that.
       const unstable = () => inTurn ? new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`) : surfaceDetached;
@@ -1354,6 +1355,7 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
               checkConnected();
             }
             const r = el.getBoundingClientRect();
+            measuredRect = r;
             if (shown(el)) {
               for (const [corner, [x, y]] of ([[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]] as const).entries()) {
                 if (x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight) seen.add(corner);
@@ -2097,6 +2099,22 @@ async function findSquirclePaint(options: PaintSlice = {}): Promise<PageIssue[]>
       showNested?.();
       decoded.clear();
     }
+      const before = measuredRect;
+      if (el.isConnected && before) {
+        const now = el.getBoundingClientRect();
+        const shape = geometry(el);
+        // Loading an image can resize its box and clamp its corners differently during the comparison.
+        const changed = (["x", "y", "width", "height"] as const).some((key) => now[key] !== before[key]) ||
+          !shape || shape.width !== initial.width || shape.height !== initial.height ||
+          shape.corners.some((corner, index) => corner.x !== initial.corners[index]!.x || corner.y !== initial.corners[index]!.y);
+        if (changed) {
+          if (position >= lateFrom) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+          prepared.clear();
+          done[position] = 1;
+          readAgain(el);
+          continue;
+        }
+      }
       done[position] = 1;
       if (inTurn && seen.size < 4) readAgain(el);
       // One reported before is still read in its turn, since a later one can need its scroll.
