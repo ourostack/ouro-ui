@@ -1,11 +1,23 @@
 name: Chromium floor smoke
-# Runs on pull requests, in the merge queue and on main, and skips inside the job when a change reaches none of its paths. Builds the real app.css
+# Runs in the merge queue and on main, where it skips inside the job when a change reaches none of its paths, and on a pull request only when its change does. Builds the real app.css
 # (ouro-base plus squircleCorners()) and loads it in the pinned, independent Chrome for Testing
 # Chromium (docs/guides/browser-support.md's documented floor), so a parse stop mid-sheet on the oldest
 # supported Chromium fails this job even when CI's main Chromium (the playwright devDependency) is newer.
 # scripts/chromium-floor-smoke.mjs has the test; contributing/ci.md's gate conventions apply.
 on:
+  # The paths the job's own check names: a pull request that reaches none of them starts no machine. The queue has no such filter.
   pull_request:
+    paths:
+      - scripts/chromium-floor-smoke.mjs
+      - scripts/chromium-launch.mjs
+      - scripts/download-newest-artifacts.mjs
+      - scripts/scratch.mjs
+      - registry/ouro/lib/ouro/squircle-corners.ts
+      - registry/ouro/theme/**
+      - app.css
+      - package.json
+      - pnpm-lock.yaml
+      - .github/workflows/chromium-floor-smoke.yml
   merge_group:
   push:
     branches: [main]
