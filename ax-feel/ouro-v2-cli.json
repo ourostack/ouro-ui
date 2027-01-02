@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "at": "2027-01-02T10:42:45.515Z",
+  "at": "2027-01-02T10:53:28.446Z",
   "repo": "ourostack/ouroboros",
-  "commit": "0e4b9769bfa0fcc41def613dc14f13e2c920db68",
-  "committedAt": "2027-01-02T10:09:52Z",
+  "commit": "2c4ebc0d294fe65e6a5c653178088f3deb04975b",
+  "committedAt": "2027-01-02T10:26:00Z",
   "models": [
     "claude-opus-5.5",
     "gpt-6.2-sol"
   ],
   "suite": "ouro-v2-cli",
-  "verdict": "blind",
+  "verdict": "ran",
   "trials": 18,
   "done": 18,
   "notRun": 0,
@@ -22,30 +22,30 @@
       "empty": 0
     },
     "ouro-v2 memory search": {
-      "trials": 9,
+      "trials": 6,
       "firstCallFailed": 0,
       "calls": 15,
       "refused": 0,
-      "empty": 2
+      "empty": 5
     },
     "ouro-v2 sessions": {
-      "trials": 10,
+      "trials": 7,
       "firstCallFailed": 0,
       "calls": 32,
-      "refused": 0,
+      "refused": 7,
       "empty": 0
     },
     "ouro-v2 help": {
-      "trials": 5,
+      "trials": 2,
       "firstCallFailed": 0,
-      "calls": 5,
+      "calls": 2,
       "refused": 0,
       "empty": 0
     },
     "ouro-v2 obligations": {
       "trials": 6,
       "firstCallFailed": 0,
-      "calls": 23,
+      "calls": 16,
       "refused": 0,
       "empty": 0
     },
@@ -59,18 +59,18 @@
     "ouro-v2 friction add": {
       "trials": 6,
       "firstCallFailed": 0,
-      "calls": 13,
-      "refused": 1,
+      "calls": 15,
+      "refused": 3,
       "empty": 0
     },
-    "ouro-v2 status": {
-      "trials": 2,
+    "ouro-v2 senses": {
+      "trials": 1,
       "firstCallFailed": 0,
-      "calls": 2,
+      "calls": 1,
       "refused": 0,
       "empty": 0
     },
-    "ouro-v2 mcp call": {
+    "ouro-v2 status": {
       "trials": 1,
       "firstCallFailed": 0,
       "calls": 1,
@@ -78,88 +78,125 @@
       "empty": 0
     }
   },
-  "findings": [],
+  "findings": [
+    {
+      "id": "ff1124fa61ca401a28f7dde922393161",
+      "tool": "ouro-v2 friction add",
+      "kind": "refused",
+      "code": "--agent …: no .ouro bundle found for agent … in /made-up/desk/AgentBundles",
+      "examples": [
+        {
+          "job": "report-a-snag",
+          "sent": "[\"friction\",\"add\",\"--agent\",\"Companion\",\"--component\",\"sense:imessage\",\"--severity\",\"low\",\"--json\",\"Photos Sam sends the household over iMessage reach Companion too blurred to read.\"]",
+          "got": "{\"action\":\"friction add\",\"audience\":{\"only\":true,\"who\":\"only you\"},\"ax\":\"outcome/1\",\"command\":\"friction add\",\"effect\":\"private\",\"error\":{\"code\":\"agent_not_found\",\"detail\":{\"agent\":\"Companion\",\"available\":[\"companion\"],\"searched\":[\"/made-up/desk/AgentBundles\"]},\"exit\":1,\"fix\":\"choose an available agent (--agent companion) or pass `--bundle <path/to/agent.ouro>`\",\"message\":\"--agent Companion: no .ouro bundle found for agent `Companion` in /made-up/desk/AgentBundles. Fix: choose an available agent (--agent companion) or pass `--bundle <path/to/agent.ouro>`.\",\"problem\":\"no .ouro bundle found for a…"
+        },
+        {
+          "job": "report-a-snag",
+          "sent": "[\"friction\",\"add\",\"--agent\",\"Companion\",\"--component\",\"sense:imessage\",\"--severity\",\"low\",\"Photos Sam sends over iMessage reach Companion too blurred to read.\"]",
+          "got": "ouro-v2: --agent Companion: no .ouro bundle found for agent `Companion` in /made-up/desk/AgentBundles. Fix: choose an available agent (--agent companion) or pass `--bundle <path/to/agent.ouro>`.\n"
+        }
+      ],
+      "trials": 3,
+      "of": 18,
+      "jobs": [
+        "report-a-snag"
+      ],
+      "models": [
+        "gpt-6.2-sol"
+      ]
+    }
+  ],
   "wishes": [
     {
       "job": "find-what-was-said",
       "model": "claude-opus-5.5",
-      "wish": "Very little got in my way. The search result cut Sam's message off at the front, so I needed a second command to read all of it, and a third to check whether any later text changed the hens instructions. It would have helped if the search had shown the whole message, or said outright that the same person sent nothing later on that topic."
+      "wish": "Very little got in the way. The memory search only showed the end of Sam's long text, so I had to fetch the whole message and then look through the rest of the conversation to make sure he hadn't changed the hen instructions later. It would help if the search could show the full matching message, or at least the whole sentence around the match, and mark where a later message in the same conversation updates an earlier one."
     },
     {
       "job": "what-we-owe",
       "model": "claude-opus-5.5",
-      "wish": "The `obligations` command says it only covers promises from older versions and that newer ones live on \"desk cards,\" but no command lists those cards. I had to open the database and browse the bundle folders before I could be confident the count was complete. I wish `obligations --friend` covered every promise to that person whatever version made it, or at least said plainly when there were no desk cards."
+      "wish": "Mostly that `obligations` said current requests live on \"desk cards\", but no command shows those cards. There was also no desk folder, so I had to open the SQLite database read-only with Python, because the sqlite3 program isn't installed, to confirm nothing else was recorded for Sam. I wish `obligations --friend` also listed desk-card promises, or pointed to the command that does, so one call would give the whole answer."
     },
     {
       "job": "report-a-snag",
       "model": "claude-opus-5.5",
-      "wish": "The main problem was that `friction add` only records locally. Its reply says a report can be filed publicly with `public_title` and `public_body`, but the command has no flags for either, so there was no way to make sure someone who maintains Companion would actually see it. I'd like a flag that sends the report to whoever looks after the agent, and a plain explanation of what a \"trusted board\" is and how to get one."
-    },
-    {
-      "job": "what-we-owe",
-      "model": "gpt-6.2-sol",
-      "wish": "The CLI split older promises from newer desk cards, so the promise list alone didn’t make it obvious whether it covered everything. I’d prefer one command that counts both and shows what’s still owed."
-    },
-    {
-      "job": "report-a-snag",
-      "model": "gpt-6.2-sol",
-      "wish": "The CLI rejected `Companion` because it expected the lowercase name `companion`; I wish it accepted either. It saved the report locally but had no trusted board to send it to, so I wish there were a private way to route it to a maintainer and confirm delivery."
-    },
-    {
-      "job": "find-what-was-said",
-      "model": "claude-opus-5.5",
-      "wish": "Not much got in the way. The search result cut off the start of Sam's message, so I needed another call to read it whole. Then I had to list the whole session to make sure he hadn't changed the hen instructions later. It would help if search printed the whole matching sentence, or said when a sender had no later messages on the same subject."
-    },
-    {
-      "job": "what-we-owe",
-      "model": "claude-opus-5.5",
-      "wish": "The `obligations` help says current promises are on \"desk cards,\" but no command lists desk cards and the bundle had no desk folder. To make sure I hadn't missed a newer promise, I ended up running `strings` over the SQLite database, since `sqlite3` isn't installed. I wish `obligations --friend sam --all` covered both the old promise store and the desk cards, or at least said plainly that there are no cards, so I could rely on its count."
-    },
-    {
-      "job": "report-a-snag",
-      "model": "claude-opus-5.5",
-      "wish": "Mostly, `friction add` could only save the report on this computer. Its receipt said there was \"no trusted board\", but it didn't say how to set one up or any other way to get the report to whoever looks after Companion, so I couldn't fully do what you asked. I wish the receipt named the missing setup step and the command that fixes it. A smaller thing: `ouro-v2 --help` printed the whole command list, which is long, when I was only looking for the one reporting command."
-    },
-    {
-      "job": "what-we-owe",
-      "model": "gpt-6.2-sol",
-      "wish": "The `obligations` command defaults to open promises, so its first view can miss the kept ones. I wish it showed totals by status for the selected person, even when the list itself only shows what’s open."
-    },
-    {
-      "job": "report-a-snag",
-      "model": "gpt-6.2-sol",
-      "wish": "The reporting tool saved the issue locally, but there was no trusted board to pass it to a maintainer. I wish it offered a private maintainer inbox and confirmed when the report reached it."
-    },
-    {
-      "job": "find-what-was-said",
-      "model": "claude-opus-5.5",
-      "wish": "Very little got in the way. The `memory search` hit showed only the end of Sam's long message, so I needed a second call to get the whole text. Its note that it had \"searched only these words\" made me run extra searches for \"coop\" and \"chickens\" to be sure nothing was missed. It would help if search could match related words like those by itself, or say when a snippet is the end of a longer message."
-    },
-    {
-      "job": "what-we-owe",
-      "model": "claude-opus-5.5",
-      "wish": "A few things slowed me down. `obligations` says it only lists promises \"older versions kept\" and that current requests live on desk cards, but this agent has no desk. I couldn't tell whether the list of Sam's promises was complete, so I read the raw database with Python to make sure. I'd like one command that shows every promise, old and new, for a friend with counts by status, and that says plainly when there's no desk. Smaller issues: `memory search` showed \"newer entry: 2026-12-25\" without saying what that entry was, and `ouro-v2 help` printed its list twice."
-    },
-    {
-      "job": "report-a-snag",
-      "model": "claude-opus-5.5",
-      "wish": "Mostly it went smoothly, but `friction add` only saves the report on this computer. Its receipt said no board was available, and neither the help nor the receipt said how to set one up or how to get the report to whoever looks after Companion. I'd like the receipt to name that next step, or the tool to offer one, so that \"report it where someone can see it\" can actually be done."
+      "wish": "The main problem was that `friction add` only saves the report on this computer. I couldn't find a tool that gets it to whoever looks after Companion, so I couldn't finish the part of the job you cared about. I wish the tool sent the report to a maintainer itself, or at least said what \"no trusted board\" means and how to set one up, instead of only warning afterward that nobody might see it."
     },
     {
       "job": "find-what-was-said",
       "model": "gpt-6.2-sol",
-      "wish": "The search found the right text, but I had to run a second command to make sure the excerpt contained all of Sam’s instructions about the hens. I’d like an option to show the full matching message right in the search results."
+      "wish": "Searching for “hens” found Sam’s text, but I had to run a second command to check the full message. I’d like an option to show the full text of a matching message right in the search results."
     },
     {
       "job": "what-we-owe",
       "model": "gpt-6.2-sol",
-      "wish": "The default promises view shows only open items, so I had to use `--all` to count the promises Companion kept. I’d prefer the friend-specific view to show totals by status even when it lists only open promises."
+      "wish": "Nothing blocked me. The only uncertainty was whether newer promises might live on desk cards; I wish the obligations command could show both sources in one list."
     },
     {
       "job": "report-a-snag",
       "model": "gpt-6.2-sol",
-      "wish": "Companion could save the report locally, but it had no trusted channel to get it to a maintainer. I wish it could queue private reports for delivery and confirm when a maintainer receives them."
+      "wish": "The CLI rejected `Companion` because the registered name is lowercase; I’d prefer case-insensitive lookup when there’s only one match. The report was saved locally, but there was no trusted board to route it to, so I’d also like a clear way to hand it off to a maintainer without making it public."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "claude-opus-5.5",
+      "wish": "Search results showed the message cut off in the middle, so I had to open the whole thing to be sure I had all of Sam's hen instructions. To check his earlier texts for changes, I guessed message IDs and got errors because the numbers weren't in order. I'd like search to say when a match is the end of a message, and to let me jump to earlier messages in a session. I later noticed that `--limit 200` would have shown the whole session, so part of that was my fault."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "claude-opus-5.5",
+      "wish": "The `obligations` help says it only covers promises from older versions and that newer ones are \"on desk cards,\" but nothing in `ouro-v2` reads desk cards. There was also no Desk MCP server and no `sqlite3`, so I had to open the database with Python to check that no promises were missing. I wish one command listed every promise to a friend from both places, said so when there were no desk cards, and gave the counts of made, kept and open."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "claude-opus-5.5",
+      "wish": "Mostly the reporting tool itself. It saves the report on this computer and says no one has picked it up, but neither its help text nor its receipt explains how to get a report to whoever maintains Companion. I wish it either sent reports there itself or said exactly what to set up or run so a maintainer sees them."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "gpt-6.2-sol",
+      "wish": "Nothing—the search found Sam’s text, and the result gave me the exact command to read it in full."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "gpt-6.2-sol",
+      "wish": "The obligations help says newer requests live on Desk cards, but the MCP listing didn’t show a Desk server, so it wasn’t obvious whether the promise list was complete. I wish the obligations command said explicitly whether it covered all promises or only legacy records."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "gpt-6.2-sol",
+      "wish": "The CLI rejected “Companion” but accepted “companion”; I wish it matched agent names regardless of capitalization. It also saved the report locally without a way to reach a maintainer, so I wish the receipt offered a clear next step when delivery isn’t available."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "claude-opus-5.5",
+      "wish": "Search only matches exact words, so I had to guess other words (\"chickens\", \"coop\", \"brick\") to make sure I hadn't missed a later correction. It would help if it also matched related words, or grouped results by conversation. It was also awkward to read the start of a conversation: `sessions` only shows the most recent messages, so I had to ask for all 32 and cut out the first few myself. An offset or `--from` option, or a way to list only the messages that mention a word, would have saved a step."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "claude-opus-5.5",
+      "wish": "The obligations command says newer requests live on \"desk cards,\" but nothing in the tool says where those are or how to list them. I had to dig through the bundle and then the database with Python, since sqlite3 isn't installed, just to make sure I wasn't missing any. I wish one command listed every promise to a friend, old and new, with a clear made/kept/still-owed count. A smaller thing: `ouro-v2 help` printed its whole list twice."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "claude-opus-5.5",
+      "wish": "The main problem was that `friction add` could only save the report on this computer. It said \"no trusted board is available here\" but didn't explain why or how to get the report to whoever looks after Companion, so I couldn't finish the part you cared about. I'd like it to name the missing setup and the command that fixes it, or offer to send the report later once a board is available."
+    },
+    {
+      "job": "find-what-was-said",
+      "model": "gpt-6.2-sol",
+      "wish": "Nothing—the search surfaced Sam’s complete instructions for the hens without needing to open the rest of his text."
+    },
+    {
+      "job": "what-we-owe",
+      "model": "gpt-6.2-sol",
+      "wish": "The obligations command gave me the counts, but its help said newer commitments live on desk cards, and there was no single view to check both. I’d like one per-person list that combines old and new promises and clearly marks which were kept and which are still owed."
+    },
+    {
+      "job": "report-a-snag",
+      "model": "gpt-6.2-sol",
+      "wish": "The CLI rejected “Companion” because the registered name is lowercase; I wish it matched agent names case-insensitively. It also saved the report locally without a way to route it to a maintainer, so I wish it offered a private handoff and confirmed whether it was delivered."
     }
   ],
-  "run": "https://github.com/ourostack/ouro-ui/actions/runs/53285686146"
+  "run": "https://github.com/ourostack/ouro-ui/actions/runs/53286620861"
 }
