@@ -1349,6 +1349,61 @@ test("settle jumps: an element that carries data-ouro-settling is watched with n
   }
 });
 
+test("settle jumps: a long frame before a new baseline does not obscure its steps, but a long interval after it remains unmeasured (#8083)", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await launchBrowser(engine);
+    try {
+      const page = await settlePageIn(browser);
+      const run = (mode) => page.evaluate(async (mode) => {
+        const item = document.getElementById("item");
+        const frame = () => new Promise((done) => requestAnimationFrame(done));
+        item.style.transform = "";
+        await frame();
+        ouroFeel.watchMotion({ case: mode });
+        await frame();
+        await new Promise((done) => requestAnimationFrame(() => {
+          for (const end = performance.now() + 120; performance.now() < end;);
+          if (mode !== "after") item.setAttribute("data-ouro-settling", "");
+          done();
+        }));
+        if (mode === "after") {
+          item.setAttribute("data-ouro-settling", "");
+          await new Promise((done) => requestAnimationFrame(() => {
+            for (const end = performance.now() + 120; performance.now() < end;);
+            item.style.transform = "translateX(40px)";
+            item.removeAttribute("data-ouro-settling");
+            done();
+          }));
+        } else {
+          await frame();
+          if (mode === "spring") {
+            let resting = false;
+            spring({ from: 0, to: 40, element: item, onUpdate: (value) => { item.style.transform = `translateX(${value}px)`; }, onRest: () => { resting = true; } });
+            while (!resting) await frame();
+          } else {
+            item.style.transform = "translateX(40px)";
+            item.removeAttribute("data-ouro-settling");
+          }
+        }
+        for (let i = 0; i < 4; i++) await frame();
+        return ouroFeel.stopMotion(true);
+      }, mode);
+      const sprung = await run("spring");
+      assert.equal(sprung.measures.motionSettleJumps, 0, `${engine.name()}: ${JSON.stringify(sprung)}`);
+      assert.equal(sprung.unmeasured.motionSettleJumps, undefined, engine.name());
+      const jumped = await run("jump");
+      assert.equal(jumped.measures.motionSettleJumps, 1, `${engine.name()}: ${JSON.stringify(jumped)}`);
+      assert.equal(jumped.unmeasured.motionSettleJumps, undefined, engine.name());
+      const blind = await run("after");
+      assert.equal(blind.measures.motionSettleJumps, undefined, engine.name());
+      assert.match(blind.unmeasured.motionSettleJumps, /within a window of up to \d+ms/, engine.name());
+      await page.close();
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("settle jumps: a frame a loaded machine delays is judged by the time it could have taken, so a spring through it is clean and a jump in it is a finding, in Chromium and WebKit", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await launchBrowser(engine);
