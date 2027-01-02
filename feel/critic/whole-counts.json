@@ -1,0 +1,42 @@
+{
+  "about": "How many runs of five reported each fault with the fresh reader's final wording, counted on January 2, 2027 with claude-opus-5.6. Each count is for the named fault only; otherReports lists what else the same runs marked. The reader was told only the app's name and purpose. The real card is one from an app for friends, whose title hid what it asked; its control is the same screens with only that title reworded. The real recipe is a published one as it was before its missing pecans were added, rebuilt by taking them out of the page again; its control is the page as it is now. The made-up ones are in fixtures/whole-cases.",
+  "titleGaveTheWrongIdea": {
+    "realRiddle": 5,
+    "realReworded": 0,
+    "madeUpRiddle": 5,
+    "madeUpPlain": 0
+  },
+  "doesNotAgree": {
+    "realMissingIngredient": 5,
+    "realComplete": 0,
+    "madeUpMissingIngredient": 5,
+    "madeUpComplete": 0
+  },
+  "ordinaryScreens": {
+    "about": "Eight screens of the same app for friends. Before, nine saved reports listed 71 lines the reader took a second look at, most of them deliberate jokes nobody would change, so a second look alone is not reported as a fault.",
+    "secondLooksInNineRunsBefore": 71
+  },
+  "otherReports": {
+    "about": "Per run, titles and buttons marked as giving the wrong idea, counting those that also stopped the reader, and lines that don't agree. On the ordinary screens the one line was \"8 drops this week\" beside 30 in all and a 30-day streak, which can't all be right. The complete real recipe's were a button saying Fork, a heading saying Cooks, a link saying See all the components and once a heading saying Cook mode. The reworded real card's were other lines on the same screens.",
+    "ordinaryScreens": {
+      "titles": [4, 2, 2, 3, 2],
+      "doesNotAgree": [1, 1, 1, 1, 1]
+    },
+    "realComplete": {
+      "titles": [3, 3, 3, 4, 3],
+      "doesNotAgree": [0, 0, 0, 0, 0]
+    },
+    "realReworded": {
+      "titles": [1, 1, 3, 2, 2],
+      "doesNotAgree": [0, 0, 0, 0, 0]
+    },
+    "madeUpPlain": {
+      "titles": [0, 0, 0, 0, 0],
+      "doesNotAgree": [0, 0, 0, 0, 0]
+    },
+    "madeUpComplete": {
+      "titles": [0, 0, 0, 0, 0],
+      "doesNotAgree": [0, 0, 0, 0, 0]
+    }
+  }
+}
