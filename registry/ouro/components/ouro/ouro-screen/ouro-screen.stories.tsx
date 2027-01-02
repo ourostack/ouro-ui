@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -83,15 +83,45 @@ const settings = node("settings", "Screen.Page", { title: "Settings" }, [
   node("share", "Screen.Button", { label: "Share", variant: "soft" }),
 ]);
 
-/** The page at twice the browser's text size, as somebody who needs it sets it. */
-function LargestText({ tree }: { tree: ComposedNode }) {
+const welcomeCatalog = screenCatalog({
+  "App.Hand": { description: "A waving hand.", namedBy: "label", props: { label: { description: "What it shows.", required: true, type: { kind: "string" } } } },
+});
+const welcomeParts = { "App.Hand": ({ node: { props } }: OuroScreenPartProps) => <span role="img" aria-label={String(props.label)} style={{ fontSize: "4rem", lineHeight: 1 }}>👋</span> };
+
+function welcome(words: { title: string; hand: string; question: string; change: string; later: string; most: string; minute: string }) {
+  return node("welcome", "Screen.Page", { title: words.title }, [
+    node("intro", "Screen.Centered", {}, [
+      node("hand", "App.Hand", { label: words.hand }),
+      node("question", "Heading", { text: words.question, level: 2 }),
+      node("change", "Text", { text: words.change }),
+      node("later", "Screen.Button", { label: words.later, variant: "plain" }),
+    ]),
+    node("card", "Card", {}, [node("most", "Text", { text: words.most })]),
+    node("minute", "Text", { text: words.minute, tone: "muted" }),
+  ]);
+}
+
+const welcomeEnglish = welcome({ title: "Welcome", hand: "A waving hand", question: "How would you like to be reminded to cook dinner?", change: "You can change this later in Settings.", later: "Not now", most: "Most people like the evening.", minute: "It takes a minute." });
+const welcomeArabic = welcome({ title: "أهلاً بك", hand: "يد تلوّح", question: "كيف تحب أن نذكرك بتحضير العشاء كل يوم في البيت؟", change: "يمكنك تغيير هذا لاحقاً.", later: "ليس الآن", most: "معظم الناس يفضلون المساء.", minute: "يستغرق الأمر دقيقة." });
+
+/** A welcome page at a phone's width, where its title needs two lines. */
+function Welcome({ tree }: { tree: ComposedNode }) {
+  return <div style={{ maxWidth: 390 }}><OuroScreen catalog={welcomeCatalog} tree={tree} components={welcomeParts} onEvent={() => tree} onProblems={() => {}} /></div>;
+}
+
+/** What it holds at twice the browser's text size, as somebody who needs it sets it. */
+function AtLargestText({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const { style } = document.documentElement;
     const before = style.fontSize;
     style.fontSize = "200%";
     return () => { style.fontSize = before; };
   }, []);
-  return <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+  return children;
+}
+
+function LargestText({ tree }: { tree: ComposedNode }) {
+  return <AtLargestText><OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} /></AtLargestText>;
 }
 
 const meta = {
@@ -138,4 +168,22 @@ export const PageLargestText: Story = {
 export const PageOwnColorLargestText: Story = {
   render: () => <LargestText tree={visits(3, { title: "Notifications and sounds", fill: "#6b3f1d", layout: "edge" })} />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color-largest-text" } },
+};
+
+/** A welcome page with its picture, title and words in the middle. The card and the line under them start where they always do. */
+export const Centered: Story = {
+  render: () => <Welcome tree={welcomeEnglish} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-centered" } },
+};
+
+/** The same page at the largest text size: more lines, all of them whole and in the middle. */
+export const CenteredLargestText: Story = {
+  render: () => <AtLargestText><Welcome tree={welcomeEnglish} /></AtLargestText>,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-centered-largest-text" } },
+};
+
+/** The same page in Arabic, which is read from the right. */
+export const CenteredArabic: Story = {
+  render: () => <div dir="rtl" lang="ar"><Welcome tree={welcomeArabic} /></div>,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-centered-arabic" } },
 };

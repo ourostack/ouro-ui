@@ -40,6 +40,7 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import avatarSpec from "./fixtures/hx-components/avatar.spec.json";
 import badgeSpec from "./fixtures/hx-components/badge.spec.json";
+import centeredSpec from "./fixtures/a2ui/screen/centered.spec.json";
 import cardSpec from "./fixtures/hx-components/card.spec.json";
 import composerSpec from "./fixtures/hx-components/composer.spec.json";
 import descriptionListSpec from "./fixtures/hx-components/description-list.spec.json";
@@ -80,7 +81,7 @@ interface Case {
   id: string;
   props: Record<string, unknown>;
   slots?: Record<string, string>;
-  agent: { role?: string; name?: string };
+  agent: { role?: string; name?: string; children?: { role: string; name: string }[] };
   focusOrder?: Stop[];
 }
 interface Spec {
@@ -95,7 +96,17 @@ const split = (text: string) => text.split(";").map((part) => part.trim());
 const wordsCatalog = screenCatalog({ "App.Words": { description: "What the page holds.", props: { text: { description: "Its words.", required: true, type: { kind: "string" } } } } });
 const wordsParts = { "App.Words": ({ node }: OuroScreenPartProps) => <button type="button" data-slot="content">{String(node.props.text)}</button> };
 
+/** What draws each role a centred group's case holds; the kit has no Screen.Picture yet, so an image is the app's own part. */
+const centeredParts: Record<string, string> = { image: "App.Picture", heading: "Heading", text: "Text", button: "Screen.Button" };
+const pictureCatalog = screenCatalog({ "App.Picture": { description: "A picture.", namedBy: "label", props: { label: { description: "What it shows.", required: true, type: { kind: "string" } } } } });
+const pictureParts = { "App.Picture": ({ node }: OuroScreenPartProps) => <span role="img" aria-label={String(node.props.label)} /> };
+
 const renderers: Record<string, (c: Case) => ReactNode> = {
+  centered: (c) => {
+    const held = c.agent.children!.map(({ role, name }): ComposedNode => ({ id: role, component: centeredParts[role]!, props: role === "image" || role === "button" ? { label: name } : { text: name }, children: [] }));
+    const tree: ComposedNode = { id: "group", component: "Screen.Centered", props: c.props as ComposedNode["props"], children: held };
+    return <OuroScreen catalog={pictureCatalog} tree={tree} components={pictureParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+  },
   page: (c) => {
     const tree: ComposedNode = { id: "page", component: "Screen.Page", props: c.props as ComposedNode["props"], children: [{ id: "content", component: "App.Words", props: { text: c.slots!.content! }, children: [] }] };
     return <OuroScreen catalog={wordsCatalog} tree={tree} components={wordsParts} onEvent={() => tree} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
@@ -388,6 +399,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "avatar": avatarSpec as Spec,
   "badge": badgeSpec as Spec,
   "card": cardSpec as Spec,
+  "centered": centeredSpec as Spec,
   "composer": composerSpec as Spec,
   "description-list": descriptionListSpec as Spec,
   "field": fieldSpec as Spec,
@@ -408,7 +420,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "centered", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {

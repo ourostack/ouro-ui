@@ -41,3 +41,19 @@ test("a page refreshes from its bar by keyboard, and somebody halfway down keeps
   await expect(refresh).toBeFocused();
   await expect(refresh).not.toHaveAttribute("aria-disabled");
 });
+
+test("a centred group is read from the top down, and is no stop of its own", async ({ page }) => {
+  await openStory(page, "display-ouroscreen--centered");
+  await expect(page.getByRole("main")).toMatchAriaSnapshot(`
+    - main "Welcome":
+      - /children: equal
+      - img "A waving hand"
+      - heading "How would you like to be reminded to cook dinner?" [level=2]
+      - paragraph: You can change this later in Settings.
+      - button "Not now"
+      - paragraph: Most people like the evening.
+      - paragraph: It takes a minute.
+  `);
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Not now" })).toBeFocused();
+});

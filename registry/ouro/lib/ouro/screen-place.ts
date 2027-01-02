@@ -16,7 +16,7 @@ function boxOf(element: Element): DOMRect {
 function rowsIn(node: ComposedNode, column: Element): [string, Element][] {
   return node.children.flatMap((child, index): [string, Element][] => {
     const element = column.children[index]!;
-    return child.component === "Stack" && child.props.direction !== "horizontal" ? rowsIn(child, element) : [[child.id, element]];
+    return child.component === "Screen.Centered" || (child.component === "Stack" && child.props.direction !== "horizontal") ? rowsIn(child, element) : [[child.id, element]];
   });
 }
 
