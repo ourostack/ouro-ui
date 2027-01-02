@@ -3182,7 +3182,7 @@ it("batches disjoint plain surfaces in one viewport and isolates any leaking pee
   }
 }, paintTimeout);
 
-it.each(["clean", "corner leak", "without a notch", "square count", "moving badge", "vanishing notch"] as const)("batches notched SVG badges without hiding %s paint", async (kind) => {
+it.each(["clean", "corner leak", "without a notch", "square count", "moving badge", "vanishing notch", "failed mask", "failed badge capture"] as const)("batches notched SVG badges without hiding %s paint", async (kind) => {
   forceSquircleFallback();
   const notch = "clip-path:path('M 0 0 H 80 V 60 H 60 V 80 H 0 Z')";
   const card = (id: string) => `<div id="${id}" class="rounded-ouro-xl" style="position:relative;width:80px;height:80px;clip-path:none">
@@ -3205,15 +3205,23 @@ it.each(["clean", "corner leak", "without a notch", "square count", "moving badg
       Object.assign(badge.style, { right: "auto", bottom: "auto", left: "-2px", top: "-2px" });
     }
     if (captures === 1 && kind === "vanishing notch") (middle.firstElementChild as HTMLElement).style.clipPath = "none";
+    if (kind === "failed mask" && root.querySelector<HTMLElement>("#a")!.style.clipPath !== "none" ||
+      kind === "failed badge capture" && [...root.querySelectorAll<HTMLElement>("span")].some((badge) => badge.style.opacity === "0")) {
+      throw new Error("shared badge capture failed");
+    }
     return capture(clip);
   };
   try {
-    const found = (await findSquirclePaint()).map(({ element }) => element);
-    if (kind === "clean") {
-      expect(found).toEqual([]);
-      expect(captures).toBeLessThanOrEqual(8);
+    if (kind === "failed mask" || kind === "failed badge capture") {
+      await expect(findSquirclePaint()).rejects.toThrow("shared badge capture failed");
     } else {
-      expect(found).toContain("div#b.rounded-ouro-xl");
+      const found = (await findSquirclePaint()).map(({ element }) => element);
+      if (kind === "clean") {
+        expect(found).toEqual([]);
+        expect(captures).toBeLessThanOrEqual(8);
+      } else {
+        expect(found).toContain("div#b.rounded-ouro-xl");
+      }
     }
     for (const [el, style] of originals) expect(el.getAttribute("style")).toBe(style);
   } finally {
