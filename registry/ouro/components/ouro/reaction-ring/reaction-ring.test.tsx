@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { ReactionRing, type ReactionItem } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
@@ -173,6 +173,9 @@ describe("ReactionRing", () => {
       await move(428, 300);
       ({ trigger, disc } = bounds());
       expect(disc.right).toBe(trigger.left - 8);
+      await move(20, 300);
+      ({ trigger, disc } = bounds());
+      expect(disc.left).toBe(trigger.right + 8);
 
       document.documentElement.dir = "ltr";
       await page.viewport(300, 700);
@@ -294,6 +297,10 @@ describe("ReactionRing", () => {
   });
 
   it("follows its button when a part of the page scrolls or the screen draws again, and stops reading it once shut", async () => {
+    // The viewport's own resize can arrive late, and would measure the ring again where only a scroll should.
+    const noResize = new AbortController();
+    window.addEventListener("resize", (event) => event.stopImmediatePropagation(), { capture: true, signal: noResize.signal });
+    onTestFinished(() => noResize.abort());
     await page.viewport(900, 700);
     const view = (above: number) => <>
       <div style={{ height: above }} />
@@ -310,6 +317,7 @@ describe("ReactionRing", () => {
     await act(async () => { scroller.scrollTop = 60; });
     await expect.poll(() => trigger.getBoundingClientRect().top).toBe(top - 60);
     await expect.poll(offset).toBe(level);
+    noResize.abort();
     await rerender(view(50));
     expect(trigger.getBoundingClientRect().top).toBe(top - 10);
     await expect.poll(offset).toBe(level);
@@ -398,5 +406,21 @@ describe("ReactionRing", () => {
     expect(getComputedStyle(fire).backgroundColor).toBe(getComputedStyle(accent).backgroundColor);
     expect(getComputedStyle(heart).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(fire).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("keeps the fill off other reactions in an app whose own styles fill every button", async () => {
+    await render(<><style>{"button { background-color: rgb(255, 0, 0) }"}</style><Reaction label="Heart" emoji="❤️" /></>);
+    expect(getComputedStyle(page.getByRole("button", { name: "Heart" }).element()).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it.each([
+    ["ring", <ReactionRing key="ring" label="React" reactions={items} />],
+    ["reaction", <Reaction key="reaction" label="Fire" emoji="🔥" />],
+  ])("looks for ouro-base in the page's CSS when a lone %s is its first component", async (_name, node) => {
+    const page = window as unknown as Record<symbol, unknown>;
+    const checked = Symbol.for("ouro-ui.theme-checked");
+    delete page[checked];
+    await render(node);
+    expect(page[checked]).toBe(true);
   });
 });
