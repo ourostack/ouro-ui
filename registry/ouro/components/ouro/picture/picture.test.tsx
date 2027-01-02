@@ -74,6 +74,8 @@ describe("Picture", () => {
     expect(getComputedStyle(paper).backgroundColor).toBe("rgb(244, 230, 208)");
     expect(paper.getAttribute("aria-hidden")).toBe("true");
     expect(image(host)!.alt).toBe("");
+    expect(image(host)!.draggable).toBe(false);
+    expect((await (await fetch(image(host)!.src)).blob()).type).toBe("image/png");
     expect(place()).toEqual(before);
     expect(image(host)!.getBoundingClientRect().width).toBe(root.getBoundingClientRect().width);
   });
@@ -176,6 +178,64 @@ describe("Picture", () => {
     expect(files.read).toHaveBeenCalledTimes(2);
   });
 
+  it("looks once when it is drawn again during a look that finds nothing, and not at a write after it has gone", async () => {
+    const files = appFiles();
+    files.held = true;
+    const { root } = await mount(<AppFilesProvider files={files}>{face}</AppFilesProvider>);
+    await act(async () => root.render(<AppFilesProvider files={files}><div>{face}</div></AppFilesProvider>));
+    files.held = false;
+    files.answer();
+    await settle();
+    expect(files.read).toHaveBeenCalledTimes(1);
+    await act(async () => root.render(null));
+    files.write("face", await plainPng("red"));
+    await settle();
+    expect(files.read).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on hearing of writes when another place that drew the same file has gone", async () => {
+    const files = appFiles();
+    const { host, root } = await mount(<AppFilesProvider files={files}>{face}<Reaction label="Face" emoji="👀" picture="face" /></AppFilesProvider>);
+    await settle();
+    await act(async () => root.render(<AppFilesProvider files={files}>{face}</AppFilesProvider>));
+    files.write("face", await plainPng("red"));
+    expect((await shown(host)).start).toBe("red");
+  });
+
+  it("draws the new file when it is given another, and no file for a reaction without one", async () => {
+    const files = appFiles();
+    files.write("one", await plainPng("red"));
+    files.write("two", await plainPng("blue"));
+    const draw = (file: string) => <AppFilesProvider files={files}><Picture label="Face" file={file} emoji="👀" /><Reaction label="Like" emoji="👍" /></AppFilesProvider>;
+    const { host, root } = await mount(draw("one"));
+    expect((await shown(host)).start).toBe("red");
+    await act(async () => root.render(draw("two")));
+    await expect.poll(() => image(host) && shownPicture(image(host)!).start).toBe("blue");
+    expect(files.read.mock.calls).toEqual([["one"], ["two"]]);
+  });
+
+  it("forgets a file deleted after its picture has gone, or during a look that finds nothing, without an error", async () => {
+    const files = appFiles();
+    const errors: unknown[] = [];
+    const hear = (event: PromiseRejectionEvent) => { event.preventDefault(); errors.push(event.reason); };
+    window.addEventListener("unhandledrejection", hear);
+    files.write("face", await plainPng("red"));
+    const { host, root } = await mount(<AppFilesProvider files={files}>{face}</AppFilesProvider>);
+    await shown(host);
+    const revoked = vi.spyOn(URL, "revokeObjectURL");
+    await act(async () => root.render(null));
+    expect(() => files.delete("face")).not.toThrow();
+    expect(revoked).toHaveBeenCalledTimes(1);
+    files.held = true;
+    await act(async () => root.render(<AppFilesProvider files={files}>{face}</AppFilesProvider>));
+    await act(async () => files.delete("face"));
+    files.answer();
+    await settle();
+    window.removeEventListener("unhandledrejection", hear);
+    expect(errors).toEqual([]);
+    expect(host.textContent).toBe("👀");
+  });
+
   it("looks once more only once for a write during a look that finds nothing", async () => {
     const files = appFiles();
     files.held = true;
@@ -215,9 +275,11 @@ describe("Picture", () => {
 
   it("holds a moving picture at its first frame, and shows a still WebP as it is", async () => {
     const files = appFiles();
+    const closed = vi.spyOn(ImageBitmap.prototype, "close");
     const draw = (["movingPng", "movingWebp", "lossyWebp"] as const).map((name) => { files.write(name, pictures[name]); return <p key={name}><Picture label={name} file={name} emoji="👀" /></p>; });
     const { host } = await mount(<AppFilesProvider files={files}>{draw}</AppFilesProvider>);
     await Promise.all([...host.querySelectorAll("p")].map((place) => shown(place)));
+    expect(closed).toHaveBeenCalledTimes(2);
     // Two of its frames' time, so one that still moved would be past its red.
     await settle();
     await settle();

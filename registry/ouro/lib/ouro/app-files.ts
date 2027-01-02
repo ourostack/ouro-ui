@@ -26,10 +26,10 @@ export function AppFilesProvider({ files, children }: { files?: AppFiles | undef
 
 /** One file's picture. `image` holds the decoded picture, so the browser draws it in the frame it's asked for. */
 interface Entry {
-  image: HTMLImageElement | null;
-  looking: boolean;
+  image?: HTMLImageElement | undefined;
+  looking?: boolean;
   /** A write finished while it was looking. */
-  again: boolean;
+  again?: boolean;
 }
 
 /** The first frame alone, as a picture of its own. */
@@ -41,10 +41,11 @@ async function firstFrame(blob: Blob): Promise<Blob> {
   return canvas.convertToBlob();
 }
 
-/** Decodes the picture. Null when it can't be shown. */
-async function decode(bytes: Uint8Array): Promise<HTMLImageElement | null> {
+/** Decodes the picture. Undefined when it can't be shown. */
+async function decode(bytes: Uint8Array): Promise<HTMLImageElement | undefined> {
   const kind = checkPicture(bytes);
-  if (!kind) return null;
+  // Stryker disable next-line ConditionalExpression: without this, reading the kind throws, which is also no picture.
+  if (!kind) return;
   const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: kind.type });
   const image = new Image();
   image.src = URL.createObjectURL(kind.animated ? await firstFrame(blob) : blob);
@@ -53,9 +54,11 @@ async function decode(bytes: Uint8Array): Promise<HTMLImageElement | null> {
     return image;
   } catch {
     URL.revokeObjectURL(image.src);
-    return null;
+    return;
   }
 }
+
+const nothing = (): undefined => undefined;
 
 /** What an app's files have shown. A picture stays as first shown until its file is deleted. */
 class PictureMemory {
@@ -72,8 +75,8 @@ class PictureMemory {
     });
   }
 
-  src(path: string): string | null {
-    return this.entries.get(path)?.image?.src ?? null;
+  src(path: string): string | undefined {
+    return this.entries.get(path)?.image?.src;
   }
 
   listen(path: string, listener: () => void): () => void {
@@ -87,7 +90,7 @@ class PictureMemory {
   }
 
   private look(path: string, written: boolean): void {
-    const entry = this.entries.get(path) ?? { image: null, looking: false, again: false };
+    const entry = this.entries.get(path) ?? {};
     this.entries.set(path, entry);
     if (entry.image) return;
     if (entry.looking) entry.again ||= written;
@@ -98,7 +101,7 @@ class PictureMemory {
     entry.looking = true;
     do {
       entry.again = false;
-      const image = await this.files.read(path).then(decode).catch(() => null);
+      const image = await this.files.read(path).then(decode).catch(nothing);
       // Deleted meanwhile, so these bytes are gone.
       if (this.entries.get(path) !== entry) {
         if (image) URL.revokeObjectURL(image.src);
@@ -107,7 +110,7 @@ class PictureMemory {
       entry.image = image;
     } while (!entry.image && entry.again);
     entry.looking = false;
-    if (entry.image) this.tell(path);
+    this.tell(path);
   }
 
   private forget(path: string): void {
@@ -131,17 +134,16 @@ function memoryOf(files: AppFiles): PictureMemory {
   return memory;
 }
 
-const nothing = (): null => null;
 const stay = (): void => {};
 
 /**
- * The address of the picture in an app's file, or null while it has nothing to show.
+ * The address of the picture in an app's file, or undefined while it has nothing to show.
  *
  * @internal
  */
-export function useAppPicture(path: string | undefined): string | null {
+export function useAppPicture(path: string | undefined): string | undefined {
   const files = useContext(FilesContext);
-  const memory = files && path !== undefined ? memoryOf(files) : null;
+  const memory = files && path !== undefined ? memoryOf(files) : undefined;
   const listen = useCallback((listener: () => void) => memory ? memory.listen(path!, listener) : stay, [memory, path]);
-  return useSyncExternalStore(listen, () => memory ? memory.src(path!) : null, nothing);
+  return useSyncExternalStore(listen, () => memory?.src(path!), nothing);
 }

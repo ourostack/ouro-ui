@@ -68,6 +68,7 @@ describe("an app's browser store", () => {
     await expect(store.perform(write("late", 1), AbortSignal.abort())).rejects.toThrow();
     stop();
     await store.perform(write("other", 3), live);
+    await Promise.all(reads);
     expect(seen).toEqual([["face", "written", [1, 2]], ["face", "deleted", "missing"]]);
   });
 

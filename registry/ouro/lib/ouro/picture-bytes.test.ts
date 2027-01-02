@@ -73,20 +73,30 @@ describe("checkPicture", () => {
     }
   });
 
+  it("knows an extended WebP that doesn't move from one that does", () => {
+    const still = pictures.movingWebp.slice();
+    still[20]! &= ~2;
+    expect(checkPicture(still)).toEqual({ type: "image/webp", animated: false });
+  });
+
   it("refuses anything else, whatever the file is called", () => {
     const riff = pictures.losslessWebp.slice();
     riff.set(text("WAVE"), 8);
-    const unknown = pictures.losslessWebp.slice();
+    const unknown = pictures.movingWebp.slice();
     unknown.set(text("ABCD"), 12);
+    const notRiff = pictures.movingWebp.slice();
+    notRiff.set(text("ABCD"), 0);
     const halfPng = pictures.movingPng.slice();
     halfPng[7] = 0;
+    const otherHalfPng = pictures.movingPng.slice();
+    otherHalfPng[0] = 0;
     // A whole JPEG has to draw something, and every part of it starts with FF.
     const empty = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     const unsized = new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2, 1, 0xff, 0xd9]);
     const undrawn = new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 7, 8, 0, 1, 0, 1, 0xff, 0xd9]);
     const stray = pictures.turnedJpeg.slice();
     stray[2] = 0;
-    for (const bytes of [new Uint8Array(), text("<svg xmlns='http://www.w3.org/2000/svg'/>"), text("GIF89a and the rest of it"), riff, unknown, halfPng, empty, unsized, undrawn, stray]) {
+    for (const bytes of [new Uint8Array(), text("<svg xmlns='http://www.w3.org/2000/svg'/>"), text("GIF89a and the rest of it"), riff, unknown, notRiff, halfPng, otherHalfPng, empty, unsized, undrawn, stray]) {
       expect(checkPicture(bytes)).toBeNull();
     }
   });

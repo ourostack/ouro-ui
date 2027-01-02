@@ -34,7 +34,7 @@ export interface PictureProps {
  * <Picture label="A drawing from Sam" file="pictures/7f3a.png" emoji="👀" paper="#f4e6d0" />
  */
 export function Picture({ label, file, emoji, paper }: PictureProps): JSX.Element {
-  // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
+  // Stryker disable next-line CallExpression,StringLiteral: this only checks the page's setup, and the name goes before this component's own messages, and it has none.
   useDevWarnings("Picture", undefined);
   const src = useAppPicture(file);
   return (

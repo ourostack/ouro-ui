@@ -54,7 +54,7 @@ function readJpeg(data: DataView): Found | null {
     if (marker === 0xff) { at += 1; continue; }
     if (marker === 0xd9) return drawn && size ? { type: "image/jpeg", animated: false, ...size } : null;
     // C0 to CF start a frame, except the three that hold tables.
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+    if ((marker & 0xf0) === 0xc0 && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       // Browsers draw the first frame, so a second one could only give a false size.
       if (size) return null;
       size = { height: data.getUint16(at + 5), width: data.getUint16(at + 7) };
@@ -71,15 +71,13 @@ function readJpeg(data: DataView): Found | null {
 function readWebp(data: DataView): Found | null {
   if (data.byteLength < data.getUint32(4, true) + 8) return null;
   const type = "image/webp";
-  switch (word(data, 12)) {
-    case "VP8 ": return { type, animated: false, width: data.getUint16(26, true) & 0x3fff, height: data.getUint16(28, true) & 0x3fff };
-    case "VP8L": {
-      const bits = data.getUint32(21, true);
-      return { type, animated: false, width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
-    }
-    case "VP8X": return { type, animated: (data.getUint8(20) & 2) !== 0, width: uint24(data, 24) + 1, height: uint24(data, 27) + 1 };
-    default: return null;
+  const kind = word(data, 12);
+  if (kind === "VP8 ") return { type, animated: false, width: data.getUint16(26, true) & 0x3fff, height: data.getUint16(28, true) & 0x3fff };
+  if (kind === "VP8L") {
+    const bits = data.getUint32(21, true);
+    return { type, animated: false, width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
   }
+  return kind === "VP8X" ? { type, animated: (data.getUint8(20) & 2) !== 0, width: uint24(data, 24) + 1, height: uint24(data, 27) + 1 } : null;
 }
 
 /**

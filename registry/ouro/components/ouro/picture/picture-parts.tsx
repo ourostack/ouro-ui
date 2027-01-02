@@ -16,7 +16,7 @@ export function PictureDrawing({ src, paper, className }: { src: string; paper?:
       className={cn("block rounded-[20%] forced-color-adjust-none", className)}
       style={{ backgroundColor: paper }}
     >
-      <img src={src} alt="" decoding="sync" draggable={false} className="block size-full max-w-none object-contain" />
+      <img data-slot="picture-image" src={src} alt="" decoding="sync" draggable={false} className="block size-full max-w-none object-contain" />
     </span>
   );
 }
