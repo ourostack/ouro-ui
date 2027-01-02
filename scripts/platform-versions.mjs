@@ -2,8 +2,8 @@
 // tables are built from and web's release that core's parity check compares against, both from the copies in
 // scripts/parity-data (parity.json's webTag, provenance.json's coreTag and coreCommit), and the release of each native kit
 // (ouro-ui-apple, ouro-ui-windows and ouro-ui-android) the pages document, pinned in scripts/parity-data/versions.json. The pinned kit releases
-// also go into every line that installs the Windows or Android kit, there and in the site's kits.json, whatever version it says, so
-// none can stay behind (#7256). They are held to GitHub by --live (the scheduled Apple check runs it). Core's newest release is not checked against anything,
+// also go into every line that names one to install the Android kit or to check a Windows or Android file, there and in the site's
+// kits.json, whatever version it says, so none can stay behind (#7256). `dotnet add package` takes the newest, so it names none. They are held to GitHub by --live (the scheduled Apple check runs it). Core's newest release is not checked against anything,
 // because the Pages build writes it (--write) before the site builds, so it cannot go stale on main.
 //
 //   node scripts/platform-versions.mjs                   fail when a page differs from what the committed data renders (offline)
@@ -131,7 +131,7 @@ export function renderApple(page, { apple }) {
 
 /** The version in each line a person copies to install a kit or to check what they installed, whatever version it says now (#7256). */
 const INSTALL_VERSIONS = {
-  windows: /(?<=Ouro\.UI\.Windows(?: --version |\.))\d+\.\d+\.\d+/g,
+  windows: /(?<=Ouro\.UI\.Windows\.)\d+\.\d+\.\d+/g,
   android: /(?<=bot\.ouro\.ui:ouro-(?:hx|actions):|ouro-(?:hx|actions)-)\d+\.\d+\.\d+/g,
 };
 /** A text with `kit`'s install lines at the release `facts` pins. */
@@ -148,11 +148,11 @@ export function renderSiteKits(text, facts) {
   return `${JSON.stringify(kits, null, 2)}\n`;
 }
 
-/** docs/platforms/windows.md with its release line's core, its install line and its [^core] footnote rendered from `facts`. */
+/** docs/platforms/windows.md with its release line's core and its [^core] footnote rendered from `facts`. */
 export function renderWindows(page, { windows }) {
   const provenance = blobUrl(WINDOWS, windows.commit, "core-provenance.json");
   const note = `[^core]: ${tagUrl(WINDOWS, windows.tag)}; ${provenance}; ${windowsCi(windows.commit)} ${urlOk(tagUrl(WINDOWS, windows.tag))} ${urlOk(provenance)} ${urlOk(windowsCi(windows.commit))} ${equals(VERSIONS, "windows.coreTag", windows.coreTag)}`;
-  return atRelease(page, "windows", { windows })
+  return page
     .replace(/^Release \[v[^\]]*\]\([^)]*\) meets [^:]*:/m, `Release [${windows.tag}](${tagUrl(WINDOWS, windows.tag)}) meets ${kitCore(windows)}:`)
     .replace(/^\[\^core\]: .*$/m, note);
 }

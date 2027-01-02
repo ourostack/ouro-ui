@@ -1,5 +1,6 @@
 import {
   APP_HOST_VERSION,
+  FRONT_JOBS,
   messageProblems,
   packAppHost,
   parseAppHostCases,
@@ -23,7 +24,7 @@ import {
 import { type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { screenCatalog, screenEventProblems, type ScreenCatalog, type ScreenPart } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-// Vendored from ourostack/ouro-ui-core v1.18.29: src/app-host-reference.mts, with its imports read from web's copies by scripts/core-bundle.mts.
+// Vendored from ourostack/ouro-ui-core v1.18.42: src/app-host-reference.mts, with its imports read from web's copies by scripts/core-bundle.mts.
 // Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 
@@ -33,7 +34,7 @@ import { screenCatalog, screenEventProblems, type ScreenCatalog, type ScreenPart
 // Every input changes the state, and then `settle` alone decides what is sent next, when a new brain starts, and when
 // the lock goes. standard/hx/app-host.md has the rules in words.
 
-export const APP_HOST_REFERENCE_VERSION = "2.0.0";
+export const APP_HOST_REFERENCE_VERSION = "3.3.0";
 export const BRAIN_REPLY_TIMEOUT_MS = 10_000;
 export const TAKEOVER_TIMEOUT_MS = 2_000;
 /** A brain that has answered its start and lasts this long, or goes to the back or closes in good order, has started well. */
@@ -91,6 +92,7 @@ export const REFERENCE_RULES = [
   "bad-tree-not-drawn-rest-counts",
   "bad-part-of-a-reply-left-out",
   "focus-and-say-need-their-screen",
+  "one-system-page-in-front",
 ] as const;
 export type ReferenceRule = (typeof REFERENCE_RULES)[number];
 export type ReferencePlatform = "web" | "phone";
@@ -280,11 +282,12 @@ export type ReferenceTransition = (host: ReferenceHost, input: ReferenceInput) =
 
 /** What a person or a server sent the app for, which is worth waking for. A changed text size isn't. */
 const isCall = (message: Message): message is ReferenceCall => message.type === "device" && (message.change === "link" || message.change === "push");
-const JOB_KINDS = ["request", "file-read", "file-write", "file-delete", "setting-read", "setting-write", "key-read", "key-write", "random", "action"];
+const JOB_KINDS = ["request", "file-read", "file-write", "file-delete", "file-list", "setting-read", "setting-write", "setting-delete", "key-read", "key-write", "key-delete", "random", "action", "share", "compose"];
 const clone = <T,>(value: T): T => structuredClone(value);
 const since = (now: Timestamp, then: Timestamp): bigint => BigInt(now) - BigInt(then);
 const same = (left: unknown, right: unknown): boolean => left !== undefined && right !== undefined && stringifyAppHostCase(left) === stringifyAppHostCase(right);
 const isSave = (job: ReferenceJob): boolean => (STORE_JOBS as readonly string[]).includes(job.kind);
+const opensPage = (job: ReferenceJob): boolean => (FRONT_JOBS as readonly string[]).includes(job.kind);
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const holds = (node: ComposedNode, id: string): boolean => node.id === id || node.children.some((child) => holds(child, id));
 
@@ -307,7 +310,7 @@ export function createReferenceHost(catalog: ScreenCatalog = screenCatalog()): R
 export function createStart(now: Timestamp, seed: Uint8Array, link: string | null = null): Start {
   return {
     v: APP_HOST_VERSION, now, type: "start", capabilities: [], link, seed,
-    device: { timeZone: "UTC", language: "en", network: "online", textSize: 1, reducedMotion: false },
+    device: { timeZone: { name: "UTC", from: -8640000000000000, until: 8640000000000000, offsetSeconds: 0, transitions: [] }, firstDayOfWeek: 7, language: "en", network: "online", textSize: 1, reducedMotion: false },
   };
 }
 
@@ -814,6 +817,7 @@ const takeReply = (host: ReferenceHost, raw: unknown, now: Timestamp, effects: R
     host.jobs.push(item);
     const refusal: JobError | null =
       !JOB_KINDS.includes(job.kind) && !(job.kind.startsWith("App.") && host.capabilities.includes(job.kind)) ? "unsupported"
+      : opensPage(job) && (!host.inForeground || host.inUsePage || host.jobs.some((open) => open.state === "running" && opensPage(open.job))) ? "refused"
       : isSave(job) && host.lock !== "held" ? "locked"
       : closing && job.finish !== true && !isSave(job) ? "cancelled"
       : null;
@@ -843,7 +847,7 @@ const takeReply = (host: ReferenceHost, raw: unknown, now: Timestamp, effects: R
   if (closing) {
     // Nobody is left to hear an answer.
     for (const item of host.jobs) {
-      if (item.state === "running" && item.job.finish !== true && !isSave(item.job)) cancel(host, item, effects, null);
+      if (item.state === "running" && (item.job.finish !== true || opensPage(item.job)) && !isSave(item.job)) cancel(host, item, effects, null);
     }
     refuseWaitingEvents(host, effects);
     keepWaitingCalls(host, effects);

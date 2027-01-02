@@ -4,11 +4,13 @@ import { Hero } from "@/registry/ouro/components/ouro/hero/hero";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { InlineCode } from "../components/code";
 import { StoryOpener } from "../components/story-world";
+import { coverage } from "../hx/coverage";
 import { href, WINDOWS_PAGES } from "../paths";
 import kits from "./kits.json";
 import { Band, Capture, CI_FOOTNOTE, NextPage, SectionMenu } from "./shell";
 
 const kit = kits.windows;
+const controls = coverage.rows.flatMap((row) => row.windows ?? []);
 
 /** /windows/hx/: Ouro HX for Windows, the WinUI controls, where they follow Windows rather than the web, and what CI reads. */
 export default function WindowsHx(): JSX.Element {
@@ -23,19 +25,18 @@ export default function WindowsHx(): JSX.Element {
         description={
           <div className="grid gap-3">
             <p>
-              {claim("26 of core's components as WinUI 3 controls, built from core's specs and tokens.", {
+              {claim("Core's components as WinUI 3 controls, built from core's specs and tokens.", {
                 source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" },
                 verify: [
-                  { count: "site/src/platforms/kits.json#windows.components", is: 26 },
                   { fileLine: "site/src/platforms/kits.json", pattern: "from core's specs \\(`vendor/core/components`\\) and tokens" },
                 ],
               })}{" "}
               {claim("Each follows light and dark mode, a Windows contrast theme, the text size and the animation setting.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: { fileLine: "site/src/platforms/kits.json", pattern: "Each follows light and dark mode, a Windows contrast theme, the text size and the animation setting" } })}
             </p>
             <p className="apple-fine">
-              {claim("In release 0.29.0.", {
-                source: { spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.29.0" },
-                verify: { equals: "site/src/platforms/kits.json#windows.release", is: "0.29.0" },
+              {claim("In release 0.30.0.", {
+                source: { spec: "https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.30.0" },
+                verify: { equals: "site/src/platforms/kits.json#windows.release", is: "0.30.0" },
               })}
             </p>
           </div>
@@ -54,10 +55,10 @@ export default function WindowsHx(): JSX.Element {
       <Band
         id="windows-controls"
         eyebrow="The controls"
-        title="From Button to Table."
+        title="What's in the kit."
         lede={
           <p>
-            {claim("Here's every one the kit has, so far 26.", { source: { spec: "https://github.com/ourostack/ouro-ui-windows/blob/65dc6dce47d3e7e8f77164f63e617b9ee3e1b773/README.md" }, verify: { count: "site/src/platforms/kits.json#windows.components", is: 26 } })}{" "}
+            {claim("Here's every one the kit has, previews too.", { source: { file: "docs/platforms/parity.md" }, verify: { testExists: "site/src/platforms/platforms.test.tsx::platform pages > lists every control the parity matrix has on the Windows and Android HX pages" } })}{" "}
             <a className="apple-inline-link" href={href("/hx/#coverage")}>
               See them beside the other platforms
             </a>
@@ -65,11 +66,11 @@ export default function WindowsHx(): JSX.Element {
           </p>
         }
       >
-        <p className="apple-lede">
-          {kit.components.map((name, index) => (
+        <p>
+          {controls.map((name, index) => (
             <Fragment key={name}>
               {index > 0 && ", "}
-              <InlineCode>Ouro{name}</InlineCode>
+              <InlineCode>{name}</InlineCode>
             </Fragment>
           ))}
         </p>

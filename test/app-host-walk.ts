@@ -38,8 +38,11 @@ export function createWalk(seed: number): (host: ReferenceHost) => ReferenceInpu
   const later = (ms: number) => (base === null ? elapsed + ms : base + BigInt(elapsed + ms));
   const fresh = (kind: string) => `${kind}-${++made}`;
   const start = (link: string | null = null): Start => ({
-    v: 2, now: now(), type: "start", capabilities: pick([[], ["App.refresh"]]), link, seed: new Uint8Array(32).fill(made % 251),
-    device: { timeZone: "UTC", language: "en", network: "online", textSize: 1, reducedMotion: false },
+    v: 3, now: now(), type: "start", capabilities: pick([[], ["App.refresh"]]), link, seed: new Uint8Array(32).fill(made % 251),
+    device: {
+      timeZone: { name: "UTC", from: -8_640_000_000_000_000, until: 8_640_000_000_000_000, offsetSeconds: 0, transitions: [] }, firstDayOfWeek: 1,
+      language: "en", network: "online", textSize: 1, reducedMotion: false, foldedShut: false,
+    },
   });
   const entry = () => ({ id: chance(0.3) ? pick(["mail", "feed"]) : fresh("entry"), value: { sync: whole(3) }, ...(chance(0.4) ? { tries: whole(4) } : {}) });
   const store = (host: ReferenceHost) => {
@@ -57,6 +60,10 @@ export function createWalk(seed: number): (host: ReferenceHost) => ReferenceInpu
       () => ({ id, kind: "file-write", input: { path: "/log", bytes: new Uint8Array([made % 251]) } }),
       () => ({ id, kind: "file-write", input: { path: "/log", bytes: new Uint8Array([made % 251]) } }),
       () => ({ id, kind: "setting-write", input: { key: "sound", value: false } }),
+      () => ({ id, kind: "setting-delete", input: { key: "sound" } }),
+      () => ({ id, kind: "file-list", input: { folder: "logs" }, ...finish }),
+      () => ({ id, kind: "share", input: { text: "Soup" }, ...finish }),
+      () => ({ id, kind: "compose", input: { text: "Soup", to: "+15550100" }, ...finish }),
       () => ({ id, kind: "file-read", input: { path: "/log" }, ...finish }),
       () => ({ id, kind: "request", input: { url: "https://example.com/news", method: "GET", headers: {}, retryable: false }, ...finish }),
       () => ({ id, kind: "action", input: { name: "share", input: {} }, ...finish }),
@@ -65,8 +72,8 @@ export function createWalk(seed: number): (host: ReferenceHost) => ReferenceInpu
     ])();
   };
   const reply = (host: ReferenceHost): unknown => {
-    if (chance(0.04)) return pick<unknown>([null, "words", [], {}, { v: 1 }, { v: 2, unsupportedVersion: true }, { v: 3, jobs: [] }]);
-    const parts: Record<string, unknown> = { v: 2 };
+    if (chance(0.04)) return pick<unknown>([null, "words", [], {}, { v: 1 }, { v: 3, unsupportedVersion: true }, { v: 2, jobs: [] }]);
+    const parts: Record<string, unknown> = { v: 3 };
     if (chance(0.3)) parts.canBack = chance(0.7);
     if (chance(0.4)) parts.tree = chance(0.1) ? BAD_TREE : pick(TREES);
     if (chance(0.15)) parts.focus = pick(["add", "words", "gone"]);
@@ -84,7 +91,8 @@ export function createWalk(seed: number): (host: ReferenceHost) => ReferenceInpu
     const at = { id: item.job.id, generation: item.generation, now: now() };
     if (chance(0.15)) return { type: "job-timeout" as const, ...at };
     const good = item.job.kind === "request" ? { status: 200, headers: {}, body: new Uint8Array() }
-      : item.job.kind === "file-read" ? new Uint8Array([1]) : item.job.kind === "action" ? "done" : null;
+      : item.job.kind === "file-read" ? new Uint8Array([1]) : item.job.kind === "file-list" ? ["may.json"]
+      : ["share", "compose"].includes(item.job.kind) ? "unknown" : item.job.kind === "action" ? "done" : null;
     const result = chance(0.7) ? { ok: true as const, value: good }
       : { ok: false as const, error: pick(["cancelled", "locked", "failed", "refused", "damaged"]) };
     return { type: "job-result" as const, ...at, answer: result as Extract<ReferenceInput, { type: "job-result" }>["answer"] };
@@ -92,17 +100,17 @@ export function createWalk(seed: number): (host: ReferenceHost) => ReferenceInpu
   const event = (host: ReferenceHost): ReferenceInput => {
     const drawn = (host.tree && chance(0.8) ? host.tree : pick(TREES)) as Extract<ReferenceInput, { type: "event" }>["drawn"];
     const words = { value: { text: pick(["milk", "eggs"]), edit: whole(2) } };
-    const message = { v: 2 as const, now: now(), type: "event" as const, ...pick([
+    const message = { v: 3 as const, now: now(), type: "event" as const, ...pick([
       { id: "add", event: "press" }, { id: "words", event: "change", ...words }, { id: "words", event: "change", ...words },
       { id: "words", event: "submit", ...words }, { id: "gone", event: "press" },
     ]) };
     return { type: "event", message, drawn };
   };
   const call = (): ReferenceInput => {
-    const message = { v: 2 as const, now: now(), type: "device" as const, ...pick([{ change: "link" as const, value: "app:recipe" }, { change: "push" as const, value: { news: 1 } }]) };
+    const message = { v: 3 as const, now: now(), type: "device" as const, ...pick([{ change: "link" as const, value: "app:recipe" }, { change: "push" as const, value: { news: 1 } }]) };
     return { type: "message", message, keepAs: fresh("call") };
   };
-  const life = (state: "foreground" | "background" | "closing"): ReferenceInput => ({ type: "message", message: { v: 2, now: now(), type: "life", state } });
+  const life = (state: "foreground" | "background" | "closing"): ReferenceInput => ({ type: "message", message: { v: 3, now: now(), type: "life", state } });
 
   return (host) => {
     elapsed += pick([0, 1, 1, 5, 40, 900, 2_000]);
@@ -120,7 +128,7 @@ export function createWalk(seed: number): (host: ReferenceHost) => ReferenceInpu
     return pick<() => ReferenceInput>([
       () => event(host), () => event(host), () => event(host),
       () => ({ type: "back", now: now() }), () => ({ type: "back", now: now() }),
-      () => ({ type: "message", message: { v: 2, now: now(), type: "device", change: "network", value: pick(["online", "offline"]) } }),
+      () => ({ type: "message", message: { v: 3, now: now(), type: "device", change: "network", value: pick(["online", "offline"]) } }),
       call, call,
       () => life("foreground"), () => life("foreground"), () => life("background"), () => life("background"),
       () => (chance(0.3) ? life("closing") : life("background")),

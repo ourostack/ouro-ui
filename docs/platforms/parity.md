@@ -14,15 +14,15 @@ An empty component cell is one of three things.[^gaps] "Not built yet" is work t
 
 - **Apple:** [ourostack/ouro-ui-apple v1.27.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.27.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.27.0")
 
-- **Android:** [ourostack/ouro-ui-android v0.29.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.29.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.29.0")
+- **Android:** [ourostack/ouro-ui-android v0.33.0](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.33.0 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.33.0")
 
-- **Windows:** [ourostack/ouro-ui-windows v0.29.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.29.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.29.0")
+- **Windows:** [ourostack/ouro-ui-windows v0.30.0](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.30.0 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.30.0")
 
-Component names: Web has 156 of 165, Apple has 39 of 165, Android has 32 of 165, Windows has 36 of 165.[^matrix]
+Component names: Web has 156 of 167, Apple has 39 of 167, Android has 34 of 167, Windows has 37 of 167.[^matrix]
 
 Claim mappings: Web 12 of 20, Apple 17 of 20, Android 12 of 20, Windows 12 of 20.[^matrix]
 
-Components with no name there: Web 5 not built yet, 4 covered, 0 not needed; Apple 103 not built yet, 14 covered, 9 not needed; Android 110 not built yet, 14 covered, 9 not needed; Windows 111 not built yet, 9 covered, 9 not needed.[^matrix]
+Components with no name there: Web 7 not built yet, 4 covered, 0 not needed; Apple 105 not built yet, 14 covered, 9 not needed; Android 110 not built yet, 14 covered, 9 not needed; Windows 112 not built yet, 9 covered, 9 not needed.[^matrix]
 
 ### Component implementations (source names only)
 
@@ -186,6 +186,8 @@ Components with no name there: Web 5 not built yet, 4 covered, 0 not needed; App
 | [ring](https://ui.ouroboros.bot/docs/ring/) | `ring` | Not built yet | `OuroRing` | `OuroRing` |
 | immersive-controls | Not built yet | `OuroImmersiveControls` | Not built yet | Not built yet |
 | pushed-page | Not built yet | `OuroPushedPage` | Not built yet | Not built yet |
+| ideas-board | Not built yet | Not built yet | `OuroIdeasBoard` | Not built yet |
+| page | Not built yet | Not built yet | `OuroPage` | `OuroPage` |
 | reaction-ring | Not built yet | Not built yet | `OuroReactionRing` | Not built yet |
 | screen | Not built yet | Not built yet | `OuroScreen` | `OuroScreen` |
 | ideas | Not built yet | Not built yet | Not built yet | `OuroIdeas` |
