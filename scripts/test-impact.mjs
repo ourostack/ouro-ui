@@ -479,14 +479,14 @@ export function conformanceShards(rendered, root = repoRoot) {
 /**
  * The install shards a reduced run needs, as the matrix's JSON list and its count: one per two shipped test files or specs
  * the install test runs for `components` (scripts/install-test.sh), at least one (its marker is what the gate counts) and
- * at most ten, a full run's. Shards past the files only boot a container to run nothing.
+ * at most thirteen, a full run's. Shards past the files only boot a container to run nothing.
  */
 export function installShards(components, root = repoRoot) {
   const files = foldersFor(components, root).reduce((total, folder) => {
     const dir = join(root, "registry/ouro/components/ouro", folder);
     return total + (existsSync(dir) ? readdirSync(dir).filter((name) => /\.test\.tsx?$/.test(name)).length : 0);
   }, 0) + e2eArgs(components, root).filter((path) => path.startsWith(e2eDir)).length;
-  const count = Math.min(10, Math.max(1, Math.ceil(files / 2)));
+  const count = Math.min(13, Math.max(1, Math.ceil(files / 2)));
   return { count, list: JSON.stringify(Array.from({ length: count }, (_, index) => index + 1)) };
 }
 

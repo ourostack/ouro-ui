@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, howToTime, installFiles, installShare, installSpecs, mergeTimings, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites, timeCommands, untimedSharedTests, untimedSpecs } from "./shard.mjs";
+import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, e2eShards, filesWithin, howToTime, installFiles, installShare, installSpecs, mergeTimings, parseInstallFilters, parseShard, ownJobs, browserlessScriptTests, projectOf, readTimings, shardKeys, slicedSuites, timeCommands, untimedSharedTests, untimedSpecs } from "./shard.mjs";
 import { quarantinedFiles } from "./quarantined-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -359,6 +359,25 @@ test("given paths, the e2e shards split by measured time only the spec files tha
   assert.deepEqual(shares, [1, 2, 3, 4].map((index) => shardKeys(selected, { index, count: 4 }, readTimings("e2e"))));
   // Without paths, a shard takes its share of every spec file, as before.
   assert.deepEqual(cli("2/4"), shardKeys(e2eFiles(), { index: 2, count: 4 }, readTimings("e2e")));
+});
+
+test("an e2e shard has the site's specs or the components', so it starts one server, unless mixing them ends sooner", () => {
+  const specs = (dir, names) => names.map((name) => `${dir}${name}.spec.ts`);
+  const site = specs("site/e2e/", ["a", "b", "c", "d"]);
+  const components = specs("registry/ouro/e2e/ouro/", ["e", "f"]);
+  const timings = Object.fromEntries([...site, ...components].map((file) => [file, 300_000]));
+  const kinds = (shards) => shards.map(({ keys }) => [...new Set(keys.map((key) => key.split("/")[0]))].sort().join("+"));
+  const six = e2eShards([...site, ...components], 6, timings);
+  assert.deepEqual(kinds(six).sort(), ["registry", "registry", "site", "site", "site", "site"]);
+  assert.deepEqual(six.flatMap(({ keys }) => keys).sort(), [...site, ...components].sort());
+  assert.deepEqual(kinds(e2eShards([...site, ...components], 1, timings)), ["registry+site"]);
+  // A shard for one short component spec would leave all the site's specs to the other.
+  const few = [...site, components[0]];
+  assert.ok(kinds(e2eShards(few, 2, { ...timings, [components[0]]: 1_000 })).includes("registry+site"));
+  // Neither kind alone is lost when the other has no spec.
+  for (const files of [site, components]) assert.deepEqual(e2eShards(files, 3, timings).flatMap(({ keys }) => keys).sort(), [...files].sort());
+  const full = e2eShards(e2eFiles(), 13, readTimings("e2e"));
+  assert.ok(kinds(full).every((kind) => kind === "registry" || kind === "site"), kinds(full).join(", "));
 });
 
 test("reduced install shards filter shipped files and specs via --files/--specs and balance them by measured duration across shards", () => {
