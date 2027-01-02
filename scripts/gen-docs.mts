@@ -89,6 +89,7 @@ const componentFiles = [
   "registry/ouro/lib/ouro/claims.ts",
   "registry/ouro/lib/ouro/people-cache.ts",
   "registry/ouro/lib/ouro/use-person.ts",
+  "registry/ouro/lib/ouro/use-refused-event.ts",
   "registry/ouro/lib/ouro/measure-interaction.ts",
   "registry/ouro/lib/ouro/action-reports.ts",
   "registry/ouro/lib/ouro/porthole-view.ts",

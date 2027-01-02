@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BrowserDevice, timeZoneAround } from "./app-host-device";
+import { BrowserDevice, deviceChanges, deviceNow, timeZoneAround } from "./app-host-device";
 import { FOLD_INPUT_EVENT } from "./use-fold-posture";
 
 const HOUR = 3_600_000;
@@ -9,6 +9,7 @@ const devices: BrowserDevice[] = [];
 afterEach(() => {
   devices.splice(0).forEach((device) => device.close());
   delete (window as { ouroFoldInput?: unknown }).ouroFoldInput;
+  document.documentElement.style.fontSize = "";
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -146,4 +147,28 @@ it("looks again when a person comes back or changes the browser's language, unti
   all();
   window.dispatchEvent(new CustomEvent(FOLD_INPUT_EVENT, { detail: { hinge: { kind: "closed" }, regions: [] } }));
   expect(changed).toHaveBeenCalledTimes(3);
+});
+
+describe("what an app hears about the device", () => {
+  it("is what the browser says now", () => {
+    expect(deviceNow(true)).toEqual({
+      language: navigator.language, network: "online", textSize: 1, reducedMotion: true,
+    });
+    document.documentElement.style.fontSize = "24px";
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    expect(deviceNow(false)).toMatchObject({ network: "offline", textSize: 1.5, reducedMotion: false });
+  });
+
+  it("has a text size though the page's root text is hidden", () => {
+    document.documentElement.style.fontSize = "0px";
+    expect(deviceNow(false).textSize).toBe(1);
+  });
+
+  it("is one change for each thing that differs", () => {
+    const before = deviceNow(false);
+    expect(deviceChanges(before, { ...before })).toEqual([]);
+    expect(deviceChanges(before, { ...before, language: "nl", textSize: 2 })).toEqual([
+      { change: "language", value: "nl" }, { change: "textSize", value: 2 },
+    ]);
+  });
 });

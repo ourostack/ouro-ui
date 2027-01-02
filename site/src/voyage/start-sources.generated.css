@@ -52,6 +52,7 @@
 @source not "../../../registry/ouro/components/ouro/navigation-rail";
 @source not "../../../registry/ouro/components/ouro/number-field";
 @source not "../../../registry/ouro/components/ouro/otp-field";
+@source not "../../../registry/ouro/components/ouro/ouro-app";
 @source not "../../../registry/ouro/components/ouro/ouro-screen";
 @source not "../../../registry/ouro/components/ouro/page-header";
 @source not "../../../registry/ouro/components/ouro/page-shell";
@@ -103,6 +104,7 @@
 @source not "../../../registry/ouro/images";
 @source not "../../../registry/ouro/lib/ouro/a2ui-core.ts";
 @source not "../../../registry/ouro/lib/ouro/action-reports.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-back.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
@@ -145,6 +147,7 @@
 @source not "../../../registry/ouro/lib/ouro/use-loading-visible.ts";
 @source not "../../../registry/ouro/lib/ouro/use-person.ts";
 @source not "../../../registry/ouro/lib/ouro/use-prefetch-intent.ts";
+@source not "../../../registry/ouro/lib/ouro/use-refused-event.ts";
 @source not "../../../registry/ouro/lib/ouro/use-resting-caret.ts";
 @source not "../../../registry/ouro/lib/ouro/use-timer.ts";
 @source not "../../../registry/ouro/lib/ouro/use-view-transition.ts";

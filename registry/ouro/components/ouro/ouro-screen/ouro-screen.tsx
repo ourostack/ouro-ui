@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useCallback, useEffect, useId, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode } from "react";
+import { Component, createRef, useCallback, useEffect, useId, useImperativeHandle, useInsertionEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type FocusEvent, type JSX, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Alert } from "@/registry/ouro/components/ouro/alert/alert";
 import { AspectRatio } from "@/registry/ouro/components/ouro/aspect-ratio/aspect-ratio";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
@@ -84,8 +84,31 @@ export interface OuroScreenProps {
   onProblems: (problems: TreeProblem[]) => void;
   /** Receives an error thrown or rejected by `onEvent`, also after the screen has gone. Without it, the error goes to the page's `error` event. */
   onError?: ((error: unknown) => void | Promise<void>) | undefined;
+  /**
+   * Receives an event that isn't given to `onEvent`, because the screen changed while it waited its turn. A part that sent typed words can put them back.
+   */
+  onRefused?: ((event: ScreenEventMessage) => void) | undefined;
+  /** Gets the screen's actions: `sendTyped()` sends what its fields say now. See {@link OuroScreenActions}. */
+  actionsRef?: Ref<OuroScreenActions> | undefined;
   /** Layout classes only. */
   className?: string | undefined;
+}
+
+/**
+ * What an OuroScreen does on request, through its `actionsRef`.
+ *
+ * @example
+ * const actions = useRef<OuroScreenActions>(null);
+ * const goBack = async () => { await actions.current?.sendTyped(); app.back(); };
+ */
+export interface OuroScreenActions {
+  /**
+   * Sends what a person has typed and the app's tree doesn't say yet. Wait for it before telling the app of a back, a link or going to the
+   * background, so the app doesn't act on older words. Resolves after `onEvent` has answered what was sent until then.
+   *
+   * @claim "Sends what a person has typed and the app's tree doesn't say yet." registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.test.tsx::OuroScreen checks events against what is in use now > sends what is typed when the app asks, before the pause is over)
+   */
+  sendTyped: () => Promise<void>;
 }
 
 const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md", large: "lg" };
@@ -517,7 +540,7 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * @example
  * <OuroScreen catalog={catalog} tree={tree} onEvent={handleEvent} onProblems={reportProblems} />
  */
-export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, className }: OuroScreenProps): JSX.Element {
+export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, onRefused, actionsRef, className }: OuroScreenProps): JSX.Element {
   // Stryker disable next-line StringLiteral: the empty one is for production only; the check never runs there.
   useAppearanceClassNameCheck("OuroScreen", className, process.env.NODE_ENV !== "production" ? "<OuroScreen className=\"max-w-md\" />" : /* istanbul ignore next @preserve -- production only */ "");
   // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
@@ -540,7 +563,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   }
 
   // Stryker disable next-line ObjectLiteral: the first layout effect fills it in before anything reads it.
-  const live = useRef<Live>({ tree: null, drawing: null, raw: null, onEvent, onProblems, onError });
+  const live = useRef<Live>({ tree: null, drawing: null, raw: null, onEvent, onProblems, onError, onRefused });
   const published = useRef(new WeakSet<ComposedNode>());
   const waiting = useRef(new Set<Waiting>());
   const told = useRef<string | null>(null);
@@ -575,12 +598,13 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
       const { drawing: newest, raw, onEvent: handle } = live.current;
       // What a person typed counts even after its field, or the whole screen, has gone.
       const { typed } = item;
-      if ((gone.current && !typed) || item.refused) return;
+      if (gone.current && !typed) return;
       try {
+        if (item.refused) return live.current.onRefused?.(message);
         const field = typed && !gone.current && fieldIn(raw!, typed);
         // A field that is still here says what the app has. An app that started again may have lost what it took before.
         if (typed && (field ? editOf(field) : typed.heard) === message.value!.edit) return;
-        if (screenEventProblems(newest!.catalog, typed && !field ? drawn : raw!, message, drawn).length) return;
+        if (screenEventProblems(newest!.catalog, typed && !field ? drawn : raw!, message, drawn).length) return live.current.onRefused?.(message);
         const next = await handle(message);
         if (typed) typed.heard = message.value!.edit as number;
         if (gone.current) return;
@@ -606,7 +630,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   useLayoutEffect(() => commit?.reached(), [commit]);
   useLayoutEffect(() => {
     const previous = live.current;
-    live.current = { tree, drawing, raw: previous.raw, onEvent, onProblems, onError };
+    live.current = { tree, drawing, raw: previous.raw, onEvent, onProblems, onError, onRefused };
     published.current.add(tree);
     if (tree !== previous.tree && !problems.length) {
       return renew(drawing!.tree);
@@ -640,6 +664,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   },
   // Stryker disable next-line ArrayDeclaration: both stay the same for good.
   [sendTyped, parts]);
+  useImperativeHandle(actionsRef, () => ({ sendTyped: () => { sendAllTyped(); return queue.current; } }), [sendAllTyped]);
   const sendUnsent = useCallback((left: (field: Typing) => boolean) => {
     for (const [key, field] of parts.typing) {
       if (!left(field)) continue;
@@ -688,7 +713,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
 }
 
 /** `tree` is the one the app publishes now, and `raw` the good one, published or answered, that events are checked against. */
-interface Live extends Pick<OuroScreenProps, "onEvent" | "onProblems" | "onError"> {
+interface Live extends Pick<OuroScreenProps, "onEvent" | "onProblems" | "onError" | "onRefused"> {
   tree: ComposedNode | null;
   drawing: Drawing | null;
   raw: ComposedNode | null;
@@ -884,9 +909,9 @@ function Slot({ id, pen: { screen, parts }, children }: { id: string; pen: Pen; 
   [id, parts]);
   /* istanbul ignore next @preserve -- the server has no document (one that fakes it leaves the parts to the browser); the Next install test reads this HTML */
   // Stryker disable next-line ConditionalExpression,StringLiteral,ArithmeticOperator: tests run in a browser; the Next install test reads the server's HTML.
-  if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
+  if (typeof document === "undefined") return <div data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-id={id} className="contents"><div data-slot="ouro-screen-part" className="contents">{children()}</div></div>;
   // The server's HTML for the part stays in the slot while React hydrates, until the part takes its place.
-  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
+  return <div ref={place} data-slot="ouro-screen-slot" data-ouro-screen-slot={screen + id} data-ouro-screen-id={id} className="contents" {...(fromServer && { suppressHydrationWarning: true, dangerouslySetInnerHTML: keptByScreen })} />;
 }
 
 /** Keeps focus by id: a control the tree moves is a new element, and one it removes hands focus to the control now in its place. */
@@ -914,12 +939,14 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
   const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} data-ouro-screen-id={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 function ScreenReaction({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
+  return <div data-slot="ouro-screen-reaction" data-ouro-screen-id={id} className="contents">
+    <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />
+  </div>;
 }
 
 const boxesIn = (control: HTMLElement) => [...control.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
@@ -1028,6 +1055,7 @@ function ScreenTextField({ node, label, pen }: { node: ComposedNode; label: stri
   return <TextField
     ref={ref}
     data-ouro-screen-node={id}
+    data-ouro-screen-id={id}
     aria-label={label}
     label={p.label as string}
     hideLabel={p.hideLabel === true}
@@ -1066,7 +1094,7 @@ const codeIn = (boxes: HTMLElement) => boxesIn(boxes).map((box) => box.value).jo
 function ScreenOtpField({ node, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const { id, props: p } = node;
   const { ref, value, type, onFocus, onBlur } = useTyped<HTMLDivElement>(node, pen, { valueIn: codeIn, full: isFullCode });
-  return <div ref={ref} data-slot="ouro-screen-otp-field" data-ouro-screen-node={id} role={label === undefined ? undefined : "group"} aria-label={label} onFocus={onFocus} onBlur={onBlur}
+  return <div ref={ref} data-slot="ouro-screen-otp-field" data-ouro-screen-node={id} data-ouro-screen-id={id} role={label === undefined ? undefined : "group"} aria-label={label} onFocus={onFocus} onBlur={onBlur}
     // A form around the screen is not what Return is for.
     onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
   >
@@ -1091,6 +1119,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
   const press = (event: MouseEvent) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
   const row = {
+    "data-ouro-screen-id": id,
     title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
     description: p.description as string | undefined,
     variant: p.variant as ItemProps["variant"],
@@ -1108,7 +1137,7 @@ function PageNode({ node, label, pen }: { node: ComposedNode; label: string | un
   const { footer, rest } = pageParts(node);
   const show = (child: ComposedNode) => draw(child, pen);
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)} footer={footer.length > 0 && footer.map(show)}>{rest.map(show)}</ScreenPage>;
+  return <ScreenPage id={id} props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)} footer={footer.length > 0 && footer.map(show)}>{rest.map(show)}</ScreenPage>;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
@@ -1136,35 +1165,36 @@ function draw(node: ComposedNode, pen: Pen, centered = false): ReactNode {
   const label = p["@label"] as string | undefined;
   const children = () => node.children.map((child) => draw(child, pen));
   const key = node.id;
+  const at = { "data-ouro-screen-id": node.id };
   switch (node.component) {
     case "Card": {
       const [first, ...rest] = node.children;
       const media = first?.component === "Image" ? draw(first, pen) : undefined;
-      return <Card key={key} aria-label={label} media={media}><Stack gap="md" className={columnClass}>{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
+      return <Card key={key} {...at} aria-label={label} media={media}><Stack gap="md" className={columnClass}>{(media ? rest : node.children).map((child) => draw(child, pen))}</Stack></Card>;
     }
     case "Stack":
       return p.direction === "horizontal"
-        ? <Row key={key} aria-label={label} wrap justify={centered ? "center" : undefined} gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
-        : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
+        ? <Row key={key} {...at} aria-label={label} wrap justify={centered ? "center" : undefined} gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
+        : <Stack key={key} {...at} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
-      return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
+      return <Heading key={key} data-slot="ouro-screen-heading" {...at} aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
-      return <Text key={key} data-slot="ouro-screen-text" aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
+      return <Text key={key} data-slot="ouro-screen-text" {...at} aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
     case "Image":
-      return <AspectRatio key={key} ratio={aspects[String(p.aspect ?? "landscape")]!}><img src={p.url as string} alt={label ?? p.description as string} /></AspectRatio>;
+      return <AspectRatio key={key} {...at} ratio={aspects[String(p.aspect ?? "landscape")]!}><img src={p.url as string} alt={label ?? p.description as string} /></AspectRatio>;
     case "Badge":
-      return <Badge key={key} aria-label={label} tone={tones[String(p.tone)]}>{p.text as string}</Badge>;
+      return <Badge key={key} {...at} aria-label={label} tone={tones[String(p.tone)]}>{p.text as string}</Badge>;
     case "List": {
       const items = (p.items as string[]).map((item, index) => <li key={index}>{item}</li>);
       const listClass = "m-0 grid gap-1 ps-5 text-base text-foreground marker:text-muted-foreground";
-      return p.ordered ? <ol key={key} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-decimal")}>{items}</ol> : <ul key={key} data-slot="ouro-screen-list" aria-label={label} className={cn(listClass, "list-disc")}>{items}</ul>;
+      return p.ordered ? <ol key={key} data-slot="ouro-screen-list" {...at} aria-label={label} className={cn(listClass, "list-decimal")}>{items}</ol> : <ul key={key} data-slot="ouro-screen-list" {...at} aria-label={label} className={cn(listClass, "list-disc")}>{items}</ul>;
     }
     case "DescriptionList":
-      return <DescriptionList key={key} aria-label={label} items={(p.items as { term: string; detail: string }[]).map((item) => ({ term: item.term, details: item.detail }))} />;
+      return <DescriptionList key={key} {...at} aria-label={label} items={(p.items as { term: string; detail: string }[]).map((item) => ({ term: item.term, details: item.detail }))} />;
     case "Separator":
-      return <Separator key={key} aria-label={label} />;
+      return <Separator key={key} {...at} aria-label={label} />;
     case "Alert":
-      return <Alert key={key} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
+      return <Alert key={key} {...at} aria-label={label} tone={tones[String(p.tone ?? "info")]} title={p.title as string} description={p.text as string | undefined} />;
     case "Screen.Button":
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
     case "Screen.TextField":
@@ -1175,7 +1205,7 @@ function draw(node: ComposedNode, pen: Pen, centered = false): ReactNode {
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
     case "Screen.Centered":
       // Hidden rather than left out: what keeps a reader's place pairs elements with the tree by their position.
-      return <Stack key={key} align="center" gap={gaps[String(p.gap)]} hidden={holdsNothing(node)} className={centeredClass} data-ouro-allow="heading-hierarchy" data-ouro-allow-why="The title here is the page's message, drawn large on purpose; the page's own title sits in its bar at the bar's size.">{node.children.map((child) => draw(child, pen, true))}</Stack>;
+      return <Stack key={key} {...at} align="center" gap={gaps[String(p.gap)]} hidden={holdsNothing(node)} className={centeredClass} data-ouro-allow="heading-hierarchy" data-ouro-allow-why="The title here is the page's message, drawn large on purpose; the page's own title sits in its bar at the bar's size.">{node.children.map((child) => draw(child, pen, true))}</Stack>;
     case "Screen.Page":
       return <PageNode key={key} node={node} label={label} pen={pen} />;
     case "Screen.Reaction":

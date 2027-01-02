@@ -31,7 +31,7 @@ const docsDemoOutput = join(site, "docs/demo-sources.generated.css");
 const docsFullOutput = join(site, "docs/full-sources.generated.css");
 const docsEntries = ["entry-client.tsx", "pages/docs.tsx"].map((file) => join(site, file));
 
-/** Runtime imports and re-exports, including side-effect and dynamic imports. */
+/** Runtime imports and re-exports, including side-effect and dynamic imports, and a worker's `new URL("./x.ts", import.meta.url)`. */
 export function specifiers(source: string, name = "source.tsx", dynamic = true): string[] {
   const found = new Set<string>();
   const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
@@ -45,6 +45,9 @@ export function specifiers(source: string, name = "source.tsx", dynamic = true):
       found.add(node.moduleReference.expression.text);
     } else if (dynamic && ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+      found.add(node.arguments[0].text);
+    } else if (dynamic && ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "URL" &&
+      node.arguments?.[1]?.getText(file) === "import.meta.url" && ts.isStringLiteralLike(node.arguments[0]!)) {
       found.add(node.arguments[0].text);
     }
     ts.forEachChild(node, visit);

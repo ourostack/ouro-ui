@@ -1,11 +1,11 @@
-import { StrictMode, Suspense, createContext, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { StrictMode, Suspense, createContext, createRef, startTransition, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
+import { OuroScreen, type OuroScreenActions, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -2781,6 +2781,40 @@ describe("OuroScreen checks events against what is in use now", () => {
     await act(async () => root.render(draw(["stop"])));
     await press();
     await expect.poll(() => events.mock.calls.map(([event]) => event.id)).toEqual(["wheel", "delete", "delete"]);
+  });
+
+  it("tells the app of an event it refused, and only of that one", async () => {
+    const tree = node("root", "Stack", {}, [node("wheel", "App.Wheel", { label: "Wheel" }), button()]);
+    const [events, refused] = [vi.fn<OuroScreenProps["onEvent"]>(() => tree), vi.fn()];
+    const components = { "App.Wheel": ({ emit }: OuroScreenPartProps) => <button data-test-harness data-spin onClick={() => emit("spin")}>Spin</button> };
+    const { host } = await mount(<OuroScreen {...props(tree, events)} catalog={spinning(["stop"])} components={components} onRefused={refused} />);
+    await act(async () => { find(host, "[data-spin]").click(); find(host, "[data-ouro-screen-node]").click(); });
+    await expect.poll(() => events.mock.calls.map(([event]) => event.id)).toEqual(["delete"]);
+    expect(refused.mock.calls).toEqual([[{ id: "wheel", event: "spin" }]]);
+  });
+
+  it("sends what is typed when the app asks, before the pause is over", async () => {
+    const tree = node("root", "Stack", {}, [node("email", "Screen.TextField", { label: "Email" })]);
+    const events = vi.fn<OuroScreenProps["onEvent"]>(() => tree);
+    const actions = createRef<OuroScreenActions>();
+    const { host } = await mount(<OuroScreen {...props(tree, events)} actionsRef={actions} />);
+    await userEvent.fill(find(host, "input"), "ana");
+    await act(async () => actions.current!.sendTyped());
+    expect(events.mock.calls.map(([event]) => event)).toEqual([{ id: "email", event: "change", value: { text: "ana", edit: 1 } }]);
+  });
+
+  it("has every node's id in the page, so an app can find the one it means", async () => {
+    const all = [
+      node("card", "Card", {}, [node("heading", "Heading", { text: "Title" })]), node("row", "Stack", { direction: "horizontal" }, [button()]),
+      node("text", "Text", { text: "Words" }), node("image", "Image", { url: "data:,", description: "Lemon" }), node("badge", "Badge", { text: "New" }),
+      node("list", "List", { items: ["One"] }), node("steps", "List", { items: ["One"], ordered: true }), node("details", "DescriptionList", { items: [{ term: "Time", detail: "Noon" }] }),
+      node("line", "Separator"), node("alert", "Alert", { title: "Saved" }), node("wheel", "App.Wheel", { label: "Wheel" }),
+      node("maya", "Screen.Item", { title: "Maya", pressable: true }), node("leo", "Screen.Item", { title: "Leo" }),
+      node("email", "Screen.TextField", { label: "Email" }), node("code", "Screen.OtpField", { label: "Code" }), node("fire", "Screen.Reaction", { label: "Fire", emoji: "🔥" }),
+    ];
+    const { host } = await mount(<OuroScreen {...props(node("root", "Screen.Page", { title: "All" }, all))} catalog={spinning([])} components={{ "App.Wheel": () => <span>Wheel</span> }} />);
+    expect([...host.querySelectorAll("[data-ouro-screen-id]")].map((element) => element.getAttribute("data-ouro-screen-id")).sort())
+      .toEqual(["root", "delete", "heading", ...all.map(({ id }) => id)].sort());
   });
 
   it("draws a good tree after a first one with problems", async () => {

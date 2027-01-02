@@ -24,7 +24,7 @@ import {
 import { type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { screenCatalog, screenEventProblems, type ScreenCatalog, type ScreenPart } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-// Vendored from ourostack/ouro-ui-core v1.18.43: src/app-host-reference.mts, with its imports read from web's copies by scripts/core-bundle.mts.
+// Vendored from ourostack/ouro-ui-core v1.18.43: src/app-host-reference.mts, with its imports read from web's copies and its BigInts called, by scripts/core-bundle.mts.
 // Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 
@@ -390,7 +390,7 @@ const startedWell = (host: ReferenceHost, effects: ReferenceEffect[]): void => {
 };
 
 /** A time before it was asked means the device's clock was set back, and then nobody knows how long it has been. */
-const takeoverIsDue = (now: Timestamp, askedAt: Timestamp): boolean => since(now, askedAt) >= BigInt(TAKEOVER_TIMEOUT_MS) || since(now, askedAt) < 0n;
+const takeoverIsDue = (now: Timestamp, askedAt: Timestamp): boolean => since(now, askedAt) >= BigInt(TAKEOVER_TIMEOUT_MS) || since(now, askedAt) < BigInt(0);
 
 const lastedAMinute = (host: ReferenceHost, now: Timestamp): boolean => host.startedAt !== null && since(now, host.startedAt) >= BigInt(GOOD_START_MS);
 
@@ -1032,7 +1032,7 @@ export function stepReferenceHost(previous: ReferenceHost, input: ReferenceInput
         }
       }
       if (lastedAMinute(host, now)) startedWell(host, effects);
-      if (host.wakeAt === null || since(now, host.wakeAt) < 0n) break;
+      if (host.wakeAt === null || since(now, host.wakeAt) < BigInt(0)) break;
       host.wakeAt = null;
       host.queue.push({ v: APP_HOST_VERSION, now, type: "wake" });
       wakeForWork(host, effects);

@@ -1,7 +1,7 @@
 import { PRESS_ORIGINS, tooNestedAt, type ComposedNode, type TreeProblem } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { screenTreeProblems, type ScreenCatalog, type ScreenEventMessage } from "@/registry/ouro/lib/ouro/a2ui-core";
 
-// Vendored from ourostack/ouro-ui-core v1.18.43: dist/hx/ouro-app-host.mts, with its imports read from web's copies by scripts/core-bundle.mts.
+// Vendored from ourostack/ouro-ui-core v1.18.43: dist/hx/ouro-app-host.mts, with its imports read from web's copies and its BigInts called, by scripts/core-bundle.mts.
 // Never edit it: run `node scripts/core-bundle.mts --update <tag>`.
 
 // The app-host message shapes in docs/decisions/2026-12-29-app-host.md.
@@ -9,8 +9,8 @@ import { screenTreeProblems, type ScreenCatalog, type ScreenEventMessage } from 
 // It imports only composed.mts and screen.mts, whose checks say what an event and a tree may hold.
 
 export const APP_HOST_VERSION = 3 as const;
-export const INT64_MIN = -(1n << 63n);
-export const INT64_MAX = (1n << 63n) - 1n;
+export const INT64_MIN = -(BigInt(1) << BigInt(63));
+export const INT64_MAX = (BigInt(1) << BigInt(63)) - BigInt(1);
 export type Timestamp = number | bigint;
 export type Json = null | boolean | number | bigint | string | Json[] | { [key: string]: Json };
 export type JobError = "missing" | "damaged" | "locked" | "offline" | "refused" | "timed-out" | "cancelled" | "unsupported";

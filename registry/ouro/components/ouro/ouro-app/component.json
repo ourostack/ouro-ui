@@ -1,0 +1,10 @@
+{
+  "order": 2880,
+  "components": ["ouro-app"],
+  "controls": {
+    "ouro-app": [
+      { "part": "carry-on", "role": "button", "portal": false },
+      { "part": "reload", "role": "button", "portal": false }
+    ]
+  }
+}

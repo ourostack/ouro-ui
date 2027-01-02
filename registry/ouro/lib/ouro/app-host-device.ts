@@ -4,6 +4,8 @@ import { FOLD_INPUT_EVENT, isFoldHostInput, type OuroFoldHostInput } from "@/reg
 
 /** What the host reads from the browser itself, and tells its brain again when it changes. */
 type Readings = Pick<DeviceState, "timeZone" | "firstDayOfWeek" | "foldedShut">;
+/** What the page around the host reads, and tells it. */
+type PageDevice = Omit<DeviceState, keyof Readings>;
 type TimeZone = DeviceState["timeZone"];
 
 const DAY_MS = 86_400_000;
@@ -118,4 +120,32 @@ export class BrowserDevice {
   close(): void {
     this.over.abort();
   }
+}
+
+/**
+ * The rest of what the browser says about the device now, which the page gives the host.
+ *
+ * @internal
+ */
+export function deviceNow(reducedMotion: boolean): PageDevice {
+  const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return {
+    language: navigator.language,
+    network: navigator.onLine ? "online" : "offline",
+    // A browser's own text size is 16 pixels. A page that hides its root text can say 0, which is no size.
+    textSize: rootSize > 0 ? rootSize / 16 : 1,
+    reducedMotion,
+  };
+}
+
+/**
+ * What differs between two looks at the device, one change for each.
+ *
+ * @claim "one change for each" registry/ouro/lib/ouro/app-host-device.test.ts verify:testExists(registry/ouro/lib/ouro/app-host-device.test.ts::what an app hears about the device > is one change for each thing that differs)
+ * @internal
+ */
+export function deviceChanges(before: PageDevice, now: PageDevice): { change: string; value: unknown }[] {
+  return (Object.keys(now) as (keyof PageDevice)[])
+    .filter((change) => now[change] !== before[change])
+    .map((change) => ({ change, value: now[change] }));
 }

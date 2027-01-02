@@ -61,14 +61,14 @@ export type BrowserAppHostOptions = {
   appVersion: string;
   protocol: AppHostProtocol;
   /** The app's own screen parts. */
-  parts?: Record<string, unknown>;
+  parts?: Record<string, unknown> | undefined;
   /** Makes a brain, such as a new Worker. It's asked again after one stops. */
   brain: () => BrainPort;
   /** The rest of what a brain is told of the device. The host reads the time zone, the week's first day and the fold itself. */
   device: () => Omit<DeviceState, (typeof READ_BY_HOST)[number]>;
-  actions?: Record<string, JobHandler>;
-  appJobs?: Record<`App.${string}`, JobHandler>;
-  timeLimits?: Record<string, number>;
+  actions?: Record<string, JobHandler> | undefined;
+  appJobs?: Record<`App.${string}`, JobHandler> | undefined;
+  timeLimits?: Record<string, number> | undefined;
   /** Shows one of the model's effects: a screen, focus, words, a fallback, who has back, or a report. */
   present: (effect: Effect) => void;
 };
@@ -363,8 +363,14 @@ export class BrowserAppHost {
   private heardAsk(ask: Ask): void {
     this.lastAskAt = Math.max(this.lastAskAt, ask.at);
     if (this.asked && isBefore(ask, this.asked)) return;
+    const overtaken = this.asked !== null;
     this.asked = null;
-    if (!this.ended) return this.apply({ type: "takeover-asked", now: Date.now() });
+    if (!this.ended) {
+      this.apply({ type: "takeover-asked", now: Date.now() });
+      // Its page waits for an app that now goes to the other tab, so it's shown again and can be asked again.
+      if (overtaken && this.model.inUsePage) this.tell({ type: "fallback", reason: "store-in-use" });
+      return;
+    }
     this.takeoverDue ??= performance.now() + takeoverWait();
     this.letGoInTime();
   }

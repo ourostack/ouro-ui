@@ -293,6 +293,8 @@ function comeClear({ target }: FocusEvent): void {
 
 /** What {@link ScreenPage} takes. @internal */
 export interface ScreenPageProps {
+  /** The node's id. */
+  id: string;
   props: ComposedNode["props"];
   label: string | undefined;
   /** Sends the page's `refresh`, and settles once the app has answered or it was refused. */
@@ -307,7 +309,7 @@ export interface ScreenPageProps {
  * The screen's page: its bar, what it holds, its footer, and how it refreshes. The document scrolls it.
  * @internal
  */
-export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, children }: ScreenPageProps): JSX.Element {
+export function ScreenPage({ id, props: p, label, onRefresh, buttonRef, footer, children }: ScreenPageProps): JSX.Element {
   const title = p.title as string;
   const fill = p.fill as string | undefined;
   const refreshable = p.refreshable === true;
@@ -342,7 +344,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
   usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
   return (
-    <div ref={page} data-slot="ouro-screen-page" className="box-border flex min-h-dvh flex-col bg-background text-foreground">
+    <div ref={page} data-slot="ouro-screen-page" data-ouro-screen-id={id} className="box-border flex min-h-dvh flex-col bg-background text-foreground">
       <div data-slot="ouro-screen-page-top" className="sticky top-0 isolate z-10">
         {refreshable && (
           <div ref={symbol} data-slot="ouro-screen-page-pull" aria-hidden="true" className="group pointer-events-none invisible absolute inset-x-0 bottom-0 flex justify-center">
