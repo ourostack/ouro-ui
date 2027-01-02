@@ -24,12 +24,17 @@ export function quietPoint(): { x: number; y: number } | null {
   ];
   for (const [x, y] of spots) {
     const hit = document.elementFromPoint(x, y);
-    if (!hit || hit === document.body || hit === document.documentElement || hit.id === "storybook-root") return { x, y };
+    if (!hit) return { x, y };
     // A focus-handoff container can have tabindex="-1" without being a control.
     if (hit.closest('button, a, input, select, textarea, label, summary, [tabindex]:not([tabindex="-1"]), [contenteditable], [data-ouro-control], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="dialog"], [role="alertdialog"], [data-slot*="backdrop"], [data-slot*="overlay"]')) continue;
     let clickable = false;
     for (let element: Element | null = hit; element; element = element.parentElement) {
-      if (element instanceof HTMLElement && element.onclick) { clickable = true; break; }
+      if (element instanceof HTMLElement && element.onclick) {
+        // React leaves an empty click trap on portal and Storybook roots.
+        const trap = (element === document.body || element.id === "storybook-root")
+          && /^function[^{]*\{\s*\}$/.test(Function.prototype.toString.call(element.onclick));
+        if (!trap) { clickable = true; break; }
+      }
     }
     if (!clickable) return { x, y };
   }
