@@ -53,6 +53,24 @@ async function rawRecords(name: string): Promise<Map<string, unknown>> {
 const fakeTimers = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
 describe("an app's browser store", () => {
+  it("reads its files for pictures, and says which file changed once the change is saved", async () => {
+    const store = openStore(appName());
+    const seen: [string, string, unknown][] = [];
+    const reads: Promise<unknown>[] = [];
+    const stop = store.files.watch((path, change) => {
+      reads.push(store.files.read(path).then((bytes) => [...bytes], (error: unknown) => (error as Error).message).then((found) => seen.push([path, change, found])));
+    });
+    expect(await store.perform(write("face", 1, 2), live)).toBeNull();
+    await reads[0];
+    await store.perform(job("setting-write", { key: "face", value: 1 }), live);
+    expect(await store.perform(job("file-delete", { path: "face" }), live)).toBeNull();
+    await reads[1];
+    await expect(store.perform(write("late", 1), AbortSignal.abort())).rejects.toThrow();
+    stop();
+    await store.perform(write("other", 3), live);
+    expect(seen).toEqual([["face", "written", [1, 2]], ["face", "deleted", "missing"]]);
+  });
+
   it("gives back what was saved after the app is opened again, and counts each save once", async () => {
     const name = appName();
     const first = new BrowserStore(name);

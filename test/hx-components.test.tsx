@@ -19,6 +19,7 @@ import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
 import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
+import { Picture } from "@/registry/ouro/components/ouro/picture/picture";
 import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
@@ -50,6 +51,7 @@ import itemSpec from "./fixtures/hx-components/item.spec.json";
 import itemGroupSpec from "./fixtures/hx-components/item-group.spec.json";
 import pageSpec from "./fixtures/hx-components/page.spec.json";
 import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
+import pictureSpec from "./fixtures/hx-components/picture.spec.json";
 import progressSpec from "./fixtures/hx-components/progress.spec.json";
 import reactionBarSpec from "./fixtures/hx-components/reaction-bar.spec.json";
 import reactionSpec from "./fixtures/hx-components/reaction.spec.json";
@@ -240,10 +242,13 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       showValue={c.props.showValue === true}
     />
   ),
+  picture: (c) => <Picture label={String(c.props.label)} file={String(c.props.file)} emoji={String(c.props.emoji)} paper={c.props.paper as string | undefined} />,
   reaction: (c) => (
     <Reaction
       label={String(c.props.label)}
       emoji={String(c.props.emoji)}
+      picture={c.props.picture as string | undefined}
+      paper={c.props.paper as string | undefined}
       mine={c.props.mine === true}
       disabled={c.props.disabled === true}
       onPress={() => {}}
@@ -423,6 +428,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "page": pageSpec as Spec,
   "item-group": itemGroupSpec as Spec,
   "page-header": pageHeaderSpec as Spec,
+  "picture": pictureSpec as Spec,
   "progress": progressSpec as Spec,
   "reaction": reactionSpec as Spec,
   "reaction-bar": reactionBarSpec as Spec,
@@ -438,7 +444,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction", "reaction-bar", "reaction-ring", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "picture", "progress", "reaction", "reaction-bar", "reaction-ring", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {

@@ -1,6 +1,8 @@
 "use client";
 
 import { type JSX, type MouseEvent, type Ref } from "react";
+import { PictureDrawing } from "@/registry/ouro/components/ouro/picture/picture-parts";
+import { useAppPicture } from "@/registry/ouro/lib/ouro/app-files";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -10,6 +12,10 @@ export interface ReactionProps {
   label: string;
   /** The emoji to draw. */
   emoji: string;
+  /** The path of a picture in the app's files, drawn in place of the emoji once it can be shown, as in `Picture`'s `file`. */
+  picture?: string | undefined;
+  /** A `#rrggbb` color behind the picture, the same in light and dark. The emoji is drawn without it. */
+  paper?: string | undefined;
   /** Whether this is the person's own reaction. */
   mine?: boolean | undefined;
   /** Whether this reaction is unavailable. */
@@ -29,9 +35,10 @@ export interface ReactionProps {
  * @example
  * <Reaction label="Fire" emoji="🔥" mine onPress={() => {}} />
  */
-export function Reaction({ label, emoji, mine = false, disabled, onPress, ref }: ReactionProps): JSX.Element {
+export function Reaction({ label, emoji, picture, paper, mine = false, disabled, onPress, ref }: ReactionProps): JSX.Element {
   // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
   useDevWarnings("Reaction", undefined);
+  const src = useAppPicture(picture);
   return (
     <button
       ref={ref}
@@ -48,7 +55,9 @@ export function Reaction({ label, emoji, mine = false, disabled, onPress, ref }:
       style={{ backgroundColor: mine ? "var(--accent)" : "transparent" }}
     >
       <TouchTarget />
-      <span data-slot="reaction-emoji" aria-hidden="true" className="text-[1.875em] leading-none">{emoji}</span>
+      {src
+        ? <PictureDrawing src={src} paper={paper} className="size-[2.25em]" />
+        : <span data-slot="reaction-emoji" aria-hidden="true" className="text-[1.875em] leading-none">{emoji}</span>}
     </button>
   );
 }

@@ -10,6 +10,7 @@ import { DescriptionList } from "@/registry/ouro/components/ouro/description-lis
 import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
 import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
+import { Picture } from "@/registry/ouro/components/ouro/picture/picture";
 import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
@@ -19,6 +20,7 @@ import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { TextField, type TextFieldProps } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { screenEventProblems, screenTreeProblems, type ComposedNode, type ScreenCatalog, type ScreenEventMessage, type TreeProblem } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { AppFilesProvider, type AppFiles } from "@/registry/ouro/lib/ouro/app-files";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
@@ -84,6 +86,11 @@ export interface OuroScreenProps {
   onProblems: (problems: TreeProblem[]) => void;
   /** Receives an error thrown or rejected by `onEvent`, also after the screen has gone. Without it, the error goes to the page's `error` event. */
   onError?: ((error: unknown) => void | Promise<void>) | undefined;
+  /**
+   * The app's saved files, which its pictures are read from. Pass the same object on every render. Without it, a picture stays its emoji.
+   * A picture is drawn from a `blob:` address, so a page with a Content-Security-Policy allows `blob:` in `img-src`.
+   */
+  files?: AppFiles | undefined;
   /** Layout classes only. */
   className?: string | undefined;
 }
@@ -94,7 +101,7 @@ const tones: Record<string, "primary" | "success" | "warning" | "destructive"> =
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.ReactionRing", "Screen.Reaction"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.ReactionRing", "Screen.Reaction", "Screen.Picture"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -509,7 +516,7 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  * @example
  * <OuroScreen catalog={catalog} tree={tree} onEvent={handleEvent} onProblems={reportProblems} />
  */
-export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, className }: OuroScreenProps): JSX.Element {
+export function OuroScreen({ catalog, tree, components = noParts, onEvent, onProblems, onError, files, className }: OuroScreenProps): JSX.Element {
   // Stryker disable next-line StringLiteral: the empty one is for production only; the check never runs there.
   useAppearanceClassNameCheck("OuroScreen", className, process.env.NODE_ENV !== "production" ? "<OuroScreen className=\"max-w-md\" />" : /* istanbul ignore next @preserve -- production only */ "");
   // Stryker disable next-line StringLiteral: the name goes before this component's own messages, and it has none.
@@ -676,7 +683,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     sendAllTyped();
     return enqueue({ message, drawn: drawn.tree, refused: false });
   };
-  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} sendTyped={sendTyped} parts={parts} />}</ScreenRoot>;
+  return <AppFilesProvider files={files}><ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} sendTyped={sendTyped} parts={parts} />}</ScreenRoot></AppFilesProvider>;
 }
 
 /** `tree` is the one the app publishes now, and `raw` the good one, published or answered, that events are checked against. */
@@ -911,7 +918,7 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
 
 function ScreenReaction({ node: { id, props: p }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
+  return <Reaction ref={keepFocus} label={label ?? p.label as string} emoji={p.emoji as string} picture={p.picture as string | undefined} paper={p.paper as string | undefined} mine={p.mine === true} disabled={p.disabled === true} onPress={(event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)} />;
 }
 
 const boxesIn = (control: HTMLElement) => [...control.querySelectorAll<HTMLInputElement>("[data-ouro-otp-slot]")];
@@ -1108,6 +1115,8 @@ function drawPart(node: ComposedNode, pen: Pen): ReactNode {
       id: child.id,
       label: (child.props["@label"] ?? child.props.label) as string,
       emoji: child.props.emoji as string,
+      picture: child.props.picture as string | undefined,
+      paper: child.props.paper as string | undefined,
       mine: child.props.mine === true,
       disabled: child.props.disabled === true,
     }));
@@ -1161,6 +1170,8 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
     case "Screen.Page":
       return <PageNode key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Picture":
+      return <Picture key={key} label={label ?? p.label as string} file={p.file as string} emoji={p.emoji as string} paper={p.paper as string | undefined} />;
     case "Screen.Reaction":
       return <ScreenReaction key={key} node={node} label={label} pen={pen} />;
     default: {

@@ -1,3 +1,4 @@
+import type { AppFiles } from "@/registry/ouro/lib/ouro/app-files";
 import type { BrainPort } from "@/registry/ouro/lib/ouro/app-host-brain";
 import { BrowserJobs, BrowserStore, inWords, LockTicket, LONGEST_TIMER, type JobHandler } from "@/registry/ouro/lib/ouro/app-host-browser";
 import { FRONT_JOBS, packAppHost, unpackAppHostReply, type AppHostPacket, type DeviceState, type Job, type Message } from "@/registry/ouro/lib/ouro/app-host-core";
@@ -157,6 +158,11 @@ export class BrowserAppHost {
       if (event.data === "inbox") this.add({ type: "look-in-inbox" });
       else if (isAsk(event.data)) this.heardAsk(event.data);
     };
+  }
+
+  /** The app's saved files. Give them to its `OuroScreen`, which draws pictures from them. */
+  get files(): AppFiles {
+    return this.store.files;
   }
 
   /** Opens the app, with the link it was opened for. Call it once. */
