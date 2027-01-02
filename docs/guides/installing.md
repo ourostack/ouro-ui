@@ -129,7 +129,7 @@ export const crashes = startCrashReports({
 });
 ```
 
-It hears each error and promise that nothing caught.[^crash-kept] Give it one your own code caught with `crashes.report(error)`. A lost network, a request somebody cancelled and a browser extension's own error aren't reported.[^crash-not] When the browser itself ends the tab, no code of yours runs, so nothing is reported.
+It hears each error and promise that nothing caught.[^crash-kept] Give it one your own code caught with `crashes.report(error)`. A lost network, a request somebody cancelled and a browser extension's own error aren't reported.[^crash-not] A tab the browser itself ends isn't reported.
 
 - **When it's sent:** a report waits on the device and is sent the next time the app opens.[^crash-kept] It stays for later when your server can't be reached or answers `408`, `429` or `5xx`, and goes after any other answer.[^crash-later] The newest 50 wait.[^crash-most]
 - **The off switch:** `await crashes.setOff(true)` saves the person's choice on this device and deletes what waits, and nothing is kept or sent until `setOff(false)`.[^crash-off] Show the choice with `crashes.isOff()`.

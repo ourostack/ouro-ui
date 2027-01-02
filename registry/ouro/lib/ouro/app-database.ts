@@ -13,7 +13,7 @@ export function result<T>(request: IDBRequest<T>): Promise<T> {
 }
 
 /**
- * Opens the store an app keeps its own data in. Everything of the app's that saves on this device uses this one.
+ * Opens the store an app keeps its own data in. Save in this one from any part of the app.
  *
  * @internal
  */

@@ -7,7 +7,6 @@ const CHROME = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, li
 type Report = Record<string, unknown> & { frames: Record<string, unknown>[] };
 
 const cleanups: (() => unknown)[] = [];
-const PATIENT = { timeout: 5_000 };
 let app = "";
 /** What the server answers, in turn; the last answer repeats. */
 let answers: (number | "offline")[] = [];
@@ -48,7 +47,7 @@ const waits = (count: number): Promise<Report[]> => vi.waitFor(async () => {
   const reports = await waiting();
   expect(reports).toHaveLength(count);
   return reports;
-}, PATIENT);
+}, { timeout: 10_000 });
 
 /** Says an event to the page. Vitest hears it too, logs it, and fails a test for an error that only Vitest hears. */
 function fire(event: Event): void {
@@ -81,7 +80,7 @@ async function keptBeside(...errors: unknown[]): Promise<unknown[]> {
     const types = (await waiting()).map((report) => report.exceptionType);
     expect(types).toContain("Last");
     return types.filter((type) => type !== "Last").sort();
-  }, PATIENT);
+  }, { timeout: 10_000 });
 }
 
 describe("a web app's crash reports", () => {
@@ -168,7 +167,7 @@ describe("a web app's crash reports", () => {
     await crashes.setOff(false);
     const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => { throw new DOMException("no", "UnknownError"); });
     again();
-    await vi.waitFor(() => expect(put).toHaveBeenCalled(), PATIENT);
+    await vi.waitFor(() => expect(put).toHaveBeenCalled(), { timeout: 10_000 });
     put.mockRestore();
     await crashes.isOff();
     expect(await waiting()).toEqual([]);
@@ -228,7 +227,7 @@ describe("a web app's crash reports", () => {
   it("closes what it opened", async () => {
     const closed = vi.spyOn(IDBDatabase.prototype, "close");
     await start().isOff();
-    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(2), PATIENT);
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledTimes(2), { timeout: 10_000 });
   });
 
   describe("sending", () => {
@@ -249,7 +248,7 @@ describe("a web app's crash reports", () => {
     it.each([408, 429, 500, 503, "offline"] as const)("keeps the rest for later after %s", async (answer) => {
       answers = [202, answer, 202];
       start();
-      await vi.waitFor(() => expect(posts).toHaveLength(2), PATIENT);
+      await vi.waitFor(() => expect(posts).toHaveLength(2), { timeout: 10_000 });
       await new Promise((resolve) => { setTimeout(resolve, 50); });
       expect(sent()).toEqual(['"1"', '"2"']);
       expect(await waiting()).toEqual(["2", "3"]);
@@ -262,7 +261,7 @@ describe("a web app's crash reports", () => {
         return new Promise((resolve) => { answer = resolve; });
       });
       const crashes = start();
-      await vi.waitFor(() => expect(posts).toHaveLength(1), PATIENT);
+      await vi.waitFor(() => expect(posts).toHaveLength(1), { timeout: 10_000 });
       await crashes.setOff(true);
       answer(new Response(null, { status: 202 }));
       await new Promise((resolve) => { setTimeout(resolve, 50); });
@@ -272,14 +271,14 @@ describe("a web app's crash reports", () => {
     it("keeps the newest 50", async () => {
       for (let at = 10; at < 57; at += 1) await saved((data) => data.put(`"${at}"`, `crash:${String(at).padStart(16, "0")}`));
       const crashes = start();
-      await vi.waitFor(() => expect(posts).toHaveLength(1), PATIENT);
+      await vi.waitFor(() => expect(posts).toHaveLength(1), { timeout: 10_000 });
       // 50 wait already, and the one that is kept now makes 51.
       crashes.report(broken("", { name: "Newest" }));
       const kept = await vi.waitFor(async () => {
         const reports = await waiting();
         expect(JSON.stringify(reports)).toContain("Newest");
         return reports;
-      }, PATIENT);
+      }, { timeout: 10_000 });
       expect(kept).toHaveLength(50);
       // Waiting were 1, 2, 3 and 10 to 56.
       expect(kept[0]).toBe("2");

@@ -3,7 +3,7 @@ import { openDatabase, result } from "@/registry/ouro/lib/ouro/app-database";
 export interface CrashReportsOptions {
   /** The app's name, such as `"door"`. Its reports and its off switch are saved under it on this device. */
   app: string;
-  /** Your own server's address for reports. Each is a `POST` of JSON. */
+  /** Your own server's address for reports. They come as a `POST` of JSON. */
   address: string;
   /** The version a person would know, such as `"1.4"`. */
   appVersion: string;
@@ -32,7 +32,7 @@ const MOST_WAITING = 50;
 const MOST_CAUSES = 20;
 const waiting = () => IDBKeyRange.bound("crash:", "crash;");
 
-/** What a browser calls a file, a network or a wait that failed. None of them is the code's fault. */
+/** What a browser calls a file, a network or a wait that failed, which isn't the code's fault. */
 const NOT_OURS = new Set(["AbortError", "NetworkError", "TimeoutError", "QuotaExceededError"]);
 /** A failed request is a plain TypeError, and only its words say so. Chrome's, then Firefox's, then Safari's. */
 const NO_NETWORK = /^(?:Failed to fetch|network error|NetworkError when attempting|error loading dynamically imported module|Error in input stream|Load failed|Importing a module script failed|The network connection was lost|Could not connect to the server|A server with the specified hostname could not be found|The Internet connection appears to be offline)/;
@@ -109,9 +109,9 @@ function read(error: unknown): { exceptionType: string; frames: Frame[] } | null
 const plain = (text: string | undefined, not: RegExp) => text?.replace(not, "_").slice(0, 80) || undefined;
 
 /**
- * Sends your own server where your web app's code stopped. Each report waits on the device and is sent the next time the app opens, unless the person turned reports off. Call it once, before the rest of the app starts.
+ * Sends your own server where your web app's code stopped. A report waits on the device and is sent the next time the app opens, unless the person turned reports off. Call it once, before the rest of the app starts.
  *
- * A report never holds the error's message, which can quote what somebody typed, or the page's address.
+ * A report leaves out the error's message, which can quote what somebody typed, and the page's address.
  *
  * @group App setup
  * @see https://ui.ouroboros.bot/docs/start-crash-reports
