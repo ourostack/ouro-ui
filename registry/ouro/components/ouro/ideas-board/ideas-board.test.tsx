@@ -6,6 +6,7 @@ import { expectAxRendered } from "@/registry/ouro/ax/component";
 import { IdeasBoard, IdeasRow, IdeasSpot } from "@/registry/ouro/components/ouro/ideas-board/ideas-board";
 import { Drawing } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-parts";
 import { ideasBoardAx } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
+import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { createIdeas, IdeasRefusal, type Ideas, type IdeasOptions, type IdeasStore } from "@/registry/ouro/lib/ouro/ideas";
 import type { IdeaMineInput, IdeaOtherInput, IdeasPageInput } from "@/registry/ouro/lib/ouro/ideas-page";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -287,6 +288,27 @@ describe("IdeasBoard", () => {
     expect(host.querySelector('[data-ouro="spinner"]')).toBeNull();
     expect(host.querySelector("ul")).toBeNull();
     expect(host.textContent).not.toMatch(/\d|others|Take back/);
+  });
+
+  it("keeps the writing outline outside the words and restores its natural corners after blur", async () => {
+    const { ideas } = kitchen({ yours: [mine({ state: "asked" })] });
+    const { host } = await render(
+      <>
+        <IdeasBoard ideas={ideas} />
+        <TextArea label="Reference" name="reference" variant="plain" />
+      </>,
+    );
+    await act(async () => ideas.refresh());
+    const reference = host.querySelector<HTMLTextAreaElement>('textarea[name="reference"]')!;
+    const natural = getComputedStyle(reference).borderTopLeftRadius;
+    expect(getComputedStyle(paper(host)).borderTopLeftRadius).toBe(natural);
+
+    await act(async () => ideas.changeWords("mine"));
+    expect(document.activeElement).toBe(paper(host));
+    expect(getComputedStyle(paper(host)).borderTopLeftRadius).toBe("0px");
+
+    await act(async () => heading(host).focus());
+    expect(getComputedStyle(paper(host)).borderTopLeftRadius).toBe(natural);
   });
 
   it("puts each idea in its section, and says how to find the rest of a long board", async () => {
