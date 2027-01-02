@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="760" viewBox="0 0 560 760">
+  <rect width="560" height="760" fill="#fbfaf6"/>
+  <g font-family="sans-serif">
+    <text x="36" y="104" font-size="20" font-weight="bold" fill="#5b6472">Ladle</text>
+    <text x="36" y="167" font-size="25" font-weight="bold" fill="#20242c">Ingredients</text>
+    <text x="36" y="201" font-size="20" font-weight="normal" fill="#20242c">3 leeks</text>
+    <text x="36" y="235" font-size="20" font-weight="normal" fill="#20242c">1 onion</text>
+    <text x="36" y="269" font-size="20" font-weight="normal" fill="#20242c">2 tbsp olive oil</text>
+    <text x="36" y="303" font-size="20" font-weight="normal" fill="#20242c">1 litre vegetable stock</text>
+    <text x="36" y="337" font-size="20" font-weight="normal" fill="#20242c">½ tsp salt</text>
+  </g>
+</svg>
