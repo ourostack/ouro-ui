@@ -154,6 +154,7 @@ function LargestText({ tree }: { tree: ComposedNode }) {
     style.fontSize = "200%";
     return () => { style.fontSize = before; };
   }, []);
+<<<<<<< HEAD
   return <OuroScreen catalog={catalog} tree={shown} onEvent={(event) => {
     const next = event.event === "select" && typeof event.value?.tab === "string" ? { ...shown, props: { ...shown.props, current: event.value.tab } } : shown;
     setShown(next);
@@ -325,6 +326,13 @@ function NativeSheetGallery({ height, footer = false, large = false }: { height:
     setOpen(true);
     return opened(choice);
   }} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
+=======
+  return (
+    <div data-ouro-allow="giant-text" data-ouro-allow-why="The story shows the text size a person set for themselves.">
+      <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />
+    </div>
+  );
+>>>>>>> origin/main
 }
 
 const meta = {
@@ -379,6 +387,7 @@ export const PageOwnColorLargestText: Story = {
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color-largest-text" } },
 };
 
+<<<<<<< HEAD
 /** Main pages with immediate navigation and a separate scroll place for each. */
 export const MainTabs: Story = {
   render: () => <MainTabsScreen />,
@@ -495,4 +504,43 @@ export const NativeSheetFullLargestText: Story = {
 export const NativeSheetFooterLargestText: Story = {
   render: () => <NativeSheetGallery height="content" footer large />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-footer-largest-text" } },
+=======
+const scoops = ["Lemon", "Lime", "Mint", "Cherry", "Plum", "Fig", "Pear", "Hazelnut", "Honey", "Ginger", "Coffee", "Cocoa", "Almond", "Apricot"];
+
+/** A page's main button, which stays at the bottom while the flavours scroll under it. */
+function flavours(count: number, line?: string) {
+  return node("flavours", "Screen.Page", { title: "Flavour of the week", layout: "edge", footer: line ? ["order", "later", "line"] : ["order"] }, [
+    ...scoops.slice(0, count).map((title, index) => node(title, "Screen.Item", { title, description: `Tub ${index + 1}` })),
+    node("order", "Screen.Button", { label: "Order" }),
+    ...(line ? [node("later", "Screen.Button", { label: "Decide later", variant: "plain" }), node("line", "Text", { text: line, tone: "muted" })] : []),
+  ]);
+}
+
+const firstRun = node("reminders", "Screen.Page", { title: "Reminders", hideTitle: true, footer: ["later", "line"] }, [
+  node("heading", "Heading", { text: "One last thing", level: 1 }),
+  node("words", "Text", { text: "A reminder on Friday evening, so you don't miss the market." }),
+  node("set-up", "Screen.Button", { label: "Set it up" }),
+  node("later", "Screen.Button", { label: "Not now", variant: "plain" }),
+  node("line", "Text", { text: "You can do it later in Settings", tone: "muted" }),
+]);
+
+const shownAs = (tree: ComposedNode) => <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+
+/** A page whose main button stays at the bottom while the rest scrolls under it. */
+export const PageFooter: Story = {
+  render: () => shownAs(flavours(14)),
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-footer", forcedColors: true } },
+};
+
+/** A page without a bar, as in an app's first run: its title names it for a screen reader only. Its footer is at the bottom though everything fits. */
+export const PageNoBar: Story = {
+  render: () => shownAs(firstRun),
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-no-bar" } },
+};
+
+/** At the largest text size a footer with two buttons and a long line would leave too little of the window, so it comes after the rest. */
+export const PageFooterLargestText: Story = {
+  render: () => <LargestText tree={flavours(5, "You can change what you ordered until the market opens on Saturday morning. Your tub is set aside until noon, and you pay when you pick it up.")} />,
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-footer-largest-text" } },
+>>>>>>> origin/main
 };
