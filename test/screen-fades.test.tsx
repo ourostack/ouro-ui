@@ -1,5 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { OuroScreen, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
@@ -41,7 +41,11 @@ const nodeOf = (id: string) => pages().map((element) => element.querySelector<HT
 const titleOf = (element: HTMLElement) => element.querySelector<HTMLElement>("h1")!;
 const fades = () => pages().flatMap((element) => element.getAnimations());
 
-/** Stops every fade at a part of its time, so a slow machine can't end it while a test looks. */
+/** Stops a fade in its first frame, so a slow machine can't end it before a test holds it. */
+const stop = ({ target }: Event) => (target as Element).matches('[data-slot="ouro-screen-page"]') && (target as Element).getAnimations().forEach((fade) => fade.pause());
+beforeEach(() => document.addEventListener("transitionrun", stop));
+
+/** Puts every fade at a part of its time. */
 const hold = (at = 0.5) => fades().forEach((fade) => {
   fade.pause();
   fade.currentTime = Number(fade.effect!.getComputedTiming().duration) * at;
@@ -56,6 +60,7 @@ async function end() {
 }
 
 afterEach(async () => {
+  document.removeEventListener("transitionrun", stop);
   await act(async () => root?.unmount());
   root = undefined;
   host?.remove();
