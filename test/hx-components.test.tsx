@@ -21,6 +21,8 @@ import { OuroScreen, type OuroScreenPartProps } from "@/registry/ouro/components
 import { PageHeader } from "@/registry/ouro/components/ouro/page-header/page-header";
 import { Progress } from "@/registry/ouro/components/ouro/progress/progress";
 import { ReactionBar } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
+import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
+import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
@@ -51,6 +53,8 @@ import pageSpec from "./fixtures/hx-components/page.spec.json";
 import pageHeaderSpec from "./fixtures/hx-components/page-header.spec.json";
 import progressSpec from "./fixtures/hx-components/progress.spec.json";
 import reactionBarSpec from "./fixtures/hx-components/reaction-bar.spec.json";
+import reactionSpec from "./fixtures/hx-components/reaction.spec.json";
+import reactionRingSpec from "./fixtures/hx-components/reaction-ring.spec.json";
 import segmentedControlSpec from "./fixtures/hx-components/segmented-control.spec.json";
 import selectSpec from "./fixtures/hx-components/select.spec.json";
 import separatorSpec from "./fixtures/hx-components/separator.spec.json";
@@ -247,6 +251,30 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       showValue={c.props.showValue === true}
     />
   ),
+  reaction: (c) => (
+    <Reaction
+      label={String(c.props.label)}
+      emoji={String(c.props.emoji)}
+      mine={c.props.mine === true}
+      disabled={c.props.disabled === true}
+      onPress={() => {}}
+    />
+  ),
+  "reaction-ring": (c) => (
+    <ReactionRing
+      label={String(c.props.label)}
+      closeLabel={c.props.closeLabel as string | undefined}
+      open={c.props.open === true}
+      disabled={c.props.disabled === true}
+      centre={c.slots?.centre}
+      reactions={c.slots!.content!.split(", ").map((label) => ({
+        id: label,
+        label,
+        emoji: label === "Raised hands" ? "🙌" : "🔥",
+      }))}
+      onPress={() => {}}
+    />
+  ),
   "reaction-bar": (c) => (
     <ReactionBar
       label={String(c.props.label)}
@@ -408,7 +436,9 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "item-group": itemGroupSpec as Spec,
   "page-header": pageHeaderSpec as Spec,
   "progress": progressSpec as Spec,
+  "reaction": reactionSpec as Spec,
   "reaction-bar": reactionBarSpec as Spec,
+  "reaction-ring": reactionRingSpec as Spec,
   "segmented-control": segmentedControlSpec as Spec,
   "select": selectSpec as Spec,
   "separator": separatorSpec as Spec,
@@ -420,7 +450,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "centered", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "centered", "composer", "description-list", "field", "item", "item-group", "page", "page-header", "progress", "reaction", "reaction-bar", "reaction-ring", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {
@@ -488,6 +518,27 @@ describe("core's HX component cases", () => {
         await act(async () => root.render(renderers[name]!(c)));
 
         const expected = specs[name]!.platforms?.web?.focusOrder?.[c.id] ?? c.focusOrder!;
+        if (name === "reaction-ring" && c.props.open === true && c.props.disabled !== true) {
+          // The content slot contains multiple stops, and the modal keeps focus inside its portal.
+          const stops = expected.flatMap((stop) => stop.slot === "content"
+            ? c.slots!.content!.split(", ").map((label) => ({ role: "button", name: label }))
+            : [stop]);
+          await expect.poll(() => document.querySelector('[role="dialog"]')).not.toBeNull();
+          const dialog = document.querySelector('[role="dialog"]')!;
+          await expect.poll(() => document.activeElement && describeStop(document.activeElement, stops[0]!)).toEqual(stops[0]);
+          for (const stop of stops) {
+            expect(dialog.contains(document.activeElement)).toBe(true);
+            expect(describeStop(document.activeElement!, stop)).toEqual(stop);
+            await pressTab();
+          }
+          expect(describeStop(document.activeElement!, stops[0]!)).toEqual(stops[0]);
+          for (const stop of [...stops].reverse()) {
+            await pressTab({ shift: true });
+            expect(dialog.contains(document.activeElement)).toBe(true);
+            expect(describeStop(document.activeElement!, stop)).toEqual(stop);
+          }
+          return;
+        }
         before.focus();
         const forward: Stop[] = [];
         for (const stop of expected) {
