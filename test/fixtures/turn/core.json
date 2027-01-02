@@ -1,6 +1,6 @@
 {
   "repository": "ourostack/ouro-ui-core",
-  "coreTag": "v1.18.42",
+  "coreTag": "v1.18.44",
   "note": "Copied from the published core release's dist/hx files, byte for byte. Never edit them: take a new release and update this file.",
   "files": {
     "test/fixtures/turn/ouro-turn.mts": {
