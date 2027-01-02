@@ -7,14 +7,25 @@ import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
+import { Checkbox } from "@/registry/ouro/components/ouro/checkbox/checkbox";
+import { ColorField } from "@/registry/ouro/components/ouro/color-field/color-field";
+import { Combobox } from "@/registry/ouro/components/ouro/combobox/combobox";
+import { FileField } from "@/registry/ouro/components/ouro/file-field/file-field";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
 import { ItemGroup } from "@/registry/ouro/components/ouro/item/item-group";
+import { NumberField } from "@/registry/ouro/components/ouro/number-field/number-field";
+import { OtpField } from "@/registry/ouro/components/ouro/otp-field/otp-field";
+import { RadioGroup } from "@/registry/ouro/components/ouro/radio-group/radio-group";
 import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
 import { ReactionRing } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
+import { NativeSelect } from "@/registry/ouro/components/ouro/select/native-select";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Skeleton } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
+import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
+import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { fillColors } from "@/registry/ouro/lib/ouro/fill";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -316,6 +327,46 @@ describe("Item with a fill", () => {
     await expect.poll(() => style(off!).boxShadow).toBe(`${black} 0px 0px 0px 1px inset`);
     await userEvent.hover(on!);
     await expect.poll(() => style(on!).boxShadow).toBe(`${green} 0px 0px 0px 2px inset`);
+  });
+
+  const fields = (
+    <>
+      <TextField name="text" label="Text" />
+      <TextArea name="area" label="Area" />
+      <NumberField name="number" label="Number" />
+      <OtpField name="code" label="Code" />
+      <ColorField name="colour" label="Colour" />
+      <FileField name="file" label="File" />
+      <Combobox name="combo" label="Combo" items={["A"]} />
+      <Select name="select" label="Select" options={[{ value: "a", label: "A" }]} />
+      <NativeSelect name="native" label="Native" options={[{ value: "a", label: "A" }]} />
+      <Checkbox name="off" label="Off" />
+      <Checkbox name="on" label="On" defaultChecked />
+      <RadioGroup name="pick" legend="Pick" options={[{ value: "a", label: "A" }]} />
+    </>
+  );
+  const boxes = ["text-field-group", "textarea", "number-field-group", "otp-field-slot", "color-field-group", "file-field-drop-zone", "combobox-input-group", "select-trigger", "native-select", "checkbox", "radio-group-item"];
+
+  it("leaves a field's box clear in the dark theme, so its words keep their contrast", async () => {
+    document.documentElement.classList.add("dark");
+    const { host } = await render(<Item fill="#4eac63" title="Maya" content={fields} />);
+    for (const box of boxes) {
+      const drawn = style(host.querySelector(`[data-slot="${box}"]`)!);
+      expect([drawn.backgroundColor, drawn.borderTopColor], box).toEqual(["rgba(0, 0, 0, 0)", black]);
+    }
+    expect(style(host.querySelector('[data-slot="checkbox"][data-checked]')!).backgroundColor).toBe(black);
+  });
+
+  it("edges a field's box under a pointer in the colour that shows on it", async () => {
+    const { host } = await render(<Item fill="#4eac63" title="Maya" content={fields} />);
+    for (const box of boxes) {
+      const drawn = host.querySelector(`[data-slot="${box}"]`)!;
+      await userEvent.hover(drawn);
+      await expect.poll(() => [style(drawn).borderTopColor, style(drawn).boxShadow], { message: box }).toEqual([black, `${black} 0px 0px 0px 1px inset`]);
+    }
+    const checked = host.querySelector('[data-slot="checkbox"][data-checked]')!;
+    await userEvent.hover(checked);
+    await expect.poll(() => [style(checked).borderTopColor, style(checked).boxShadow]).toEqual([green, `${green} 0px 0px 0px 1px inset`]);
   });
 
   it("adds no tint to a linked card's picture", async () => {
