@@ -114,6 +114,9 @@ interface Box { left: number; top: number; right: number; bottom: number }
 interface Settle {
   /** The box last read. */
   last: Box;
+  /** When this box was last read, and the duration of its preceding read interval. */
+  at: number;
+  lastFrameMs: number;
   /**
    * Each change of the box: px moved by its furthest edge, the frame's length in ms, the longest frame it could have been
    * drawn in (`wait`), and whether it came onto the release.
@@ -222,8 +225,6 @@ export function createMotionProbe(options: MotionOptions, quietly: <T>(read: () 
   // Nor is a picture that changes at once, which is what reduced motion asks for.
   if (!reduced) counts.motionHardCuts = 0;
   const settles = new Map<Element, Settle>();
-  let lastFrame = 0;
-  let lastFrameMs = 0;
 
   const name = (el: Element): string => {
     if (el.id) return `${el.tagName.toLowerCase()}#${CSS.escape(el.id)}`;
@@ -298,7 +299,7 @@ export function createMotionProbe(options: MotionOptions, quietly: <T>(read: () 
     if (reduced || !active) return;
     const current = settles.get(element);
     if (!current) {
-      settles.set(element, { last: box(element), steps: [], frames: 0, still: 0, released, carried: carried(element), leadMs: 0 });
+      settles.set(element, { last: box(element), at: performance.now(), lastFrameMs: 0, steps: [], frames: 0, still: 0, released, carried: carried(element), leadMs: 0 });
       return;
     }
     // A settle that starts after the release: any change before its first moving frame came onto the release. An element
@@ -427,17 +428,18 @@ export function createMotionProbe(options: MotionOptions, quietly: <T>(read: () 
     } else if (end === "stopped" && (path >= SETTLE_MIN_PX || element.hasAttribute("data-ouro-settling"))) unmeasured.motionSettleJumps ??= `a settle was still moving when the watch stopped (${shape(element)}, ${path.toFixed(1)}px over ${settle.steps.length} step${settle.steps.length === 1 ? "" : "s"})`;
     if (notes.length) add("motionSettleJumps", element, notes.join("; "));
   };
-  const sampleSettles = (now: number) => {
-    const ms = lastFrame ? now - lastFrame : 0;
-    lastFrame = now;
-    const wait = Math.max(ms, lastFrameMs);
-    lastFrameMs = ms;
+  const sampleSettles = () => {
     for (const [element, settle] of settles) {
       if (!element.isConnected) {
         settles.delete(element);
         continue;
       }
       const current = box(element);
+      const now = performance.now();
+      const ms = now - settle.at;
+      const wait = Math.max(ms, settle.lastFrameMs);
+      settle.at = now;
+      settle.lastFrameMs = ms;
       const previous = settle.last;
       settle.last = current;
       const offset = carried(element);
@@ -1016,7 +1018,7 @@ export function createMotionProbe(options: MotionOptions, quietly: <T>(read: () 
     if (!active) return;
     ticks++;
     sampled = true;
-    sampleSettles(now);
+    sampleSettles();
     scan();
     sampleCustom();
     quietly(() => hardCuts?.frame(now));

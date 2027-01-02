@@ -4,6 +4,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { writeMatrices } from "./scripts/control-matrix.mts";
 import { MotionReporter } from "./scripts/motion-reporter.mts";
 import { UnusedControlsReporter } from "./scripts/unused-controls-reporter.mts";
@@ -311,6 +312,13 @@ export default defineConfig({
                     { browser: "webkit" as const, provider: playwright() },
                   ],
                   commands,
+                  // The shots are split over files that run side by side, by width; their baselines share one folder.
+                  expect: {
+                    toMatchScreenshot: {
+                      resolveScreenshotPath: ({ arg, browserName, platform, ext, root, testFileDirectory, screenshotDirectory }: Record<"arg" | "browserName" | "platform" | "ext" | "root" | "testFileDirectory" | "screenshotDirectory", string>) =>
+                        join(root, testFileDirectory, screenshotDirectory, "screenshots.visual.test.tsx", `${arg}-${browserName}-${platform}${ext}`),
+                    },
+                  },
                 },
               },
             },

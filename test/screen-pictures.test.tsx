@@ -113,20 +113,21 @@ describe("OuroScreen pictures", () => {
   });
 
   it("draws each of core's good screens with a picture, first its emoji and then its file", async () => {
-    // The welcome page with `pals/hand.png` also needs `Screen.Centered`, which this kit doesn't draw yet (#8044).
     const drawn = (JSON.parse(screensText) as { trees: { why: string; tree: ComposedNode; problems: unknown[] }[] }).trees
-      .filter(({ tree, problems }) => !problems.length && /pictures\/7f3a/.test(JSON.stringify(tree)) && !JSON.stringify(tree).includes("Screen.ReactedBy"));
-    expect(drawn.map(({ why }) => why)).toEqual(["A picture somebody sent, before a row's words", "A drawing on the app's own paper", "A reaction that is a picture"]);
+      .filter(({ tree, problems }) => !problems.length && /\.png/.test(JSON.stringify(tree)) && !JSON.stringify(tree).includes("Screen.ReactedBy"));
+    expect(drawn.map(({ why }) => why)).toEqual(["A picture somebody sent, before a row's words", "A drawing on the app's own paper", "A reaction that is a picture", "A welcome page with its title and words in the middle, and a card under them"]);
     for (const { why, tree } of drawn) {
+      const [, path] = /"([^"]+\.png)"/.exec(JSON.stringify(tree))!;
+      const emoji = path === "pals/hand.png" ? "👋" : "👀";
       const { files, write } = savedFiles();
       const report = vi.fn();
       const { host, root } = await mount(<OuroScreen catalog={catalog} tree={tree} files={files} onEvent={() => tree} onProblems={report} />);
       if (tree.component === "Screen.ReactionRing") await act(async () => host.querySelector("button")!.click());
       const all = () => [host, ...document.querySelectorAll('[role="dialog"]')];
-      expect(all().some((place) => place.textContent.includes("👀")), why).toBe(true);
-      await write("pictures/7f3a.png", await plainPng("red"));
+      expect(all().some((place) => place.textContent.includes(emoji)), why).toBe(true);
+      await write(path!, await plainPng("red"));
       await expect.poll(() => all().some((place) => place.querySelector("img")), { message: why }).toBe(true);
-      expect(all().some((place) => place.textContent.includes("👀")), why).toBe(false);
+      expect(all().some((place) => place.textContent.includes(emoji)), why).toBe(false);
       expect(report, why).not.toHaveBeenCalled();
       await act(async () => root.render(null));
     }

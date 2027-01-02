@@ -96,6 +96,8 @@ function timers() {
   };
   return { waiting, delays, fire };
 }
+/** Whether a wait is the next check on a brain. The second counts from when its message went: the clock can move on before the wait is set, and a fraction can round it up to 1,001. */
+const isCheck = (delay: number) => delay > 0 && delay <= 1_001;
 /** Makes each call of one of the store's methods wait until `goOn`. */
 function holdStore(method: "append" | "inbox" | "perform" | "read") {
   const real = BrowserStore.prototype[method] as (...args: unknown[]) => Promise<unknown>;
@@ -1109,7 +1111,7 @@ describe("a browser app host, in detail", () => {
     host.life("background");
     host.timeUp();
     expect(host["model"].lock).toBe("released");
-    expect(waiting()).toEqual([1_000]);
+    expect(waiting().map(isCheck)).toEqual([true]);
     answer({ v: 3 });
     await expect.poll(() => host["model"].active).toBeNull();
     expect(host["model"].startedAt).not.toBeNull();
@@ -1121,11 +1123,11 @@ describe("a browser app host, in detail", () => {
     const { host, got } = tab(appName(), () => new Promise<NormalReply>(() => {}));
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
-    expect(waiting()).toEqual([1_000]);
+    expect(waiting().map(isCheck)).toEqual([true]);
     const late = Date.now() + 61_000;
     vi.spyOn(Date, "now").mockReturnValue(late);
     host.back();
-    expect(waiting()).toEqual([1_000]);
+    expect(waiting().map(isCheck)).toEqual([true]);
   });
 
   it("keeps the clock it has until it would be more than a millisecond late", async () => {
@@ -1164,7 +1166,7 @@ describe("a browser app host, in detail", () => {
     expect(reports()).toHaveLength(1);
     inbox.goOn();
     await expect.poll(() => got).toHaveLength(2);
-    expect(waiting().map((delay) => delay > 0 && delay <= 1_000)).toEqual([true]);
+    expect(waiting().map(isCheck)).toEqual([true]);
   });
 
   it("counts no time for a message that hasn't gone when its clock goes off", async () => {
@@ -1190,7 +1192,7 @@ describe("a browser app host, in detail", () => {
     await host.open();
     await expect.poll(() => got).toHaveLength(1);
     await expect.poll(() => waiting().map((delay) => delay > 50_000)).toEqual([true]);
-    let time = performance.now();
+    let time = Math.ceil(performance.now());
     vi.spyOn(performance, "now").mockImplementation(() => time);
     host.device({ change: "network", value: "offline" });
     expect(waiting()).toEqual([1_000]);

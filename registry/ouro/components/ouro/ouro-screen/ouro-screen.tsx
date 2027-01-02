@@ -99,9 +99,13 @@ const gaps: Record<string, LayoutGap> = { none: "none", small: "sm", medium: "md
 const tones: Record<string, "primary" | "success" | "warning" | "destructive"> = { info: "primary", success: "success", warning: "warning", danger: "destructive" };
 /** In a column, buttons and badges keep their own width and the rest fills it, as core's Stack says. */
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
+/** In a centred group, what fills a column still does, and its own words, its buttons, badges and pictures and an app's parts are in the middle. */
+const centeredClass = "[&>:not([data-slot=badge],[data-slot=button],[data-slot=picture],[data-slot=ouro-screen-heading],[data-slot=ouro-screen-text])]:self-stretch";
+/** Core's limit for words, until text is past one and a half times its usual size and needs the window's width. */
+const centeredWordsClass = "max-w-[min(100%,max(560px,(1rem-24px)*9999))]";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.ReactionRing", "Screen.Reaction", "Screen.Picture"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.TextField", "Screen.OtpField", "Screen.Item", "Screen.Page", "Screen.Centered", "Screen.ReactionRing", "Screen.Reaction", "Screen.Picture"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -1133,7 +1137,10 @@ function drawPart(node: ComposedNode, pen: Pen): ReactNode {
   return <Part node={node} emit={(event, value, origin) => void pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
 }
 
-function draw(node: ComposedNode, pen: Pen): ReactNode {
+const holdsNothing = (node: ComposedNode): boolean => node.component === "Screen.Centered" && node.children.every(holdsNothing);
+
+/** `centered` is for a centred group's own children: what is inside them stays as it was. */
+function draw(node: ComposedNode, pen: Pen, centered = false): ReactNode {
   const p = node.props;
   const label = p["@label"] as string | undefined;
   const children = () => node.children.map((child) => draw(child, pen));
@@ -1146,12 +1153,12 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
     }
     case "Stack":
       return p.direction === "horizontal"
-        ? <Row key={key} aria-label={label} wrap gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
+        ? <Row key={key} aria-label={label} wrap justify={centered ? "center" : undefined} gap={gaps[String(p.gap ?? "medium")]}>{children()}</Row>
         : <Stack key={key} aria-label={label} gap={gaps[String(p.gap)]} className={columnClass}>{children()}</Stack>;
     case "Heading":
-      return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
+      return <Heading key={key} data-slot="ouro-screen-heading" aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} level={(p.level ?? 2) as 1 | 2 | 3}>{p.text as string}</Heading>;
     case "Text":
-      return <Text key={key} data-slot="ouro-screen-text" aria-label={label} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
+      return <Text key={key} data-slot="ouro-screen-text" aria-label={label} align={centered ? "center" : undefined} className={centered ? centeredWordsClass : undefined} tone={p.tone === "muted" ? "muted" : "default"}>{p.text as string}</Text>;
     case "Image":
       return <AspectRatio key={key} ratio={aspects[String(p.aspect ?? "landscape")]!}><img src={p.url as string} alt={label ?? p.description as string} /></AspectRatio>;
     case "Badge":
@@ -1175,6 +1182,9 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <ScreenOtpField key={key} node={node} label={label} pen={pen} />;
     case "Screen.Item":
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
+    case "Screen.Centered":
+      // Hidden rather than left out: what keeps a reader's place pairs elements with the tree by their position.
+      return <Stack key={key} align="center" gap={gaps[String(p.gap)]} hidden={holdsNothing(node)} className={centeredClass} data-ouro-allow="heading-hierarchy" data-ouro-allow-why="The title here is the page's message, drawn large on purpose; the page's own title sits in its bar at the bar's size.">{node.children.map((child) => draw(child, pen, true))}</Stack>;
     case "Screen.Page":
       return <PageNode key={key} node={node} label={label} pen={pen} />;
     case "Screen.Picture":
