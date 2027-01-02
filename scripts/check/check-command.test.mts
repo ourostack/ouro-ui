@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 
-import { caption, check, dprAt, EXIT, group, handoff, inSweepOrder, LABELS, needsAPerson, parseArgs, RULES, SIZES, summary, type Finding } from "../../registry/ouro/check/run.ts";
+import { caption, check, dprAt, EXIT, group, handoff, inSweepOrder, LABELS, needsAPerson, parseArgs, RULES, SIZES, summary, type Finding, type Report } from "../../registry/ouro/check/run.ts";
 import { BASE_EXIT_CODES } from "../../registry/ouro/ax/exit-codes.ts";
 import { serve } from "../../registry/ouro/check/serve.ts";
 import { browser, dir, fixtures, page, playwrightModule, require, root, run, scratch, site, two } from "./kit.mts";
@@ -38,6 +38,7 @@ describe("Ouro check's command", () => {
       out: "o",
       pages: "docs/**",
       sizes: [[390, 844], [1440, 900]],
+      largeText: false,
       themes: ["dark"],
       shard: [2, 4],
       before: "b.json",
@@ -60,6 +61,7 @@ describe("Ouro check's command", () => {
     assert.deepEqual([watching.watching, watching.sizes, watching.themes, watching.axe, watching.measured, watching.every, watching.times, watching.folders.map((f) => f.split("/").pop())], [true, [[1280, 800]], ["light"], false, false, 2, 3, ["src", "lib"]]);
     assert.deepEqual([parseArgs(["watch", "a"]).every, parseArgs(["watch", "a"]).times, parseArgs(["watch", "a", "--sizes", "390x844", "--themes", "dark"]).sizes], [5, Infinity, [[390, 844]]]);
     assert.equal(parseArgs(["a", "--engine", "wkwebview"]).engine, "wkwebview");
+    assert.equal(parseArgs(["a", "--large-text"]).largeText, true);
     assert.equal(parseArgs(["merge", "a", "--handoff"]).handoff, true);
     assert.equal(parseArgs(["merge", "a", "--images-report", "images.json"]).imagesReport, "images.json");
     assert.deepEqual(parseArgs(["--help"]).targets, []);
@@ -85,6 +87,16 @@ describe("Ouro check's command", () => {
     ] as [string[], RegExp][]) {
       assert.throws(() => parseArgs(argv), message, argv.join(" "));
     }
+  });
+
+  test("the CLI keeps Chromium's larger default-font setting when it adds its awake flags", async () => {
+    const folder = site("large-text-launch", { "page.html": page("<h1>Scaled text</h1>") });
+    const out = dir("large-text-launch");
+    const result = await run([folder, ...fast, "--large-text", "--no-axe", "--out", out], { env: { BROWSER_EXECUTABLE: browser } });
+    assert.equal(result.code, 0, result.err);
+    const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
+    assert.equal(report.textSize?.visits, 1);
+    assert.equal(report.findings.some((finding) => finding.rule === "text-size-unapplied"), false);
   });
 
   test("a runner too starved to judge a page makes the command fail with exit 1 and say it is unjudged", async () => {
@@ -504,6 +516,13 @@ module.exports = {
     assert.match(one, /^\| · \| `s \/a\.html` \|/m);
     assert.doesNotMatch(one, /Fixed since/);
     assert.doesNotMatch(summary({ targets: [], sizes: two, themes: ["light"], pages: [], findings: [], fixed: [], candidates: [], shots: [], allowances: [] }), /Every finding/);
+  });
+
+  test("the summary distinguishes enlarged-text findings from the ordinary visit", () => {
+    const f: Finding = { site: "s", page: "/a.html", width: 390, height: 844, theme: "light", rule: "overlap", element: "p", detail: "over", gated: false };
+    const text = summary({ targets: [], sizes: [[390, 844]], themes: ["light"], pages: [{ site: "s", page: "/a.html", name: "a" }], findings: [f, { ...f, defaultFontSize: 32 }], fixed: [], candidates: [], shots: [], allowances: [] });
+    assert.match(text, /\| 390×844 light, default font size 32px \|/);
+    assert.match(text, /\| 390×844 light \|/);
   });
 
   test("the summary lists what the config lets pass, with each reason, what it covered here and where to start over", () => {

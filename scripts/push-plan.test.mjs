@@ -168,7 +168,7 @@ test("only a pull request's plan is narrowed: the merge queue, main and a shared
   }
   for (const output of ["e2e_shards", "sweep_shards", "sweep_engine", "theme_shards"]) assert.equal(outputs[output], `\${{ steps.push.outputs.${output} }}`);
   const plain = { ...mapped };
-  for (const [id, pr] of Object.entries({ "e2e-shard": 10, "sweep-shard": 14, "themes-shard": 6, browser: 12 })) for (const event of ["pull_request", "merge_group"]) assert.equal(machines(ci.jobs[id], { event, plan: plain }), pr, `${id} on ${event}`);
+  for (const [id, pr] of Object.entries({ "e2e-shard": 13, "sweep-shard": 14, "themes-shard": 6, browser: 12 })) for (const event of ["pull_request", "merge_group"]) assert.equal(machines(ci.jobs[id], { event, plan: plain }), pr, `${id} on ${event}`);
   for (const event of ["pull_request", "merge_group"]) assert.equal(machines(ci.jobs.browser, { event, plan: { ...plain, full: "true" } }), 22);
 });
 
