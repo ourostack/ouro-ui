@@ -105,18 +105,20 @@ export function ReactionRing({ label, closeLabel = "Close", open = false, disabl
     } else {
       panel = true;
     }
-    setPlacement({ panel, left, top, triggerLeft: rect.left, triggerTop: rect.top, fontSize: size });
+    const next: Placement = { panel, left, top, triggerLeft: rect.left, triggerTop: rect.top, fontSize: size };
+    setPlacement((now) => (Object.keys(next) as (keyof Placement)[]).every((key) => now[key] === next[key]) ? now : next);
   }, [reactions]);
 
   useLayoutEffect(() => {
     if (!active) return;
-    measure();
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
+    // Each frame, because no event says that content loading above the button has moved it.
+    let frame: number;
+    const follow = () => {
+      measure();
+      frame = requestAnimationFrame(follow);
     };
+    follow();
+    return () => cancelAnimationFrame(frame);
   }, [active, measure]);
 
   useLayoutEffect(() => {

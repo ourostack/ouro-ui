@@ -1,6 +1,6 @@
-import { type ReactNode } from "react";
+import { Profiler, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { ReactionRing, type ReactionItem } from "@/registry/ouro/components/ouro/reaction-ring/reaction-ring";
 import { Reaction } from "@/registry/ouro/components/ouro/reaction-ring/reaction";
@@ -22,6 +22,11 @@ async function render(node: ReactNode) {
   root = createRoot(host);
   await act(async () => root.render(node));
   return (next: ReactNode) => act(async () => root.render(next));
+}
+
+/** Long enough for an open ring to see that its button moved, and to draw there. */
+async function frames() {
+  for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
 afterEach(async () => {
@@ -155,7 +160,7 @@ describe("ReactionRing", () => {
       const rerender = await render(view(20, 300));
       const move = async (left: number, top: number) => {
         await rerender(view(left, top));
-        await act(async () => window.dispatchEvent(new Event("resize")));
+        await act(frames);
       };
       const bounds = () => ({
         trigger: host.querySelector("button")!.getBoundingClientRect(),
@@ -212,7 +217,7 @@ describe("ReactionRing", () => {
     for (const [width, height, left, top] of cases) {
       await page.viewport(width, height);
       await rerender(view(left, top));
-      await act(async () => window.dispatchEvent(new Event("resize")));
+      await act(frames);
       const disc = document.querySelector('[data-presentation="disc"]')?.getBoundingClientRect();
       shown.push([width, height, left, top, disc ? [disc.left, disc.top] : null]);
     }
@@ -297,10 +302,6 @@ describe("ReactionRing", () => {
   });
 
   it("follows its button when a part of the page scrolls or the screen draws again, and stops reading it once shut", async () => {
-    // The viewport's own resize can arrive late, and would measure the ring again where only a scroll should.
-    const noResize = new AbortController();
-    window.addEventListener("resize", (event) => event.stopImmediatePropagation(), { capture: true, signal: noResize.signal });
-    onTestFinished(() => noResize.abort());
     await page.viewport(900, 700);
     const view = (above: number) => <>
       <div style={{ height: above }} />
@@ -317,7 +318,6 @@ describe("ReactionRing", () => {
     await act(async () => { scroller.scrollTop = 60; });
     await expect.poll(() => trigger.getBoundingClientRect().top).toBe(top - 60);
     await expect.poll(offset).toBe(level);
-    noResize.abort();
     await rerender(view(50));
     expect(trigger.getBoundingClientRect().top).toBe(top - 10);
     await expect.poll(offset).toBe(level);
@@ -327,13 +327,31 @@ describe("ReactionRing", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("button", { name: "React" })).toHaveFocus();
     const read = vi.spyOn(trigger, "getBoundingClientRect");
-    await act(async () => {
-      window.dispatchEvent(new Event("resize"));
-      window.dispatchEvent(new Event("scroll"));
-    });
     await rerender(view(90));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await frames();
     expect(read).not.toHaveBeenCalled();
+  });
+
+  it("follows its button when content above it changes size, and doesn't draw again while the button stays put", async () => {
+    await page.viewport(900, 700);
+    const drawn = vi.fn();
+    await render(<><div data-testid="above" style={{ height: 200 }} /><Profiler id="ring" onRender={drawn}><ReactionRing label="React" reactions={items} open /></Profiler></>);
+    const trigger = host.querySelector<HTMLButtonElement>("button")!;
+    const disc = () => document.querySelector('[data-presentation="disc"]')!.getBoundingClientRect().top;
+    const before = { trigger: trigger.getBoundingClientRect().top, disc: disc() };
+    await act(frames);
+    drawn.mockClear();
+    await act(frames);
+    expect(drawn).not.toHaveBeenCalled();
+
+    await act(async () => {
+      host.querySelector<HTMLElement>('[data-testid="above"]')!.style.height = "260px";
+      await frames();
+    });
+    expect(trigger.getBoundingClientRect().top).toBe(before.trigger + 60);
+    expect(disc()).toBe(before.disc + 60);
+    const close = page.getByRole("button", { name: "Close" }).element().getBoundingClientRect();
+    expect([close.left, close.top]).toEqual([trigger.getBoundingClientRect().left, trigger.getBoundingClientRect().top]);
   });
 
   it("sets the reactions evenly round the disc, clockwise from the top", async () => {
