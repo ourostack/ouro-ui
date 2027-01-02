@@ -1,0 +1,9 @@
+{
+  "order": 2880,
+  "components": ["drawing-pad"],
+  "controls": {
+    "drawing-pad": [
+      {"part": "pen", "role": "button", "portal": false}
+    ]
+  }
+}

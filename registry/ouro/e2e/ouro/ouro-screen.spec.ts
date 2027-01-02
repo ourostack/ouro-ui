@@ -24,3 +24,21 @@ test("an app's part keeps its text, its caret and the focus when it moves to ano
   await page.keyboard.type("six");
   await expect(note).toHaveValue("Buy six lemons");
 });
+
+test("a drawing stays on its pad when its sheet is put away and opened again", async ({ page }) => {
+  await openStory(page, "display-ouroscreen--drawing-sheet");
+  const sheet = page.getByRole("dialog", { name: "Draw a reaction" });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Send" })).toBeInViewport({ ratio: 1 });
+  const box = (await sheet.locator("canvas").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.9, { steps: 8 });
+  await page.mouse.up();
+  await expect(sheet.getByRole("img", { name: "1 line" })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.getByRole("button", { name: "React" }).click();
+  await expect(sheet.getByRole("img", { name: "1 line" })).toBeVisible();
+});

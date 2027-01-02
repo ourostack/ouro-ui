@@ -579,6 +579,7 @@ Components:
 `date-picker`,
 `description-list`,
 `dialog`,
+`drawing-pad`,
 `edit-sheet`,
 `emoji`,
 `emoji-picker`,
@@ -921,6 +922,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ColorField** — A color on the Field contract: a swatch that opens the system color picker, next to the same color as hex text, kept in step both ways. [Docs](docs/ColorField.md)
 - **Combobox** — A text input that filters a list of items as people type, on the Field contract: pass `label`, `items`, and `error` from your server action or client check. [Docs](docs/Combobox.md)
 - **DatePicker** — A labeled date field. [Docs](docs/DatePicker.md)
+- **DrawingPad** — Paper to draw on with a finger, a pen or a mouse, with colored pens, undo and done. [Docs](docs/DrawingPad.md)
 - **Field** — A labeled form control: the label, an optional description, the control and its error, wired together with ids that match between the server and the browser. [Docs](docs/Field.md)
 - **Fieldset** — A titled group of related fields, such as an address, rendered as a `<fieldset>` named by its legend. [Docs](docs/Fieldset.md)
 - **FileField** — A labeled file input with a drop zone, on the Field contract. [Docs](docs/FileField.md)

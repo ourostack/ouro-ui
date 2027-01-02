@@ -8,6 +8,7 @@ import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
+import { ScreenPad, ScreenSheet, type KeptDrawings } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
@@ -22,7 +23,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
 /** Props passed to an app's screen component. */
 export interface OuroScreenPartProps {
-  /** The validated, unmodified node. Its `id` is what the part is kept by: while the id is in the tree, the part stays mounted, wherever the tree puts it. */
+  /** The validated, unmodified node. Its `id` is what the part is kept by: while the id is in the tree, the part stays mounted, wherever the tree puts it. One that moves into or out of a `Screen.Sheet` starts anew. */
   node: ComposedNode;
   /**
    * Its already drawn children. Render them once.
@@ -46,7 +47,11 @@ export interface OuroScreenPartProps {
 
 /** Props for {@link OuroScreen}. */
 export interface OuroScreenProps {
-  /** The screen catalog created by core's `screenCatalog`. */
+  /**
+   * The screen catalog created by core's `screenCatalog`. Make it once and keep it: what a person draws on a
+   * `Screen.DrawingPad` is kept with it by the pad's id, also while no screen is on the page.
+   * @claim "what a person draws on a `Screen.DrawingPad` is kept with it" registry/ouro/components/ouro/ouro-screen/ouro-screen.sheet.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.sheet.test.tsx::OuroScreen's drawing pad > keeps the lines and the pen under its id, also once the screen has gone)
+   */
   catalog: ScreenCatalog;
   /** The app's unmodified screen tree. */
   tree: ComposedNode;
@@ -87,7 +92,7 @@ const tones: Record<string, "primary" | "success" | "warning" | "destructive"> =
 const columnClass = "[:where(&>[data-slot=badge],&>[data-slot=button])]:w-fit";
 const aspects: Record<string, number> = { landscape: 4 / 3, square: 1, portrait: 3 / 4, wide: 16 / 9 };
 const noParts: Readonly<Record<string, ComponentType<OuroScreenPartProps>>> = {};
-const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item"]);
+const builtins = new Set(["Card", "Stack", "Heading", "Text", "Image", "Badge", "List", "DescriptionList", "Separator", "Alert", "Screen.Button", "Screen.Item", "Screen.Sheet", "Screen.DrawingPad"]);
 
 interface Drawing {
   source: ComposedNode;
@@ -128,6 +133,8 @@ interface OwnMoves {
   offsets: WeakMap<Element, Offset>;
   selection: Selected | null;
   observer: MutationObserver | null;
+  /** How many lists of parts use it: the page has one and so does an open sheet. */
+  lists: number;
 }
 
 /** What one screen keeps by node id. `kept` and `own` last; the others last for one commit: `around` is the scrollers the screen is in, with whether a missing part cut them short, and `saved` the elements read so far. */
@@ -411,7 +418,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   },
   // Stryker disable next-line ArrayDeclaration: any constant list runs this once.
   []);
-  const enqueue = useCallback((item: Waiting) => {
+  const enqueue = useCallback((item: Waiting): Promise<void> => {
     const { message, drawn } = item;
     waiting.current.add(item);
     queue.current = queue.current.then(async () => {
@@ -438,6 +445,7 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
         void reportFailure(error, live.current.onError);
       }
     });
+    return queue.current;
   },
   // Stryker disable next-line ArrayDeclaration: both stay the same for good.
   [renew, tell]);
@@ -470,9 +478,22 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
     else if (told.current !== JSON.stringify(problems)) tell(problems);
   }, [problems, tree, tell]);
 
-  const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null }));
-  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
+  // The sheets the person has closed and the app has yet to answer for. They cover nothing any more, so what a person
+  // presses next is sent with a tree that leaves them out.
+  const closed = useRef(new Set<string>());
+  const send: Send = (message, drawn) => enqueue({ message, drawn: without(drawn.tree, ({ id }) => closed.current.has(id))!, refused: false });
+  const close = async (id: string, drawn: Drawing) => {
+    const answered = send({ id, event: "close" }, drawn);
+    closed.current.add(id);
+    await answered;
+    closed.current.delete(id);
+  };
+  const [drawings] = useState(() => keptDrawings.get(catalog) ?? new Map() as KeptDrawings);
+  useLayoutEffect(() => {
+    if (!keptDrawings.has(catalog)) keptDrawings.set(catalog, drawings);
+  }, [catalog, drawings]);
+  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null, lists: 0 }, focus: null, selection: null, button: null }));
+  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} close={close} drawings={drawings} parts={parts} />}</ScreenRoot>;
 }
 
 /** `tree` is the one the app publishes now, and `raw` the good one, published or answered, that events are checked against. */
@@ -502,28 +523,75 @@ async function reportFailure(error: unknown, onError: OuroScreenProps["onError"]
   }
 }
 
-type Send = (event: ScreenEventMessage, drawn: Drawing) => void;
+/** Settles once the app has answered, or the event was refused. */
+type Send = (event: ScreenEventMessage, drawn: Drawing) => Promise<void>;
+type Close = (id: string, drawn: Drawing) => Promise<void>;
+
+/** An app's drawings, which outlive the screen they were made on. An app is told from another on the page by its catalog. */
+const keptDrawings = new WeakMap<ScreenCatalog, KeptDrawings>();
+
+/** The tree without the nodes `leave` says, or nothing when that is the root. */
+function without(node: ComposedNode, leave: (node: ComposedNode) => boolean): ComposedNode | undefined {
+  if (leave(node)) return undefined;
+  return { ...node, children: node.children.flatMap((child) => without(child, leave) ?? []) };
+}
+
+/** The nodes of a tree that `is` picks, a parent before the ones inside it. */
+const nodesIn = (node: ComposedNode, is: (node: ComposedNode) => boolean): ComposedNode[] => [...(is(node) ? [node] : []), ...node.children.flatMap((child) => nodesIn(child, is))];
+
+const isSheet = ({ component }: ComposedNode) => component === "Screen.Sheet";
 
 // React keeps a component's state only while its parent stays the same, and a screen's tree may give a part another
 // parent. So the tree draws a slot where each `App.` part goes, and the parts themselves are one flat list, keyed by
 // node id. Each part's element is moved into its slot before any part's layout effects run. React never adds, moves or
 // removes that element itself: it only handles the hidden div it started in. A portal for each part would
 // keep the state too, but React would then tell handlers around the screen of one click once for every part around it.
-function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send; parts: Parts }): ReactNode {
+//
+// A sheet is over the screen, not in it, so the sheets are a flat list too. One that leaves the tree stays in the list, as
+// it was, until it has slid away. Each has its own list of parts: React hears what happens in a sheet only for what it
+// drew there. So a part keeps its state while it moves within a sheet, and starts anew when it moves into or out of one.
+function ScreenDrawing({ drawing, send, close, drawings, parts }: { drawing: Drawing; send: Send; close: Close; drawings: KeptDrawings; parts: Parts }): ReactNode {
   const screen = useId();
   const live = useLive();
-  const pen: Pen = { drawing, send, screen, parts };
-  const drawn = appNodes(drawing.tree);
+  const pen: Pen = { drawing, send, screen, parts, drawings };
+  const { tree } = drawing;
+  const [seen, setSeen] = useState<{ tree: ComposedNode | null; sheets: ComposedNode[] }>({ tree: null, sheets: [] });
+  const there = nodesIn(tree, isSheet);
+  const leaving = seen.sheets.filter(({ id }) => !holds(tree, id));
+  if (seen.tree !== tree) setSeen({ tree, sheets: [...there, ...leaving] });
+  // What has moved out of a leaving sheet is drawn where it is now, and nowhere else.
+  const last = leaving.map((sheet) => without(sheet, ({ id, component }) => holds(tree, id) || (component.startsWith("App.") && !drawing.parts[component]))!);
   return <>
-    {draw(drawing.tree, pen)}
-    {live && drawn.length > 0 && <div hidden>
-      <PlaceParts screen={screen} parts={parts} />
-      {drawn.map((node) => <KeptPart key={node.id} id={node.id} parts={parts}>{drawPart(node, pen)}</KeptPart>)}
-    </div>}
+    {draw(tree, pen)}
+    {live && <PartList nodes={appNodes(tree)} pen={pen} />}
+    {live && [...there, ...last].map((node) => {
+      const { id, props: p } = node;
+      const row = ((p.footer ?? []) as string[]).flatMap((child) => node.children.find((other) => other.id === child) ?? []);
+      const content = node.children.filter((child) => !row.includes(child));
+      const fill = p.height === "full" && content.length === 1 && content[0]!.component === "Screen.DrawingPad";
+      return (
+        <ScreenSheet
+          key={id}
+          node={node}
+          label={p["@label"] as string | undefined}
+          there={there.includes(node)}
+          onClose={() => close(id, drawing)}
+          onGone={() => setSeen((now) => ({ ...now, sheets: now.sheets.filter((sheet) => sheet.id !== id) }))}
+          footer={row.length > 0 ? row.map((child) => draw(child, pen)) : undefined}
+        >
+          {fill ? drawPad(content[0]!, pen, true) : <Stack className={columnClass}>{content.map((child) => draw(child, pen))}</Stack>}
+          <PartList nodes={node.children.flatMap(appNodes)} pen={pen} />
+        </ScreenSheet>
+      );
+    })}
   </>;
 }
 
-interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts }
+interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts; drawings: KeptDrawings }
+
+function drawPad(node: ComposedNode, pen: Pen, fill: boolean): ReactNode {
+  return <ScreenPad key={node.id} node={node} label={node.props["@label"] as string | undefined} fill={fill} drawings={pen.drawings} onDone={(picture) => pen.send({ id: node.id, event: "done", value: { picture } }, pen.drawing)} />;
+}
 
 // Stryker disable next-line ArrowFunction: React takes no cleanup as well as one that does nothing.
 const neverChanges = () => () => {};
@@ -536,8 +604,16 @@ const useLive = () => useSyncExternalStore(
   () => false,
 );
 
-/** The tree's `App.` nodes, a parent before the ones inside it. */
-const appNodes = (node: ComposedNode): ComposedNode[] => [...(node.component.startsWith("App.") ? [node] : []), ...node.children.flatMap(appNodes)];
+/** The `App.` nodes of a tree or of what a sheet holds, a parent before the ones inside it. Those in a sheet further in are that sheet's. */
+const appNodes = (node: ComposedNode): ComposedNode[] => isSheet(node) ? [] : [...(node.component.startsWith("App.") ? [node] : []), ...node.children.flatMap(appNodes)];
+
+function PartList({ nodes, pen }: { nodes: ComposedNode[]; pen: Pen }): ReactNode {
+  const { screen, parts } = pen;
+  return nodes.length > 0 && <div hidden>
+    <PlaceParts screen={screen} parts={parts} />
+    {nodes.map((node) => <KeptPart key={node.id} id={node.id} parts={parts}>{drawPart(node, pen)}</KeptPart>)}
+  </div>;
+}
 
 function fill(slot: Element, kept: Kept): void {
   if (kept.host.parentNode === slot) return;
@@ -559,12 +635,14 @@ class PlaceParts extends Component<{ screen: string; parts: Parts }> {
   override componentDidMount(): void {
     document.addEventListener("selectionchange", this.noteSelection);
     this.noteSelection();
+    this.props.parts.own.lists++;
     this.place();
   }
 
   override componentWillUnmount(): void {
     document.removeEventListener("selectionchange", this.noteSelection);
-    this.props.parts.own.observer!.disconnect();
+    const { own } = this.props.parts;
+    if (--own.lists === 0) own.observer!.disconnect();
   }
 
   override componentDidUpdate(): void {
@@ -689,7 +767,7 @@ function ScreenButton({ node: { id, props: p }, label, pen }: { node: ComposedNo
   // As Button draws `disabled`: its main action, solid and primary, has a token of its own.
   const main = (p.variant ?? "solid") === "solid" && (p.tone ?? "primary") === "primary";
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
+  return <Button ref={keepFocus} data-ouro-control="ouro-screen" data-ouro-part="button" data-ouro-screen-node={id} aria-label={label} tone={p.tone as ButtonProps["tone"]} variant={p.variant as ButtonProps["variant"]} size={p.size as ButtonProps["size"]} aria-disabled={off || undefined} data-disabled={off || undefined} className={off ? cn("cursor-not-allowed", main ? "opacity-(--ouro-action-disabled-opacity,0.5)" : "opacity-50") : undefined} loading={p.busy === true} onClick={off ? undefined : (event) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing)}>{p.label as string}</Button>;
 }
 
 function loseButton(parts: Parts, id: string): void {
@@ -703,7 +781,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
   const actions = (p.actions ?? []) as string[];
   const show = (child: ComposedNode) => draw(child, pen);
   const content = children.filter((child) => child.id !== p.media && !actions.includes(child.id));
-  const press = (event: MouseEvent) => pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
+  const press = (event: MouseEvent) => void pen.send({ id, event: "press", origin: pressOrigin(event) }, pen.drawing);
   const row = {
     title: label === undefined ? p.title as string : <><span aria-hidden="true">{p.title as string}</span><span data-slot="ouro-screen-item-label" className="sr-only">{label}</span></>,
     description: p.description as string | undefined,
@@ -719,7 +797,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {
   const Part = pen.drawing.parts[node.component]!;
-  return <Part node={node} emit={(event, value, origin) => pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
+  return <Part node={node} emit={(event, value, origin) => void pen.send({ id: node.id, event, ...(value === undefined ? {} : { value }), ...(origin === undefined ? {} : { origin }) }, pen.drawing)}>{node.children.map((child) => draw(child, pen))}</Part>;
 }
 
 function draw(node: ComposedNode, pen: Pen): ReactNode {
@@ -760,6 +838,11 @@ function draw(node: ComposedNode, pen: Pen): ReactNode {
       return <ScreenButton key={key} node={node} label={label} pen={pen} />;
     case "Screen.Item":
       return <ScreenItem key={key} node={node} label={label} pen={pen} />;
+    case "Screen.DrawingPad":
+      return drawPad(node, pen, false);
+    case "Screen.Sheet":
+      // Over the screen, where it takes no space: ScreenDrawing draws it.
+      return null;
     default: {
       /* istanbul ignore next @preserve -- only the server calls it; the Next install test reads the server's HTML */
       // Stryker disable next-line ArrowFunction: only the server calls it; the Next install test reads the server's HTML.

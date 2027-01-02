@@ -47,6 +47,10 @@
       "from": "dist/hx/components/dialog.spec.json",
       "sha256": "b271a2c04b15a7feaf36e252c427b954416e05a2ab9c0b2f71eeba6110f68c6b"
     },
+    "test/fixtures/hx-components/drawing-pad.spec.json": {
+      "from": "dist/hx/components/drawing-pad.spec.json",
+      "sha256": "8316ee4d06c92fc924c6b55a1aaf020cf904439aa22c999ed6b66e2c6124c9b8"
+    },
     "test/fixtures/hx-components/field.spec.json": {
       "from": "dist/hx/components/field.spec.json",
       "sha256": "8a60ae6e2d2fd3dbb08f3823b95c4417a8e990c14e9ccca90fe5718b091676aa"

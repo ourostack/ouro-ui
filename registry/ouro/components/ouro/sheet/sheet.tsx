@@ -315,7 +315,8 @@ export type SheetOpenChangeReason =
 
 /** Props for {@link SheetFrame}: a Sheet's props after its checks, plus what `Dialog` adds. */
 export interface SheetFrameProps {
-  title: string;
+  /** `OuroScreen` passes elements, when a screen reader speaks other words than it shows. */
+  title: ReactNode;
   hideTitle?: boolean | undefined;
   closeLabel: string;
   description?: ReactNode;
@@ -423,7 +424,7 @@ export function SheetFrame({
               <div data-slot="sheet-header" data-ouro-sheet-header="" className={`min-h-12 shrink-0 ps-5 pe-14 pt-3 pb-2 ${actions !== undefined ? "flex items-center gap-3" : "grid gap-1"}`}>
                 {actions !== undefined ? (
                   <>
-                    <div data-slot="sheet-heading" title={title} className="grid min-w-0 flex-1 gap-1">
+                    <div data-slot="sheet-heading" title={typeof title === "string" ? title : undefined} className="grid min-w-0 flex-1 gap-1">
                       {titleNode}
                       {descriptionNode}
                     </div>

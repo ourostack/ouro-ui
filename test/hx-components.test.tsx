@@ -13,6 +13,7 @@ import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
+import { DrawingPad, type DrawingPadDrawing } from "@/registry/ouro/components/ouro/drawing-pad/drawing-pad";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
@@ -41,6 +42,7 @@ import badgeSpec from "./fixtures/hx-components/badge.spec.json";
 import cardSpec from "./fixtures/hx-components/card.spec.json";
 import composerSpec from "./fixtures/hx-components/composer.spec.json";
 import descriptionListSpec from "./fixtures/hx-components/description-list.spec.json";
+import drawingPadSpec from "./fixtures/hx-components/drawing-pad.spec.json";
 import fieldSpec from "./fixtures/hx-components/field.spec.json";
 import itemSpec from "./fixtures/hx-components/item.spec.json";
 import itemGroupSpec from "./fixtures/hx-components/item-group.spec.json";
@@ -188,6 +190,21 @@ const renderers: Record<string, (c: Case) => ReactNode> = {
       })}
     />
   ),
+  "drawing-pad": (c) => {
+    // The cases say in their ids, and in words for a person, which of them have lines.
+    const brown = "#71421d";
+    const lines = [0.3, 0.5, 0.7].map((y) => ({ color: brown, points: [{ x: 0.2, y }, { x: 0.8, y }] }));
+    const drawing: DrawingPadDrawing = { lines: c.id === "blank" ? [] : lines, pen: brown };
+    return (
+      <DrawingPad
+        label={String(c.props.label)}
+        paper={c.props.paper as string | undefined}
+        doneLabel={c.props.doneLabel as string | undefined}
+        busy={c.props.busy === true}
+        defaultDrawing={drawing}
+      />
+    );
+  },
   field: (c) => (
     <Field label={String(c.props.label)} required={c.props.required === true} description={c.props.description as string | undefined} error={c.props.error as string | undefined}>
       <FieldControl />
@@ -380,6 +397,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
   "card": cardSpec as Spec,
   "composer": composerSpec as Spec,
   "description-list": descriptionListSpec as Spec,
+  "drawing-pad": drawingPadSpec as Spec,
   "field": fieldSpec as Spec,
   "item": itemSpec as Spec,
   "item-group": itemGroupSpec as Spec,
@@ -397,7 +415,7 @@ const specs: Record<string, Spec> = { button: buttonSpec as Spec, sidebar: sideb
 };
 
 /** The components whose cases this file renders. Add a component here with its renderer, never skip one. */
-const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
+const covered = ["button", "sidebar", "tabs", "checkbox", "switch", "text-field", "message", "message-list", "conversation-list", "reorderable", "swipe-actions", "table", "avatar", "badge", "card", "composer", "description-list", "drawing-pad", "field", "item", "item-group", "page-header", "progress", "reaction-bar", "segmented-control", "select", "separator", "skeleton", "spinner", "sync-status", "tab-bar", "update-surface"];
 
 const roots: Root[] = [];
 afterEach(async () => {

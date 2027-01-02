@@ -58,6 +58,39 @@ function PlannerScreen() {
   }} onProblems={() => {}} /></div>;
 }
 
+const reactionCatalog = screenCatalog();
+
+/** A reaction sheet of each height, which the app closes and opens as it is told. */
+function ReactionScreen({ sheet }: { sheet: ComposedNode }) {
+  const screen = (open: boolean) => node("page", "Stack", {}, [
+    node("recipe", "Heading", { text: "Lemon orzo", level: 2 }),
+    node("made", "Text", { text: "Maya made this 6 minutes ago." }),
+    node("react", "Screen.Button", { label: "React" }),
+    ...(open ? [sheet] : []),
+  ]);
+  const [tree, setTree] = useState(() => screen(true));
+  return <div style={{ maxWidth: 420 }}><OuroScreen catalog={reactionCatalog} tree={tree} onEvent={({ event, id }) => {
+    const next = screen(id === "react" && event === "press");
+    setTree(next);
+    return next;
+  }} onProblems={() => {}} /></div>;
+}
+
+const quickReactions = node("reactions", "Screen.Sheet", { title: "React to Maya's orzo", description: "Everyone in your group sees it." }, [
+  node("yum", "Screen.Button", { label: "Yum", variant: "outline" }),
+  node("next", "Screen.Button", { label: "I'll make this next", variant: "outline" }),
+]);
+
+const steps = node("steps", "Screen.Sheet", { title: "Lemon orzo", height: "partial", footer: ["later", "start"] }, [
+  ...["Toast the orzo in butter until it smells nutty.", "Add stock a ladle at a time, and stir.", "Finish with lemon, parmesan and plenty of pepper."].map((text, index) => node(`step-${index}`, "Text", { text })),
+  node("later", "Screen.Button", { label: "Not now", variant: "outline" }),
+  node("start", "Screen.Button", { label: "Start cooking" }),
+]);
+
+const drawing = node("draw", "Screen.Sheet", { title: "Draw a reaction", height: "full" }, [
+  node("drawing-1", "Screen.DrawingPad", { label: "Draw a reaction", doneLabel: "Send" }),
+]);
+
 const meta = {
   title: "Display/OuroScreen",
   component: OuroScreen,
@@ -73,3 +106,12 @@ export const Recipe: Story = { parameters: { screenshot: { name: "ouro-screen-re
 
 /** An app's own part keeps what a person typed when the tree moves it from one card to another. */
 export const MovingPart: Story = { render: () => <PlannerScreen />, parameters: { screenshot: { name: "ouro-screen-moving-part" } } };
+
+/** A sheet over the screen, as tall as what it holds. */
+export const ContentSheet: Story = { render: () => <ReactionScreen sheet={quickReactions} />, parameters: { screenshot: { name: "ouro-screen-sheet-content", open: true } } };
+
+/** A sheet that starts partway up, with its actions in a row at the bottom. */
+export const PartialSheet: Story = { render: () => <ReactionScreen sheet={steps} />, parameters: { screenshot: { name: "ouro-screen-sheet-partial", open: true } } };
+
+/** A full-height sheet with a drawing pad. What is drawn stays when the sheet is put away and opened again. */
+export const DrawingSheet: Story = { render: () => <ReactionScreen sheet={drawing} />, parameters: { screenshot: { name: "ouro-screen-sheet-drawing", open: true } } };
