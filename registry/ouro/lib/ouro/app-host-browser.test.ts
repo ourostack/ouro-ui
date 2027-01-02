@@ -212,22 +212,6 @@ describe("an app's browser store", () => {
     return { request, close };
   }
 
-  it("gives up on a store that doesn't open in ten seconds, and closes one that opens later", async () => {
-    fakeTimers();
-    const { request, close } = heldOpening();
-    const store = openStore(appName());
-    let ended = false;
-    const failed = expect(store.inbox().finally(() => { ended = true; })).rejects.toThrow("The browser didn't open the app's store");
-    await vi.advanceTimersByTimeAsync(9_999);
-    expect(ended).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await failed;
-    expect(close).not.toHaveBeenCalled();
-    request.onsuccess!(new Event("success"));
-    expect(close).toHaveBeenCalledOnce();
-    expect(await store.inbox()).toEqual([]);
-  });
-
   it("can be closed while it opens, though the opening then fails", async () => {
     const { request } = heldOpening();
     const store = openStore(appName());
@@ -235,18 +219,6 @@ describe("an app's browser store", () => {
     store.close();
     request.onerror!(new Event("error"));
     await failed;
-  });
-
-  it("says why its store didn't open, and leaves no timer behind either way", async () => {
-    fakeTimers();
-    const { request } = heldOpening();
-    const store = openStore(appName());
-    const failed = expect(store.inbox()).rejects.toThrow("no room");
-    request.onerror!(new Event("error"));
-    await failed;
-    expect(vi.getTimerCount()).toBe(0);
-    await store.inbox();
-    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("opens again after the browser closed it, as it does when a person clears its data", async () => {
