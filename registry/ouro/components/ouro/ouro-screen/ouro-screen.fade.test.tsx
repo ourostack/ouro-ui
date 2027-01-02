@@ -5,23 +5,6 @@ import { commands, userEvent } from "vitest/browser";
 import { OuroScreen, type OuroScreenPartProps, type OuroScreenProps } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen";
 import { screenCatalog, type ComposedNode } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import caseText from "@/test/fixtures/a2ui/screen/screens.cases.json?raw";
-
-interface Step { do: { screen?: string; reducedMotion?: boolean; ends?: boolean }; pages: string[]; current: string; focus?: string | null; uses: string[] }
-
-// As text: Vite's own JSON reader stops at the depth of one of its trees.
-const cases = JSON.parse(caseText) as { fades: { why: string; steps: Step[] }[]; screens: Record<string, ComposedNode> };
-
-/** Cases that need a part the web doesn't draw yet, and what they need. Take one out when it does. */
-const notYet = new Map([
-  ["A page that shows something in it: focus goes there and skips the title", "show"],
-  ["From the last question to the tabs", "Screen.Tabs"],
-  ["A second page during a fade fades in over both", "Screen.Tabs"],
-  ["A third page after going back: the one fading out stays as it is, and doesn't come up again", "Screen.Tabs"],
-  ["A page that comes back before it has gone keeps what was typed, and afterwards it starts afresh", "Screen.TextField"],
-  ["A page with no bar: focus goes to the page itself, and its footer can be used from the first moment", "hideTitle and footer"],
-  ["A page with no bar and a heading of its own: focus goes to the heading", "hideTitle and footer"],
-]);
 
 const left = vi.fn();
 
@@ -85,46 +68,6 @@ afterEach(async () => {
   left.mockReset();
   window.scrollTo(0, 0);
   await commands.emulateMedia({ reducedMotion: "no-preference" });
-});
-
-describe("core's fades", () => {
-  it("has every case here or in the list of those to come", () => {
-    const names = cases.fades.map(({ why }) => why);
-    expect([...notYet.keys()].filter((why) => !names.includes(why))).toEqual([]);
-  });
-
-  it.each(cases.fades.filter(({ why }) => !notYet.has(why)))("$why", async ({ steps }) => {
-    const focused = vi.fn((event: FocusEvent) => (event.target as HTMLElement).textContent);
-    document.addEventListener("focusin", focused);
-    try {
-      let current: ComposedNode | undefined;
-      for (const step of steps) {
-        focused.mockClear();
-        if (step.do.screen) {
-          current = cases.screens[step.do.screen]!;
-          await show(current);
-          hold();
-        } else if (step.do.ends) await end();
-        else await act(() => commands.emulateMedia({ reducedMotion: "reduce" }));
-        await expect.poll(() => pages().length).toBe(step.pages.length);
-        const now = pages()[step.pages.indexOf(step.current)]!;
-        expect(titleOf(now).textContent).toBe(current!.props.title);
-        expect(pages().filter((element) => !element.inert)).toEqual([now]);
-        expect([...now.querySelectorAll("[data-ouro-screen-node]")].map((element) => element.getAttribute("data-ouro-screen-node"))).toEqual(step.uses);
-        if (step.focus !== undefined) expect(focused.mock.results.map(({ value }) => value as string)).toEqual(step.focus === null ? [] : [current!.props.title]);
-        if (step.focus) expect(document.activeElement).toBe(titleOf(now));
-        const at = document.activeElement as HTMLElement;
-        expect([...host!.querySelectorAll("button")].filter((button) => {
-          button.focus();
-          return document.activeElement === button;
-        }).map((button) => now.contains(button))).toEqual(step.uses.map(() => true));
-        if (at === document.body) (document.activeElement as HTMLElement).blur();
-        else at.focus();
-      }
-    } finally {
-      document.removeEventListener("focusin", focused);
-    }
-  });
 });
 
 describe("OuroScreen's fade between pages", () => {

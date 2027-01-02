@@ -185,11 +185,7 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
   }, [on, page, symbol]);
 }
 
-/**
- * What a page does in a fade: `full` is the current one, which goes to full, each `clear` one is in front of it and goes to
- * clear, and each `still` one is behind it and stays as it is.
- * @internal
- */
+/** What a page does in a fade: `full` is the current one and goes to full, `clear` is in front of it and goes to clear, and `still` is behind it and stays as it is. @internal */
 export type PageFade = "full" | "clear" | "still";
 
 // The platform has one time and curve for every fade. Only a page that wasn't drawn before starts from clear.

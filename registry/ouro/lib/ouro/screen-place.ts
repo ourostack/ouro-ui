@@ -45,7 +45,7 @@ export function keepPlace(screen: Element, tree: ComposedNode, place: Row[]): vo
 /** How a page is drawn as another takes its place. */
 interface Stand { scroll: number; opacity: string; left: number; width: number }
 
-/** Where each page in `pages`, by its id, stands just before they change. The document scrolls the `current` one. @internal */
+/** Where the pages, by id, stand just before they change. The document scrolls the `current` one. @internal */
 export function readPages(pages: Map<string, HTMLElement>, current: string): Map<string, Stand> {
   return new Map([...pages].map(([id, page]) => {
     const { left, width } = page.getBoundingClientRect();
@@ -55,7 +55,7 @@ export function readPages(pages: Map<string, HTMLElement>, current: string): Map
 
 const fadeStyles = ["opacity", "transition", "left", "width"];
 
-/** Leaves every page but the `current` one where it stood, and those behind it as clear as they were. `pages` is from the back to the front. @internal */
+/** Leaves the pages that go where they stood, and those behind the `current` one as clear as they were. `pages` is from the back to the front. @internal */
 export function keepPages(pages: Map<string, HTMLElement>, current: string, stands: Map<string, Stand>): void {
   let behind = true;
   for (const [id, page] of pages) {

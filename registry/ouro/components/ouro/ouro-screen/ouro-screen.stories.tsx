@@ -83,6 +83,23 @@ const settings = node("settings", "Screen.Page", { title: "Settings" }, [
   node("share", "Screen.Button", { label: "Share", variant: "soft" }),
 ]);
 
+const welcome = node("welcome", "Screen.Page", { title: "Welcome", fadesIn: true }, [
+  node("hello", "Text", { text: "See what everybody brings home from the market." }),
+  node("start", "Screen.Button", { label: "Get started" }),
+]);
+const market = visits(12, { refreshable: false, fadesIn: true });
+const marketWithWayBack = { ...market, children: [node("again", "Screen.Button", { label: "Show the welcome again", variant: "soft" }), ...market.children] };
+
+/** An app that goes from its first run to its own screen, and back. */
+function FirstRunScreen() {
+  const [tree, setTree] = useState<ComposedNode>(welcome);
+  return <OuroScreen catalog={catalog} tree={tree} onEvent={({ id }) => {
+    const next = id === "start" ? marketWithWayBack : welcome;
+    setTree(next);
+    return next;
+  }} onProblems={() => {}} />;
+}
+
 /** The page at twice the browser's text size, as somebody who needs it sets it. */
 function LargestText({ tree }: { tree: ComposedNode }) {
   useLayoutEffect(() => {
@@ -121,6 +138,9 @@ export const PageOwnColor: Story = {
   render: () => <VisitsScreen fill="#6b3f1d" layout="edge" refreshLabel="Look for new ones" />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-own-color", forcedColors: true } },
 };
+
+/** One page fades in over another, as when an app goes from its first run to its own screen. Press the button, also while it fades. */
+export const PageFade: Story = { render: () => <FirstRunScreen />, parameters: { layout: "fullscreen" } };
 
 /** A page while what's new is on its way. */
 export const PageRefreshing: Story = {

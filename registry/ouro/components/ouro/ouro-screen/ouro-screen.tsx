@@ -330,7 +330,7 @@ function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
 /** A tree that is drawn, and what its parts are kept in. */
 interface Layer { key: number; drawing: Drawing; parts: Parts }
 
-/** What is drawn: one layer, or during a fade each page from the back to the front. Only `current` can be used. */
+/** The layers drawn, from the back to the front: one, or more during a fade. Input goes to `current`. */
 interface Shown { layers: Layer[]; current: Layer }
 
 const idOf = ({ drawing }: Layer) => drawing.tree.id;
@@ -347,7 +347,7 @@ const alone = ({ current }: Shown): Shown => ({ layers: [current], current });
 /** Which pages are drawn, and which one is current. New words on a page change neither. */
 const stage = ({ layers, current }: Shown) => JSON.stringify([layers.map(idOf), idOf(current)]);
 
-/** What to draw once `drawing` is the newest. */
+/** What to draw once the host has given `drawing`. */
 function arrange(shown: Shown | null, drawing: Drawing, reduced: boolean): Shown {
   const { tree } = drawing;
   const { pages } = screenPages(shown && isPage(shown.current) ? { pages: shown.layers.map(idOf), current: idOf(shown.current) } : undefined, tree, reduced);
@@ -367,7 +367,7 @@ function fadeOf({ layers, current }: Shown, layer: Layer): PageFade | undefined 
 interface ScreenRootProps {
   className?: string | undefined;
   shown: Shown | null;
-  /** Every page in `stage` has got to where it was going. */
+  /** The fade between the pages in `stage` has ended. */
   onFaded: (stage: string) => void;
   children: ReactNode;
 }
