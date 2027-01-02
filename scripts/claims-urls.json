@@ -123,10 +123,6 @@
     "status": 200,
     "checked": "2026-12-14"
   },
-  "https://github.com/ourostack/ouro-ui-apple/blob/7f85e188b1555ffd5a668b601ce5c9d9f7d80148/core-provenance.json": {
-    "status": 200,
-    "checked": "2026-12-30"
-  },
   "https://developer.mozilla.org/en-US/docs/Web/API/BeforeInstallPromptEvent": {
     "status": 200,
     "checked": "2026-12-14"
@@ -442,6 +438,10 @@
   "https://github.com/ourostack/ouro-ui-apple/blob/49d9f9fdfc73caa90acad474cff833501cbaa454/docs/ouro-feel/checks.json": {
     "status": 200,
     "checked": "2026-12-14"
+  },
+  "https://github.com/ourostack/ouro-ui-apple/blob/f583d55e55f0a02c3a17244775066d0664cb12e2/core-provenance.json": {
+    "status": 200,
+    "checked": "2027-01-02"
   },
   "https://github.com/ourostack/ouro-ui-apple/blob/700c973facc51ab0c00354bffb940c6cbae0340f/docs/ouro-feel/README.md#L11-L13": {
     "status": 200,
@@ -1319,6 +1319,10 @@
     "status": 200,
     "checked": "2026-12-14"
   },
+  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.30.1": {
+    "status": 200,
+    "checked": "2027-01-02"
+  },
   "https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution": {
     "status": 200,
     "checked": "2026-12-14"
@@ -1546,10 +1550,6 @@
   "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html": {
     "status": 200,
     "checked": "2026-12-14"
-  },
-  "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.27.0": {
-    "status": 200,
-    "checked": "2026-12-30"
   },
   "https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html": {
     "status": 200,
