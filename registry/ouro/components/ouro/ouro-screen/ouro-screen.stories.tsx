@@ -98,6 +98,7 @@ function CodeScreen() {
 }
 
 const people = ["Maya", "Leo", "Ana", "Sam", "Noor", "Kai", "Ines", "Theo", "Uma", "Ravi"];
+const updates = ["Walked home through the park.", "Cooked dinner with a friend.", "Read a chapter before work.", "Took a quiet lunch break.", "Called someone I had missed.", "Finished a sketch on the train.", "Made time for a swim.", "Left the phone at home for a walk.", "Found a new place for coffee.", "Played a song I used to love."];
 
 function visits(count: number, props: ComposedNode["props"]) {
   return node("visits", "Screen.Page", { title: "Market", refreshable: true, ...props }, Array.from({ length: count }, (_, index) => count - index).flatMap((number) => [
@@ -149,12 +150,12 @@ function mainTabs(current: string): ComposedNode {
     node("feed", "Screen.Tab", { label: "Feed", icon: "chat" }, [
       node("feed-page", "Screen.Page", { title: "The Toilet" }, [
         node("share", "Screen.Button", { label: "Share" }),
-        ...people.map((person, index) => node(`person-${index}`, "Screen.Item", { title: person, description: "Made time for a little pause today." })),
+        ...people.map((person, index) => node(`person-${index}`, "Screen.Item", { title: person, description: updates[index]! })),
       ]),
     ]),
     node("me", "Screen.Tab", { label: "Me", icon: "person" }, [
       node("me-page", "Screen.Page", { title: "My page" }, [
-        node("me-words", "Text", { text: "The little things you make time for." }),
+        node("me-words", "Text", { text: "Maya Chen" }),
         node("edit", "Screen.Button", { label: "Edit profile", variant: "soft" }),
       ]),
     ]),
@@ -172,7 +173,7 @@ function MainTabsScreen() {
 
 function pairedTabs(): ComposedNode {
   return node("main", "Screen.TabView", { label: "Main", current: "drafts" }, [
-    node("drafts", "Screen.Tab", { label: "Drafts", icon: "book" }, [
+    node("drafts", "Screen.Tab", { label: "Drop", icon: "book" }, [
       node("both", "Screen.TwoPages", { main: "wheel", top: "feed" }, [
         node("wheel", "Screen.Page", { title: "Drop" }, [
           node("draft-note", "App.Note", { label: "A note for yourself" }),
@@ -181,7 +182,7 @@ function pairedTabs(): ComposedNode {
         node("feed", "Screen.Page", { title: "The Toilet" }, [
           node("find", "App.Note", { label: "Find a friend" }),
           node("feed-share", "Screen.Button", { label: "Share" }),
-          ...people.map((person, index) => node(`friend-${index}`, "Screen.Item", { title: person, description: "Made a little room to pause today." })),
+          ...people.map((person, index) => node(`friend-${index}`, "Screen.Item", { title: person, description: updates[index]! })),
         ]),
       ]),
     ]),
@@ -262,28 +263,47 @@ function Confirmation({ busy = false, large = false }: { busy?: boolean; large?:
 }
 
 function NativeSheetGallery({ height, footer = false, large = false }: { height: "content" | "partial" | "full"; footer?: boolean; large?: boolean }) {
+  const [selected, setSelected] = useState("weeknight");
+  const [open, setOpen] = useState(true);
   useLayoutEffect(() => {
     if (!large) return;
-    const previous = document.documentElement.style.fontSize;
-    document.documentElement.style.fontSize = "200%";
-    return () => { document.documentElement.style.fontSize = previous; };
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    const allowed = root.getAttribute("data-ouro-allow");
+    const reason = root.getAttribute("data-ouro-allow-why");
+    root.style.fontSize = "200%";
+    root.setAttribute("data-ouro-allow", `${allowed ?? ""} giant-text`.trim());
+    root.setAttribute("data-ouro-allow-why", "This specimen applies the person's 200% text setting, not a viewport-dependent app font size.");
+    return () => {
+      root.style.fontSize = previous;
+      if (allowed === null) root.removeAttribute("data-ouro-allow");
+      else root.setAttribute("data-ouro-allow", allowed);
+      if (reason === null) root.removeAttribute("data-ouro-allow-why");
+      else root.setAttribute("data-ouro-allow-why", reason);
+    };
   }, [large]);
   const base = useMemo(() => node("cookbooks", "Screen.Page", { title: "Cookbooks" }, [
     node("choose", "Screen.Button", { label: "Choose a cookbook" }),
   ]), []);
-  const opened = useMemo(() => ({ ...base, children: [...base.children, node("cookbook", "Screen.Sheet", {
+  const opened = (choice: string) => ({ ...base, children: [...base.children, node("cookbook", "Screen.Sheet", {
     title: "Choose a cookbook", height, description: "Keep tonight's recipe somewhere easy to find.",
     ...(footer && { footer: ["save"] }),
   }, [
-    node("weeknight", "Screen.Button", { label: "Weeknight dinners", variant: "outline" }),
-    node("weekend", "Screen.Button", { label: "Weekend cooking", variant: "outline" }),
+    ...[["weeknight", "Weeknight dinners", "Quick meals for busy evenings."], ["weekend", "Weekend cooking", "Recipes to take your time over."]].map(([id, title, description]) => node(id!, "Screen.Item", {
+      title: footer && choice === id ? `${title} (selected)` : title!,
+      description: description!, pressable: true, variant: footer && choice === id ? "outline" : "plain",
+    })),
     ...(footer ? [node("save", "Screen.Button", { label: "Save recipe" })] : []),
-  ])] }), [base, footer, height]);
-  const [tree, setTree] = useState(opened);
-  return <OuroScreen catalog={catalog} tree={tree} onEvent={(event) => {
-    const next = event.id === "cookbook" || event.id === "save" ? base : opened;
-    setTree(next);
-    return next;
+  ])] });
+  return <OuroScreen catalog={catalog} tree={open ? opened(selected) : base} onEvent={(event) => {
+    if (event.id === "cookbook" || event.id === "save" || !footer && event.id !== "choose") {
+      setOpen(false);
+      return base;
+    }
+    const choice = event.id === "choose" ? selected : event.id;
+    setSelected(choice);
+    setOpen(true);
+    return opened(choice);
   }} onProblems={(problems) => { throw new Error(JSON.stringify(problems)); }} />;
 }
 
@@ -343,6 +363,15 @@ export const PageOwnColorLargestText: Story = {
 export const MainTabs: Story = {
   render: () => <MainTabsScreen />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-main-tabs", forcedColors: true } },
+};
+
+export const MainTabsEnd: Story = {
+  render: () => <MainTabsScreen />,
+  play: async () => {
+    await document.fonts.ready;
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+  },
+  parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-main-tabs-end" } },
 };
 
 /** The profile page with the browser's text size doubled. */
@@ -424,7 +453,7 @@ export const NativeSheetFull: Story = {
 };
 
 export const NativeSheetFooter: Story = {
-  render: () => <NativeSheetGallery height="partial" footer />,
+  render: () => <NativeSheetGallery height="content" footer />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-footer" } },
 };
 
@@ -444,6 +473,6 @@ export const NativeSheetFullLargestText: Story = {
 };
 
 export const NativeSheetFooterLargestText: Story = {
-  render: () => <NativeSheetGallery height="partial" footer large />,
+  render: () => <NativeSheetGallery height="content" footer large />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-sheet-footer-largest-text" } },
 };

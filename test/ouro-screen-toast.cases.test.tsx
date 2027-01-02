@@ -24,7 +24,7 @@ const node = (id: string, component: string, props: ComposedNode["props"], child
 async function mount(initial: ComposedNode) {
   const corner = document.body.appendChild(document.createElement("div"));
   Object.assign(corner.style, { position: "fixed", top: "0", left: "0", width: "8px", height: "8px" });
-  await userEvent.hover(corner);
+  await userEvent.click(corner);
   corner.remove();
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   host = document.body.appendChild(document.createElement("div"));

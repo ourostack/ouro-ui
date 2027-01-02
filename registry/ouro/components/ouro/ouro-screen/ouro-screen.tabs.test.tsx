@@ -214,6 +214,23 @@ describe("OuroScreen's main tabs", () => {
     await slow.answer(tabs("me", covered.children));
   });
 
+  it("lets the last row scroll wholly clear of the floating navigation at normal and large text sizes", async () => {
+    await page.viewport(390, 700);
+    const long = tab("feed", "Feed", [sheet("reading", "Reading", [
+      node("rows", "List", { items: Array.from({ length: 40 }, (_, i) => `Reading row ${i}`) }),
+    ])]);
+    const { host } = await mount(tabs("feed", [long, me()]));
+    for (const size of ["100%", "200%"]) {
+      document.documentElement.style.fontSize = size;
+      await expect.poll(() => {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+        const last = page.getByText("Reading row 39", { exact: true }).element().getBoundingClientRect();
+        const bar = host.querySelector<HTMLElement>('[data-slot="ouro-screen-tab-bar"]')!.getBoundingClientRect();
+        return last.top >= 0 && last.bottom <= bar.top;
+      }).toBe(true);
+    }
+  });
+
   it("keeps each page's document scroll and typed text through switches and an omitted page", async () => {
     await page.viewport(390, 700);
     document.documentElement.style.setProperty("overflow-anchor", "none");
