@@ -165,8 +165,8 @@
   },
   "android": {
     "repo": "ourostack/ouro-ui-android",
-    "tag": "v0.34.0",
-    "commit": "4a5bc94e75ad746c2ff9c49390df8a861bbdb375",
+    "tag": "v0.37.0",
+    "commit": "eae7700a0e8b3f2160b824790105331ce34c4f05",
     "components": [
       {
         "name": "OuroBadge",
@@ -179,6 +179,10 @@
       {
         "name": "OuroCard",
         "web": "card"
+      },
+      {
+        "name": "OuroCentered",
+        "web": "centered"
       },
       {
         "name": "OuroCheckbox",
