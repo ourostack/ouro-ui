@@ -41,3 +41,39 @@ export function keepPlace(screen: Element, tree: ComposedNode, place: Row[]): vo
     if (box && box.height > 0) return window.scrollBy({ top: box.top - top, behavior: "instant" });
   }
 }
+
+/** How a page is drawn as another takes its place. */
+interface Stand { scroll: number; opacity: string; left: number; width: number }
+
+/** Where each page in `pages`, by its id, stands just before they change. The document scrolls the `current` one. @internal */
+export function readPages(pages: Map<string, HTMLElement>, current: string): Map<string, Stand> {
+  return new Map([...pages].map(([id, page]) => {
+    const { left, width } = page.getBoundingClientRect();
+    return [id, { scroll: id === current ? window.scrollY : page.scrollTop, opacity: getComputedStyle(page).opacity, left, width }];
+  }));
+}
+
+const fadeStyles = ["opacity", "transition", "left", "width"];
+
+/** Leaves every page but the `current` one where it stood, and those behind it as clear as they were. `pages` is from the back to the front. @internal */
+export function keepPages(pages: Map<string, HTMLElement>, current: string, stands: Map<string, Stand>): void {
+  let behind = true;
+  for (const [id, page] of pages) {
+    for (const name of fadeStyles) page.style.removeProperty(name);
+    if (id === current) {
+      behind = false;
+      continue;
+    }
+    const { scroll, opacity, left, width } = stands.get(id)!;
+    Object.assign(page.style, { left: `${left}px`, width: `${width}px` });
+    if (behind) Object.assign(page.style, { opacity, transition: "none" });
+    page.scrollTop = scroll;
+  }
+}
+
+/** Takes focus, and with it a screen reader, to the page's title. @internal */
+export function focusTitle(page: HTMLElement): void {
+  const title = page.querySelector<HTMLElement>('[data-slot="ouro-screen-page-title"]')!;
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+}

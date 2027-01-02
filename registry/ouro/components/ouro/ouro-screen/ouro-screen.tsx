@@ -8,19 +8,20 @@ import { Button, type ButtonProps } from "@/registry/ouro/components/ouro/button
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { DescriptionList } from "@/registry/ouro/components/ouro/description-list/description-list";
 import { Item, type ItemProps } from "@/registry/ouro/components/ouro/item/item";
-import { ScreenPage } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
+import { ScreenPage, type PageFade } from "@/registry/ouro/components/ouro/ouro-screen/ouro-screen-parts";
 import { Separator } from "@/registry/ouro/components/ouro/separator/separator";
 import { Row } from "@/registry/ouro/components/ouro/stack/row";
 import { Stack, type LayoutGap } from "@/registry/ouro/components/ouro/stack/stack";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
-import { screenEventProblems, screenTreeProblems, type ComposedNode, type ScreenCatalog, type ScreenEventMessage, type TreeProblem } from "@/registry/ouro/lib/ouro/a2ui-core";
+import { screenEventProblems, screenPages, screenTreeProblems, type ComposedNode, type ScreenCatalog, type ScreenEventMessage, type TreeProblem } from "@/registry/ouro/lib/ouro/a2ui-core";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { handOffFocus } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { pressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
-import { keepPlace, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
+import { focusTitle, keepPages, keepPlace, readPages, readPlace } from "@/registry/ouro/lib/ouro/screen-place";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 
 /** Props passed to an app's screen component. */
 export interface OuroScreenPartProps {
@@ -326,23 +327,91 @@ function carryChoice(old: HTMLSelectElement, now: HTMLSelectElement): void {
   now.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-class ScreenRoot extends Component<{ className?: string | undefined; tree: ComposedNode | undefined; parts: Parts; children: ReactNode }> {
-  private readonly root = createRef<HTMLDivElement>();
+/** A tree that is drawn, and what its parts are kept in. */
+interface Layer { key: number; drawing: Drawing; parts: Parts }
 
-  // React can move an element among its siblings without unmounting its slot, so read the places before it does.
-  override getSnapshotBeforeUpdate({ tree: previous }: { tree: ComposedNode | undefined }): ReturnType<typeof readPlace> {
-    const { tree, parts } = this.props;
-    // Stryker disable next-line ConditionalExpression: when nothing moves, reading the places only puts back what is there; not reading them saves the layout it forces.
-    if (JSON.stringify(layout(previous)) !== JSON.stringify(layout(tree))) parts.kept.forEach((kept) => savePlace(parts, kept));
-    // Stryker disable next-line ConditionalExpression: a tree that has not changed moves nothing; not reading the rows saves the layout it forces.
-    return tree === previous ? null : readPlace(this.root.current!, previous, tree);
+/** What is drawn: one layer, or during a fade each page from the back to the front. Only `current` can be used. */
+interface Shown { layers: Layer[]; current: Layer }
+
+const idOf = ({ drawing }: Layer) => drawing.tree.id;
+
+const isPage = ({ drawing }: Layer) => drawing.tree.component === "Screen.Page";
+
+/** Whether `tree` is a page that is to fade in over the one before it, and is another page than that one. */
+const followsByFade = (before: Layer, { id, component, props }: ComposedNode) => component === "Screen.Page" && props.fadesIn === true && isPage(before) && idOf(before) !== id;
+
+const noPlaces = (): Parts => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null });
+
+const alone = ({ current }: Shown): Shown => ({ layers: [current], current });
+
+/** Which pages are drawn, and which one is current. New words on a page change neither. */
+const stage = ({ layers, current }: Shown) => JSON.stringify([layers.map(idOf), idOf(current)]);
+
+/** What to draw once `drawing` is the newest. */
+function arrange(shown: Shown | null, drawing: Drawing, reduced: boolean): Shown {
+  const { tree } = drawing;
+  const { pages } = screenPages(shown && isPage(shown.current) ? { pages: shown.layers.map(idOf), current: idOf(shown.current) } : undefined, tree, reduced);
+  const drawn = shown?.layers.find((layer) => idOf(layer) === tree.id);
+  // One that doesn't fade in takes over the parts the two have in common. With reduced motion a page that would fade still starts afresh.
+  const before = drawn ?? (shown && !followsByFade(shown.current, tree) ? shown.current : undefined);
+  const current = before ? { ...before, drawing } : { key: shown ? Math.max(...shown.layers.map(({ key }) => key)) + 1 : 0, drawing, parts: noPlaces() };
+  return { current, layers: pages.map((id) => id === tree.id ? current : shown!.layers.find((layer) => idOf(layer) === id)!) };
+}
+
+function fadeOf({ layers, current }: Shown, layer: Layer): PageFade | undefined {
+  if (layers.length === 1) return undefined;
+  if (layer === current) return "full";
+  return layers.indexOf(layer) < layers.indexOf(current) ? "still" : "clear";
+}
+
+interface ScreenRootProps {
+  className?: string | undefined;
+  shown: Shown | null;
+  /** Every page in `stage` has got to where it was going. */
+  onFaded: (stage: string) => void;
+  children: ReactNode;
+}
+
+class ScreenRoot extends Component<ScreenRootProps> {
+  private readonly root = createRef<HTMLDivElement>();
+  private fades = 0;
+
+  /** The pages in the document, by id, from the back to the front. Empty when the screen isn't a page. */
+  private pages({ layers }: Shown): Map<string, HTMLElement> {
+    const elements = this.root.current!.querySelectorAll<HTMLElement>(':scope > [data-slot="ouro-screen-page"]');
+    return new Map([...elements].map((element, index) => [idOf(layers[index]!), element]));
   }
 
-  override componentDidUpdate({ tree: previous }: { tree: ComposedNode | undefined }, _: unknown, place: ReturnType<typeof readPlace>): void {
-    const { tree } = this.props;
-    if (place) keepPlace(this.root.current!, tree!, place);
-    // Another page starts at its top.
-    else if (tree?.component === "Screen.Page" && previous && previous.id !== tree.id) window.scrollTo({ top: 0, behavior: "instant" });
+  // React can move an element among its siblings without unmounting its slot, so read the places before it does.
+  override getSnapshotBeforeUpdate({ shown: previous }: ScreenRootProps): { place: ReturnType<typeof readPlace>; stands: ReturnType<typeof readPages> | null } | null {
+    const { shown } = this.props;
+    if (!previous || !shown || previous === shown) return null;
+    for (const { key, drawing, parts } of shown.layers) {
+      const before = previous.layers.find((layer) => layer.key === key);
+      // Stryker disable next-line ConditionalExpression: when nothing moves, reading the places only puts back what is there; not reading them saves the layout it forces.
+      if (before && JSON.stringify(layout(before.drawing.tree)) !== JSON.stringify(layout(drawing.tree))) parts.kept.forEach((kept) => savePlace(parts, kept));
+    }
+    const pages = this.pages(previous);
+    const id = idOf(previous.current);
+    return { place: readPlace(pages.get(id)!, previous.current.drawing.tree, shown.current.drawing.tree), stands: stage(previous) === stage(shown) ? null : readPages(pages, id) };
+  }
+
+  override componentDidUpdate({ shown: previous }: ScreenRootProps, _: unknown, before: ReturnType<ScreenRoot["getSnapshotBeforeUpdate"]>): void {
+    if (!before) return;
+    const shown = this.props.shown!;
+    const { tree } = shown.current.drawing;
+    const pages = this.pages(shown);
+    if (before.place) keepPlace(pages.get(tree.id)!, tree, before.place);
+    if (!before.stands) return;
+    keepPages(pages, tree.id, before.stands);
+    // Another page starts at its top, and one that was still there comes back to where it was.
+    if (isPage(shown.current) && idOf(previous!.current) !== tree.id) window.scrollTo({ top: before.stands.get(tree.id)?.scroll ?? 0, behavior: "instant" });
+    if (followsByFade(previous!.current, tree)) focusTitle(pages.get(tree.id)!);
+    const fade = ++this.fades;
+    if (pages.size > 1) void Promise.allSettled([...pages.values()].flatMap((page) => page.getAnimations()).map((animation) => animation.finished)).then(() => {
+      // Another change cancels what ran, and waits for its own.
+      if (fade === this.fades) this.props.onFaded(stage(shown));
+    });
   }
 
   override render(): ReactNode {
@@ -373,8 +442,13 @@ function answerProblems({ catalog, parts }: Pick<Drawing, "catalog" | "parts">, 
  *
  * A `Screen.Page` fills the window and the document scrolls it, so render it with nothing around it. While it shows, it
  * sets the document's title and `theme-color`.
+ *
+ * A page with `fadesIn` fades in over the page before it, and can be used from the first moment. With reduced motion it is simply there.
  * @claim "A `Screen.Page` fills the window and the document scrolls it" registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > stays at the top while the document scrolls, and adds no scroller of its own)
  * @claim "While it shows, it sets the document's title and `theme-color`." registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.page.test.tsx::OuroScreen's page > gives the window the page's title, colour and pull while it shows, and gives back what was there)
+ * @claim "A page with `fadesIn` fades in over the page before it" registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > takes the new page from clear to full over the one before, which stays as it is, in the platform's time and curve)
+ * @claim "can be used from the first moment" registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > gives a press to the new page, also where the one before is drawn in front)
+ * @claim "With reduced motion it is simply there." registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx verify:testExists(registry/ouro/components/ouro/ouro-screen/ouro-screen.fade.test.tsx::OuroScreen's fade between pages > starts each page afresh with reduced motion, and takes a screen reader to each one's title)
  *
  * @group Display
  * @example
@@ -395,12 +469,16 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   if (answered && !answerFits) setAnswered(null);
   else if (answered && answered.over !== tree) setAnswered({ ...answered, over: tree });
   const source = answerFits ? answer! : tree;
-  const [held, setHeld] = useState<Drawing | null>(null);
-  let drawing = held;
-  if ((answerFits || !problems.length) && (!held || held.source !== source || held.catalogSource !== catalog || held.parts !== components)) {
+  const reduced = useReducedMotion();
+  const [held, setHeld] = useState<Shown | null>(null);
+  let shown = held;
+  let drawing = held && held.current.drawing;
+  if ((answerFits || !problems.length) && (!drawing || drawing.source !== source || drawing.catalogSource !== catalog || drawing.parts !== components)) {
     drawing = { source, catalogSource: catalog, parts: components, tree: structuredClone(source), catalog: structuredClone(catalog) };
-    setHeld(drawing);
+    shown = arrange(held, drawing, reduced);
   }
+  if (shown && reduced && shown.layers.length > 1) shown = alone(shown);
+  if (shown !== held) setHeld(shown);
 
   // Stryker disable next-line ObjectLiteral: the first layout effect fills it in before anything reads it.
   const live = useRef<Live>({ tree: null, drawing: null, raw: null, onEvent, onProblems, onError });
@@ -488,8 +566,10 @@ export function OuroScreen({ catalog, tree, components = noParts, onEvent, onPro
   }, [problems, tree, tell]);
 
   const send = (message: ScreenEventMessage, drawn: Drawing) => enqueue({ message, drawn: drawn.tree, refused: false });
-  const [parts] = useState<Parts>(() => ({ kept: new Map(), around: new Map(), saved: new Set(), own: { offsets: new WeakMap(), selection: null, observer: null }, focus: null, selection: null, button: null }));
-  return <ScreenRoot className={className} tree={drawing?.tree} parts={parts}>{drawing && <ScreenDrawing drawing={drawing} send={send} parts={parts} />}</ScreenRoot>;
+  const faded = useCallback((over: string) => setHeld((now) => stage(now!) === over ? alone(now!) : now),
+  // Stryker disable next-line ArrayDeclaration: any constant list makes this once.
+  []);
+  return <ScreenRoot className={className} shown={shown} onFaded={faded}>{shown?.layers.map((layer) => <ScreenDrawing key={layer.key} drawing={layer.drawing} fade={fadeOf(shown, layer)} send={send} parts={layer.parts} />)}</ScreenRoot>;
 }
 
 /** `tree` is the one the app publishes now, and `raw` the good one, published or answered, that events are checked against. */
@@ -526,10 +606,10 @@ type Send = (event: ScreenEventMessage, drawn: Drawing) => Promise<void>;
 // node id. Each part's element is moved into its slot before any part's layout effects run. React never adds, moves or
 // removes that element itself: it only handles the hidden div it started in. A portal for each part would
 // keep the state too, but React would then tell handlers around the screen of one click once for every part around it.
-function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send; parts: Parts }): ReactNode {
+function ScreenDrawing({ drawing, fade, send, parts }: { drawing: Drawing; fade: PageFade | undefined; send: Send; parts: Parts }): ReactNode {
   const screen = useId();
   const live = useLive();
-  const pen: Pen = { drawing, send, screen, parts };
+  const pen: Pen = { drawing, fade, send, screen, parts };
   const drawn = appNodes(drawing.tree);
   return <>
     {draw(drawing.tree, pen)}
@@ -540,7 +620,7 @@ function ScreenDrawing({ drawing, send, parts }: { drawing: Drawing; send: Send;
   </>;
 }
 
-interface Pen { drawing: Drawing; send: Send; screen: string; parts: Parts }
+interface Pen { drawing: Drawing; fade: PageFade | undefined; send: Send; screen: string; parts: Parts }
 
 // Stryker disable next-line ArrowFunction: React takes no cleanup as well as one that does nothing.
 const neverChanges = () => () => {};
@@ -736,7 +816,7 @@ function ScreenItem({ node: { id, props: p, children }, label, pen }: { node: Co
 
 function PageNode({ node: { id, props: p, children }, label, pen }: { node: ComposedNode; label: string | undefined; pen: Pen }): JSX.Element {
   const keepFocus = useKeptFocus(id, pen.parts);
-  return <ScreenPage props={p} label={label} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
+  return <ScreenPage props={p} label={label} fade={pen.fade} buttonRef={keepFocus} onRefresh={(origin) => pen.send({ id, event: "refresh", origin }, pen.drawing)}>{children.map((child) => draw(child, pen))}</ScreenPage>;
 }
 
 function drawPart(node: ComposedNode, pen: Pen): ReactNode {

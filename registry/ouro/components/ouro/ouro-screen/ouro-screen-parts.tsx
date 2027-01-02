@@ -83,12 +83,13 @@ const holdOverscroll = rootStyle("overscroll-behavior-y");
 const holdScrollPadding = rootStyle("scroll-padding-top");
 
 /** The window's title, its colour, and the room the bar takes at the top of what scrolls. */
-function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refreshable }: { title: string; fill: string | undefined; refreshable: boolean }): void {
-  useEffect(() => holdTitle(title), [title]);
-  useEffect(() => pageThemeColor(bar.current!, fill), [bar, fill]);
+function useDocument(bar: RefObject<HTMLElement | null>, { current, title, fill, refreshable }: { current: boolean; title: string; fill: string | undefined; refreshable: boolean }): void {
+  useEffect(() => current ? holdTitle(title) : undefined, [current, title]);
+  useEffect(() => current ? pageThemeColor(bar.current!, fill) : undefined, [bar, current, fill]);
   // A pull is the page's own, so the browser's pull to reload is off.
-  useEffect(() => refreshable ? holdOverscroll("contain") : undefined, [refreshable]);
+  useEffect(() => current && refreshable ? holdOverscroll("contain") : undefined, [current, refreshable]);
   useEffect(() => {
+    if (!current) return;
     const element = bar.current!;
     let release: (() => void) | undefined;
     const sized = new ResizeObserver(() => {
@@ -103,8 +104,7 @@ function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refresha
       release?.();
     };
   },
-  // Stryker disable next-line ArrayDeclaration: the ref stays the same for good.
-  [bar]);
+  [bar, current]);
 }
 
 /** Whether a downward touch is for something in the page: a scroller that is scrolled down, or what a finger drags. */
@@ -178,14 +178,36 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
       root.removeEventListener("touchmove", move);
       pulled = null;
       settling?.stop();
+      // A page that leaves in the middle of a pull can come back while it fades.
+      if (shown > 0) show(0);
+      moved.removeAttribute("data-armed");
     };
   }, [on, page, symbol]);
 }
+
+/**
+ * What a page does in a fade: `full` is the current one, which goes to full, each `clear` one is in front of it and goes to
+ * clear, and each `still` one is behind it and stays as it is.
+ * @internal
+ */
+export type PageFade = "full" | "clear" | "still";
+
+// The platform has one time and curve for every fade. Only a page that wasn't drawn before starts from clear.
+const fadeClass = "transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-in-out)";
+// Out of the document's flow, so the document scrolls only the current page. It scrolls what it holds to where that stood.
+const leavingClass = "fixed top-0 h-dvh overflow-hidden";
+const fadeClasses: Record<PageFade, string> = {
+  full: cn(fadeClass, "relative isolate starting:opacity-0"),
+  clear: cn(fadeClass, leavingClass, "opacity-0"),
+  still: leavingClass,
+};
 
 /** What {@link ScreenPage} takes. @internal */
 export interface ScreenPageProps {
   props: ComposedNode["props"];
   label: string | undefined;
+  /** Left out while it is the only page drawn. */
+  fade: PageFade | undefined;
   /** Sends the page's `refresh`, and settles once the app has answered or it was refused. */
   onRefresh: (origin: PressOrigin) => Promise<void>;
   buttonRef: (element: HTMLElement | null) => void;
@@ -196,10 +218,11 @@ export interface ScreenPageProps {
  * The screen's page: its bar, what it holds, and how it refreshes. The document scrolls it.
  * @internal
  */
-export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: ScreenPageProps): JSX.Element {
+export function ScreenPage({ props: p, label, fade, onRefresh, buttonRef, children }: ScreenPageProps): JSX.Element {
   const title = p.title as string;
   const fill = p.fill as string | undefined;
   const refreshable = p.refreshable === true;
+  const current = fade === undefined || fade === "full";
   const titleId = useId();
   const page = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -220,11 +243,11 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
     setAsked(false);
   };
   const colors = fill === undefined ? undefined : fillColors(fill, moreContrast);
-  useDocument(bar, { title, fill: colors?.fill, refreshable });
-  usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
+  useDocument(bar, { current, title, fill: colors?.fill, refreshable });
+  usePull(page, symbol, { on: refreshable && current, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
   return (
-    <div ref={page} data-slot="ouro-screen-page" className="box-border min-h-dvh bg-background text-foreground">
+    <div ref={page} data-slot="ouro-screen-page" inert={!current} className={cn("box-border min-h-dvh bg-background text-foreground", fade && fadeClasses[fade])}>
       <div data-slot="ouro-screen-page-top" className="sticky top-0 isolate z-10">
         {refreshable && (
           <div ref={symbol} data-slot="ouro-screen-page-pull" aria-hidden="true" className="group pointer-events-none invisible absolute inset-x-0 bottom-0 flex justify-center">
@@ -248,7 +271,7 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, children }: 
               : "grid-cols-[minmax(0,1fr)] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]",
           )}
         >
-          <h1 id={titleId} data-slot="ouro-screen-page-title" aria-label={label} className={cn("m-0 py-2 text-center font-[family-name:var(--font-heading,inherit)] text-base font-semibold wrap-anywhere", refreshable && "col-start-2")}>{title}</h1>
+          <h1 id={titleId} data-slot="ouro-screen-page-title" aria-label={label} className={cn("m-0 py-2 text-center outline-none font-[family-name:var(--font-heading,inherit)] text-base font-semibold wrap-anywhere", refreshable && "col-start-2")}>{title}</h1>
           {refreshable && (
             <button
               ref={buttonRef}
