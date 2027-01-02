@@ -247,7 +247,8 @@ describe("OuroScreen's fade between pages", () => {
     await show(screen("Two"));
     hold();
     await act(() => commands.emulateMedia({ reducedMotion: "reduce" }));
-    expect(pages()).toEqual([pageOf("Two")]);
+    // The browser tells the page a moment later. The fade is paused, so it can't have ended by itself.
+    await expect.poll(() => pages().map((element) => titleOf(element).textContent)).toEqual(["Two"]);
   });
 
   it("gives the document the room of the current page's bar, also when the first one comes back", async () => {
@@ -262,6 +263,10 @@ describe("OuroScreen's fade between pages", () => {
     await show(one);
     hold();
     await expect.poll(room).toBe(bar(0));
+    // The page that leaves no longer has a say, also when its bar changes.
+    pages()[1]!.querySelector<HTMLElement>("header")!.style.height = "321px";
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(room()).toBe(bar(0));
   });
 
   it("does not scroll a page that comes back as focus goes to its title, also where the app keeps room at the top", async () => {
