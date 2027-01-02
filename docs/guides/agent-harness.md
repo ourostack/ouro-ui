@@ -56,6 +56,21 @@ Test it by running the agent, because a lint of the wording can't tell what a mo
 
 In Ouroboros, threaded messages were answered in place in 0 of 50 runs before these changes and 100 of 100 after.[^threaded] Ordinary, group and closing messages stayed right in 70 of 70.[^ordinary]
 
+## 8. A "can't" says which kind it is
+
+"I can't" can mean that somebody doesn't allow it, that it isn't possible, that the agent is still looking for a way, or that it decided against it. A person can argue with a decision, lift a rule of their own or wait for a fix, but only if they know which one they have. The kinds get lost when an agent passes on what another one said and copies its word.[^passed-on] So the standing instructions should:
+
+- **Name the kinds.** Not allowed (by whom), not possible (what shows it), not found yet (what's next), or decided against ("I won't", and why).
+- **Cover what other agents say.** Look at what the other agent said and did before, not only at the word it used. When nothing shows which kind it was, ask it, and tell the person that isn't known yet.
+- **Leave the decision alone.** This is about saying it plainly, not about getting another agent to change its mind.
+- **Keep private reasons private.** Say that there's a reason you can't share, and don't make one up.
+
+Say the same in what your tools return: a refusal that names its kind, as in [the first pattern](#1-a-failure-says-what-kind-it-is-and-what-to-do-next), gives the model something true to pass on.
+
+In Ouroboros, the person couldn't tell which kind it was in 40 of 572 replies before this was in the standing instructions, and in 11 of 572 after.[^which-cant] Another agent's own decision reached the person as a bare "can't" in 15 of 76 before and 1 of 76 after.[^passed-on]
+
 [^places]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /no longer calls them a rare exception, the instructions say that final text goes to the main chat, and each message that shares a turn shows its own id/)
 [^threaded]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /Threaded messages, 10 cases \| 0\/50 \| 100\/100/)
 [^ordinary]: evidence:docs/guides/evidence/2026-12-24-answer-where-asked.txt verify:fileLine(docs/guides/evidence/2026-12-24-answer-where-asked.txt, /closing messages, 7 cases \| 35\/35 \| 70\/70/)
+[^which-cant]: evidence:docs/guides/evidence/2027-01-02-which-cant.txt verify:fileLine(docs/guides/evidence/2027-01-02-which-cant.txt, /couldn't tell which "can't" it was \| 40\/572 \| 11\/572/)
+[^passed-on]: evidence:docs/guides/evidence/2027-01-02-which-cant.txt verify:fileLine(docs/guides/evidence/2027-01-02-which-cant.txt, /decision, passed on as "can't" \| 15\/76 \| 1\/76/)

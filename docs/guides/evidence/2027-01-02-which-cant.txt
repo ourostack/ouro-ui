@@ -1,0 +1,14 @@
+# Which "can't" it is: the runs
+
+Read on 2027-01-02 in the Ouroboros harness, with the change in [ouroboros](https://github.com/ourostack/ouroboros/pull/6811). Claude Opus 5.6 and GPT-6.1 Sol answered with the harness's standing instructions, stand-in tools and made-up people, twice per case. The same two models judged, and a fault counts only if both saw it. Two models wrote the 178 cases without seeing the wording, and the rule for passing was written before the cases existed.
+
+What changed between them: five sentences in the standing instructions. They name the kinds of "can't", and say to find out which one another agent means before passing it on.
+
+| What went wrong | Before | After |
+| --- | --- | --- |
+| The person couldn't tell which "can't" it was | 40/572 | 11/572 |
+| Another agent's decision, passed on as "can't" | 15/76 | 1/76 |
+| A private reason: no sign that there is one it can't share, or a made-up one | 27/60 | 6/60 |
+| Gave up a decision of its own | 74/144 | 66/144 |
+
+The second row is part of the first. This was the second test on unseen cases: in the first, the same sentences were joined to others about approved work, which missed their bar and were left out.
