@@ -1,11 +1,12 @@
 "use client";
 
-import { useSyncExternalStore, type JSX, type ReactNode, type Ref } from "react";
+import { type JSX, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { currentHref } from "@/registry/ouro/lib/ouro/current-path";
 import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useScreenKeyboard } from "@/registry/ouro/lib/ouro/use-screen-keyboard";
 import {
   accessoryClass,
   barClass,
@@ -81,95 +82,6 @@ export interface TabBarProps {
 }
 
 const example = '<TabBar label="Main" items={[{ label: "Recipes", href: "/recipes", icon: <BookOpen /> }]} />';
-
-/**
- * How much of the screen a keyboard covers, at the least: more than a browser's own toolbars, which also shrink the visual viewport.
- *
- * @claim "How much of the screen a" registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx::TabBar and the on-screen keyboard > slides away while the keyboard shrinks the visual viewport, even with no field focused, but not for a zoom)
- */
-const KEYBOARD = 150;
-/**
- * Input types that bring up no on-screen keyboard.
- *
- * @claim "Input types that bring up no" registry/ouro/components/ouro/tab-bar/tab-bar.test.tsx verify:testExists(registry/ouro/components/ouro/tab-bar/tab-bar.test.tsx::TabBar > stays in place when a field takes focus under a fine pointer, which brings up no on-screen keyboard)
- */
-const keyless = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
-
-/** Whether the focused element takes typing: a text field, a text area or an editable region. */
-function typing(): boolean {
-  const field = document.activeElement;
-  if (field instanceof HTMLTextAreaElement) return !field.readOnly;
-  if (field instanceof HTMLInputElement) return !field.readOnly && !keyless.has(field.type);
-  return field instanceof HTMLElement && field.isContentEditable;
-}
-
-/** The tallest the layout viewport has been at its current width; a turn of the phone starts again. */
-let layout = { width: 0, height: 0 };
-
-/**
- * Whether the on-screen keyboard is up. Where it covers the page (iOS, and Android by default),
- * it shrinks the visual viewport below the layout viewport, and that alone decides: a field
- * keeps its focus when the keyboard is put away (Android's back gesture, iPad's hide-keyboard
- * key), so focus would keep the bar away. A pinch zoom shrinks the visual viewport too, so it
- * is measured at the zoom's scale. Where the keyboard resizes the page instead, the layout
- * viewport shrinks well below the tallest it has been at this width, with a text field focused
- * on a touch screen. With no visual viewport to read, the focused field is the only sign.
- * @claim "With no visual viewport to read" registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx::TabBar and the on-screen keyboard > where the browser has no visual viewport > follows a focused field)
- * @claim "With no visual viewport to read" registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/tab-bar/tab-bar.touch.test.tsx::TabBar and the on-screen keyboard > slides away while the keyboard shrinks the visual viewport, even with no field focused, but not for a zoom)
- */
-function keyboardUp(): boolean {
-  const viewport = window.visualViewport;
-  const field = matchMedia("(pointer: coarse)").matches && typing();
-  if (viewport === null) return field;
-  if (innerHeight - viewport.height * viewport.scale > KEYBOARD) return true;
-  if (innerWidth === layout.width) layout.height = Math.max(layout.height, innerHeight);
-  else layout = { width: innerWidth, height: innerHeight };
-  return field && layout.height - innerHeight > KEYBOARD;
-}
-
-function subscribeKeyboard(listener: () => void): () => void {
-  const viewport = window.visualViewport;
-  // Focus moving from one field to the next leaves nothing focused for a moment; the focusin that follows reports it.
-  const left = (event: FocusEvent) => {
-    if (event.relatedTarget === null) listener();
-  };
-  viewport?.addEventListener("resize", listener);
-  document.addEventListener("focusin", listener);
-  document.addEventListener("focusout", left);
-  return () => {
-    viewport?.removeEventListener("resize", listener);
-    document.removeEventListener("focusin", listener);
-    document.removeEventListener("focusout", left);
-  };
-}
-
-// Reading the visual viewport lays the page out in WebKit, and React asks for the answer on every render. So it is kept while a bar
-// listens, and each event that can change it drops it; with no bar listening, nothing would.
-let keyboard: boolean | undefined;
-let listening = 0;
-
-function keptKeyboardUp(): boolean {
-  // Stryker disable next-line ConditionalExpression: the last bar to stop listening drops the answer, so one kept with none listening is only a render that never subscribed.
-  if (listening === 0) return keyboardUp();
-  keyboard ??= keyboardUp();
-  return keyboard;
-}
-
-function subscribeKept(listener: () => void): () => void {
-  listening += 1;
-  const stop = subscribeKeyboard(() => {
-    keyboard = undefined;
-    listener();
-  });
-  return () => {
-    stop();
-    listening -= 1;
-    // Stryker disable next-line ConditionalExpression: dropping the answer while another bar listens only reads the viewport once more.
-    if (listening === 0) keyboard = undefined;
-  };
-}
-
-const serverFalse = () => false;
 
 /**
  * Every path a tab owns, with the tab's index, for `currentHref`.
@@ -283,7 +195,7 @@ export function TabBar(props: TabBarProps): JSX.Element {
   }
   const isCurrent = (index: number) => (index === current ? ("page" as const) : undefined);
   // The server cannot know, so the bar renders in place and steps aside after hydration if the keyboard is up.
-  const aside = useSyncExternalStore(subscribeKept, keptKeyboardUp, serverFalse);
+  const aside = useScreenKeyboard();
 
   return (
     <div data-slot="tab-bar" data-ouro="tab-bar" className={cn(rootClass, breakpoints[hideFrom], className)}>
