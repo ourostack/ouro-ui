@@ -83,7 +83,7 @@ export function keepPages(pages: Map<string, HTMLElement>, current: string, stan
 /** On what {@link focusStart} gave focus to. @internal */
 export const startAttribute = "data-ouro-screen-start";
 
-/** Takes focus, and with it a screen reader, to the page's level 1 heading: its title, or one of its own. A page with neither takes it itself. @internal */
+/** Takes focus, and with it a screen reader, to the page's top heading: its title, or one of its own. A page with neither takes it itself. @internal */
 export function focusStart(page: HTMLElement): void {
   const start = page.querySelector<HTMLElement>("h1") ?? page.querySelector<HTMLElement>("main")!;
   start.setAttribute(startAttribute, "");
