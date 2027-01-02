@@ -10,7 +10,7 @@
 //
 //   node scripts/pre-push.mjs
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -159,18 +159,42 @@ export function massDeletion(input, cwd = root) {
   return null;
 }
 
+/** The branches a push updates, each with its own commit. Leaves out deletions and tags. */
+export function pushedBranches(input) {
+  return input.split("\n").map((line) => line.trim().split(/\s+/))
+    .filter(([, sha = "", remote = ""]) => /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha) && remote.startsWith("refs/heads/"))
+    .map(([, sha, remote]) => ({ sha, branch: remote.slice("refs/heads/".length) }));
+}
+
 /**
- * What to run when the tree in `dir` has a shared browser test or end-to-end spec with no recorded time, or "". CI fails
+ * What to run when the commit `sha` has a shared browser test or end-to-end spec with no recorded time, or "". CI fails
  * on one about 15 minutes in and cancels the rest of its run (#7995). Timing it needs the branch on GitHub, so this never
- * stops a push. It runs the pushed tree's own shard.mjs, whose list of sliced suites goes with that tree.
+ * stops a push. It reads the commit and not the checkout, whose uncommitted tests and times CI never sees. The commit's own
+ * shard.mjs decides, in a folder that holds its scripts and an empty file for each test, which takes less time than a worktree.
  */
-export function untimedTests(dir, branch) {
-  const shard = join(dir, "scripts/shard.mjs");
-  if (!existsSync(shard)) return "";
-  const result = spawnSync(process.execPath, [shard, "untimed", branch], { cwd: dir, encoding: "utf8" });
-  if (result.status === 0) return result.stdout.trim();
-  // 2 is its usage message: a tree from before it had this command.
-  return result.status === 2 ? "" : "Could not check whether every shared test has a recorded time, so the push goes ahead. To see why: node scripts/shard.mjs untimed";
+export function untimedTests(sha, branch, cwd = root) {
+  const unknown = "Could not check whether every shared test has a recorded time, so the push goes ahead. To see why: node scripts/shard.mjs untimed";
+  const git = (...args) => spawnSync("git", args, { cwd, maxBuffer: 1 << 28 });
+  const tree = git("ls-tree", "-r", "-z", "--name-only", "--full-tree", sha);
+  if (tree.status !== 0) return unknown;
+  const paths = tree.stdout.toString().split("\0");
+  if (!paths.includes("scripts/shard.mjs")) return "";
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ouro-pre-push-times-")));
+  try {
+    const needed = paths.filter((path) => path === ".gitignore" || path === "scripts/shard-timings.json" || /^scripts\/[^/]+\.mjs$/.test(path));
+    const archive = git("archive", "--format=tar", sha, "--", ...needed);
+    if (archive.status !== 0 || spawnSync("tar", ["-xf", "-"], { cwd: dir, input: archive.stdout }).status !== 0) return unknown;
+    for (const path of paths.filter((name) => /\.(test\.tsx?|spec\.ts)$/.test(name))) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), "");
+    }
+    const result = spawnSync(process.execPath, [join(dir, "scripts/shard.mjs"), "untimed", branch], { cwd: dir, encoding: "utf8" });
+    if (result.status === 0) return result.stdout.trim();
+    // 2 is its usage message: a commit from before it had this command.
+    return result.status === 2 ? "" : unknown;
+  } finally {
+    removeTemporary(dir);
+  }
 }
 
 export function main(env = process.env, input = "", cwd = root) {
@@ -196,8 +220,10 @@ export function main(env = process.env, input = "", cwd = root) {
   const dir = mkdtempSync(join(tmpdir(), "ouro-pre-push-"));
   const target = lintWorktree(input, cwd);
   try {
-    const untimed = pushedSha(input) ? untimedTests(target.dir, branch) : "";
-    if (untimed) process.stderr.write(`${untimed}\n`);
+    for (const pushed of pushedBranches(input)) {
+      const untimed = untimedTests(pushed.sha, pushed.branch, cwd);
+      if (untimed) process.stderr.write(`${untimed}\n`);
+    }
     const file = join(dir, "body.md");
     writeFileSync(file, body);
     const claims = join(target.dir, "scripts/claims.mjs");

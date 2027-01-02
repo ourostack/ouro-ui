@@ -381,8 +381,9 @@ test("the pre-push hook prints how to time new tests for the pushed branch, name
   const bin = scratchDir("ouro-gh-untimed-");
   writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 1\n");
   chmodSync(join(bin, "gh"), 0o755);
-  const push = (sha) => spawnSync(process.execPath, [join(dir, "scripts/pre-push.mjs")], {
-    cwd: dir, input: `refs/heads/local ${sha} refs/heads/fade ${"0".repeat(40)}\n`, encoding: "utf8", env: sandboxEnv({ CI: "" }, [bin]),
+  const zero = "0".repeat(40);
+  const push = (sha, before = "") => spawnSync(process.execPath, [join(dir, "scripts/pre-push.mjs")], {
+    cwd: dir, input: `${before}refs/heads/local ${sha} refs/heads/fade ${zero}\n`, encoding: "utf8", env: sandboxEnv({ CI: "" }, [bin]),
   });
 
   const files = "test/new.test.tsx site/test/new.test.ts site/e2e/new.spec.ts";
@@ -391,13 +392,22 @@ test("the pre-push hook prints how to time new tests for the pushed branch, name
   assert.ok(first.stderr.includes(`gh workflow run time-tests.yml --ref fade -f files="${files}"`), first.stderr);
   assert.ok(first.stderr.includes(`--only ${files}\n`), first.stderr);
 
+  // A branch deleted and a tag pushed in the same push have no tests to time.
+  const several = push(untimed, `(delete) ${zero} refs/heads/old ${timed}\nrefs/tags/v1 ${untimed} refs/tags/v1 ${zero}\n`);
+  assert.equal(several.status, 0, several.stderr);
+  assert.deepEqual(several.stderr.match(/--ref \S+/g), ["--ref fade"]);
+
   // It reads the pushed commit, not the one checked out.
   const earlier = push(timed);
   assert.equal(earlier.status, 0, earlier.stderr);
   assert.doesNotMatch(earlier.stderr, /time-tests/);
 
   times({ "ouro-chromium (chromium) test/old.test.tsx": 1, "ouro-chromium (chromium) test/new.test.tsx": 1, "site (chromium) site/test/new.test.ts": 1 }, { "site/e2e/new.spec.ts": 1 });
-  const all = push(commit());
+  // Times and tests that aren't committed are not in the push.
+  assert.ok(push(untimed).stderr.includes(`-f files="${files}"`));
+  const whole = commit();
+  write("test/draft.test.tsx", "");
+  const all = push(whole);
   assert.equal(all.status, 0, all.stderr);
   assert.doesNotMatch(all.stderr, /time-tests|recorded time/);
 
