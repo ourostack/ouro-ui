@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2027-01-02T13:35:47.252Z",
+  "generatedAt": "2027-01-02T14:08:08.670Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -323,7 +323,7 @@
     },
     {
       "repo": "ourostack/ouro-md",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": "Package.resolved",
@@ -347,7 +347,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 619,
+        "url": "https://github.com/ourostack/ouro-md/pull/619"
+      }
     },
     {
       "repo": "ourostack/ouro-ui-android",
@@ -576,7 +579,7 @@
     },
     {
       "repo": "ourostack/theonlywaytocook",
-      "state": "scheduled",
+      "state": "pr",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
@@ -586,7 +589,10 @@
           "behind": true
         }
       ],
-      "pr": null
+      "pr": {
+        "number": 77,
+        "url": "https://github.com/ourostack/theonlywaytocook/pull/77"
+      }
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
