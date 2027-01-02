@@ -386,9 +386,8 @@ class Ideas {
     const { failure, sendFailure } = this.#state;
     if (of === "send") return sendFailure;
     if (!failure) return undefined;
-    // Stryker disable next-line ConditionalExpression,StringLiteral: the only remaining string is takeAllBack; the id comparison below also matches only its id-less failure.
     if (typeof of === "string") return failure.of === of ? failure.says : undefined;
-    return failure.id === of.id ? failure.says : undefined;
+    return failure.of === "idea" && failure.id === of.id ? failure.says : undefined;
   }
 
   /** Where a finished idea is in the app, when the app can go there. */

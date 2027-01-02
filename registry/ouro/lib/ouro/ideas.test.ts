@@ -1645,6 +1645,8 @@ describe("one thing at a time on an ideas board", () => {
     expect([ideas.problem({ id: "gold" }), ideas.problem({ id: "q" }), ideas.problem("takeAllBack")]).toEqual([expect.any(String), undefined, undefined]);
     await ideas.takeAllBack();
     expect([ideas.problem({ id: "gold" }), ideas.problem("takeAllBack")]).toEqual([undefined, expect.any(String)]);
+    // @ts-expect-error JavaScript callers can omit an idea's required id.
+    expect(ideas.problem({})).toBeUndefined();
   });
 
   it("shows every idea while the person changes the words of one, whatever those words are", async () => {
