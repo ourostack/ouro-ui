@@ -142,6 +142,7 @@
 @source not "../../../registry/ouro/lib/ouro/early-input.ts";
 @source not "../../../registry/ouro/lib/ouro/env.d.ts";
 @source not "../../../registry/ouro/lib/ouro/feedback.ts";
+@source not "../../../registry/ouro/lib/ouro/fill.ts";
 @source not "../../../registry/ouro/lib/ouro/find-messages.ts";
 @source not "../../../registry/ouro/lib/ouro/find-text.ts";
 @source not "../../../registry/ouro/lib/ouro/focus-before-commit.ts";
