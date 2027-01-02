@@ -5,7 +5,8 @@ test("an app draws what its shared code says, before and after a press", async (
   await openStory(page, "display-ouroapp--running");
   const app = page.locator('[data-ouro="ouro-app"]');
   await expect(app.getByRole("heading", { name: "Lemon orzo" })).toBeVisible();
-  await app.getByRole("button", { name: "Save recipe" }).click();
+  // By keyboard: Safari on a Mac doesn't focus a button that is clicked.
+  await app.getByRole("button", { name: "Save recipe" }).press("Enter");
   await expect(app.getByText("Saved to your recipes.")).toBeVisible();
   await expect(app.getByRole("button", { name: "Remove" })).toBeFocused();
 });

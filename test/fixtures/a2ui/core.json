@@ -162,6 +162,10 @@
       "from": "dist/hx/screens.cases.json",
       "sha256": "e3e459ed52dcd1fbb75a2f29af68550c11d770d7dcd939ddcfd3c83f16b9a385"
     },
+    "test/fixtures/a2ui/screen/centered.spec.json": {
+      "from": "standard/hx/components/centered.spec.json",
+      "sha256": "51c919d573e9c70e3b4ab420c030ff7ceb06e3f566c9ae6a65f52ac79010bbc2"
+    },
     "registry/ouro/lib/ouro/ouro-screen.mts": {
       "from": "dist/composed/ouro-screen.mts",
       "sha256": "84afef5321baf1a475289887a337116085410708f2307bfb76e4ef2e6c54915f"

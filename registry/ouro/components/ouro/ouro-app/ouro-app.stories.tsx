@@ -58,7 +58,8 @@ const meta = {
   component: OuroApp,
   render: ({ name, link }) => <Recipe name={name} link={link} />,
   args: { name: "story", appVersion: "1", link: null, brain: recipe() },
-  argTypes: { name: { control: "text" }, link: { control: "text" } },
+  // Storybook drops an argument in the address whose type is a union, as `link`'s is.
+  argTypes: { name: { control: "text" }, link: { control: "text", type: "string" } },
 } satisfies Meta<typeof OuroApp>;
 
 export default meta;
