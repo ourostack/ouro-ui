@@ -2904,7 +2904,8 @@ describe("OuroScreen's text field", () => {
     const onEvent = vi.fn<OuroScreenProps["onEvent"]>(() => latest);
     const { host, root } = await mount(<OuroScreen {...props(tree, onEvent)} />);
     await typeInto(inputIn(host), "sam");
-    await userEvent.click(host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!);
+    // At once: a slow pointer would come after the pause that sends the typing by itself.
+    await act(async () => { host.querySelector<HTMLElement>("[data-ouro-screen-node=send]")!.click(); });
     await settle();
     expect(said(onEvent)).toEqual([{ text: "sam", edit: 1 }, "press"]);
     await act(async () => { inputIn(host).focus(); });

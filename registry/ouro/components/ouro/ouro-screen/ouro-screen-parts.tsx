@@ -7,6 +7,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { lastPress } from "@/registry/ouro/lib/ouro/last-input";
 import { pressOrigin, type PressOrigin } from "@/registry/ouro/lib/ouro/press-origin";
 import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { startAttribute } from "@/registry/ouro/lib/ouro/screen-place";
 import { pageThemeColor } from "@/registry/ouro/lib/ouro/theme-color";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useMediaQuery } from "@/registry/ouro/lib/ouro/use-media-query";
@@ -102,12 +103,13 @@ const holdScrollPadding = rootStyle("scroll-padding-top");
 const holdScrollPaddingEnd = rootStyle("scroll-padding-bottom");
 
 /** The window's title, its colour, and the room the bar takes at the top of what scrolls. */
-function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refreshable, bare }: { title: string; fill: string | undefined; refreshable: boolean; bare: boolean }): void {
-  useEffect(() => holdTitle(title), [title]);
-  useEffect(() => pageThemeColor(bar.current!, fill), [bar, fill, bare]);
+function useDocument(bar: RefObject<HTMLElement | null>, { current, title, fill, refreshable, bare }: { current: boolean; title: string; fill: string | undefined; refreshable: boolean; bare: boolean }): void {
+  useEffect(() => current ? holdTitle(title) : undefined, [current, title]);
+  useEffect(() => current ? pageThemeColor(bar.current!, fill) : undefined, [bar, current, fill, bare]);
   // A pull is the page's own, so the browser's pull to reload is off.
-  useEffect(() => refreshable ? holdOverscroll("contain") : undefined, [refreshable]);
+  useEffect(() => current && refreshable ? holdOverscroll("contain") : undefined, [current, refreshable]);
   useEffect(() => {
+    if (!current) return;
     const element = bar.current!;
     let release: (() => void) | undefined;
     const sized = new ResizeObserver(() => {
@@ -123,7 +125,7 @@ function useDocument(bar: RefObject<HTMLElement | null>, { title, fill, refresha
     };
   },
   // With and without a bar it is another element.
-  [bar, bare]);
+  [bar, current, bare]);
 }
 
 /** How much of the window an on-screen keyboard covers, in px. A zoom shows less of the page too, and covers nothing. */
@@ -136,6 +138,7 @@ function keyboardHeight(): number {
 /**
  * Keeps the page's footer where core says: at the bottom of what the keyboard leaves of the window, or after the rest of the
  * page. Only its styles change, so its buttons stay the same ones, with the focus or the press they have.
+ * On a page that fades out it is off, which leaves the footer where it is.
  */
 function useFooter(page: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, footer: RefObject<HTMLElement | null>, { on, bare }: { on: boolean; bare: boolean }): void {
   useLayoutEffect(() => {
@@ -279,12 +282,28 @@ function usePull(page: RefObject<HTMLElement | null>, symbol: RefObject<HTMLElem
       root.removeEventListener("touchmove", move);
       pulled = null;
       settling?.stop();
+      // A page that leaves in the middle of a pull can come back while it fades.
+      show(0);
+      moved.removeAttribute("data-armed");
     };
   }, [on, page, symbol]);
 }
 
+/** What a page does in a fade: `full` is the current one and goes to full, and `clear` is another and goes to clear, unless it is behind the current one: `keepPages` holds that as it is. @internal */
+export type PageFade = "full" | "clear";
+
+// The platform has one time and curve for every fade. Only a page that wasn't drawn before starts from clear.
+const fadeClass = "transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-in-out)";
+const fadeClasses: Record<PageFade, string> = {
+  full: cn(fadeClass, "relative isolate starting:opacity-0"),
+  // Out of the document's flow, so the document scrolls only the current page. It scrolls what it holds to where that stood.
+  clear: cn(fadeClass, "fixed top-0 h-dvh overflow-hidden opacity-0"),
+};
+
 /** WebKit leaves something that takes focus behind the bar or the footer there, as the window shows that place. */
 function comeClear({ target }: FocusEvent): void {
+  // The page's own start takes focus as it comes in, and a page comes in where it stood.
+  if ((target as Element).hasAttribute(startAttribute)) return;
   // What is pressed stays under the finger, and what takes focus out of sight is left there.
   if (!["", "keyboard"].includes(lastPress())) return;
   const { top, bottom } = (target as Element).getBoundingClientRect();
@@ -295,6 +314,8 @@ function comeClear({ target }: FocusEvent): void {
 export interface ScreenPageProps {
   props: ComposedNode["props"];
   label: string | undefined;
+  /** Left out while it is the only page drawn. */
+  fade: PageFade | undefined;
   /** Sends the page's `refresh`, and settles once the app has answered or it was refused. */
   onRefresh: (origin: PressOrigin) => Promise<void>;
   buttonRef: (element: HTMLElement | null) => void;
@@ -307,12 +328,13 @@ export interface ScreenPageProps {
  * The screen's page: its bar, what it holds, its footer, and how it refreshes. The document scrolls it.
  * @internal
  */
-export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, children }: ScreenPageProps): JSX.Element {
+export function ScreenPage({ props: p, label, fade, onRefresh, buttonRef, footer, children }: ScreenPageProps): JSX.Element {
   const title = p.title as string;
   const fill = p.fill as string | undefined;
   const refreshable = p.refreshable === true;
   const bare = p.hideTitle === true;
   const edge = p.layout === "edge";
+  const current = fade === undefined || fade === "full";
   const titleId = useId();
   const page = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -334,15 +356,15 @@ export function ScreenPage({ props: p, label, onRefresh, buttonRef, footer, chil
     setAsked(false);
   };
   const colors = fill === undefined ? undefined : fillColors(fill, moreContrast);
-  useDocument(bar, { title, fill: colors?.fill, refreshable, bare });
-  useFooter(page, bar, foot, { on: Boolean(footer), bare });
+  useDocument(bar, { current, title, fill: colors?.fill, refreshable, bare });
+  useFooter(page, bar, foot, { on: Boolean(footer) && current, bare });
   // Not React's own: an app's part is drawn by a root of its own, whose focus doesn't reach the page's handlers. It goes with the element.
   // Stryker disable next-line ArrayDeclaration: the ref is the same object for the page's life, so any constant list runs this effect once.
   useEffect(() => page.current!.addEventListener("focusin", comeClear), [page]);
-  usePull(page, symbol, { on: refreshable, busy, reduced, refresh: () => void refresh("pointer") });
+  usePull(page, symbol, { on: refreshable && current, busy, reduced, refresh: () => void refresh("pointer") });
   const barStyle: CSSProperties | undefined = colors && { backgroundColor: colors.fill, color: colors.words };
   return (
-    <div ref={page} data-slot="ouro-screen-page" className="box-border flex min-h-dvh flex-col bg-background text-foreground">
+    <div ref={page} data-slot="ouro-screen-page" inert={!current} className={cn("box-border flex min-h-dvh flex-col bg-background text-foreground", fade && fadeClasses[fade])}>
       <div data-slot="ouro-screen-page-top" className="sticky top-0 isolate z-10">
         {refreshable && (
           <div ref={symbol} data-slot="ouro-screen-page-pull" aria-hidden="true" className="group pointer-events-none invisible absolute inset-x-0 bottom-0 flex justify-center">

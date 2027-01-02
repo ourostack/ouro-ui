@@ -50,3 +50,44 @@ export function keepPlace(screen: Element, tree: ComposedNode, place: Row[]): vo
     if (box && box.height > 0) return window.scrollBy({ top: box.top - top, behavior: "instant" });
   }
 }
+
+/** How a page is drawn as another takes its place. */
+interface Stand { scroll: number; opacity: string; left: number; width: number }
+
+/** Where the pages, by id, stand just before they change. The document scrolls the `current` one. @internal */
+export function readPages(pages: Map<string, HTMLElement>, current: string): Map<string, Stand> {
+  return new Map([...pages].map(([id, page]) => {
+    const { left, width } = page.getBoundingClientRect();
+    return [id, { scroll: id === current ? window.scrollY : page.scrollTop, opacity: getComputedStyle(page).opacity, left, width }];
+  }));
+}
+
+const fadeStyles = ["opacity", "transition", "left", "width"];
+
+/** Leaves the pages that go where they stood, and those behind the `current` one as clear as they were. `pages` is from the back to the front. @internal */
+export function keepPages(pages: Map<string, HTMLElement>, current: string, stands: Map<string, Stand>): void {
+  let behind = true;
+  for (const [id, page] of pages) {
+    for (const name of fadeStyles) page.style.removeProperty(name);
+    if (id === current) {
+      behind = false;
+      continue;
+    }
+    const { scroll, opacity, left, width } = stands.get(id)!;
+    Object.assign(page.style, { left: `${left}px`, width: `${width}px` });
+    if (behind) Object.assign(page.style, { opacity, transition: "none" });
+    page.scrollTop = scroll;
+  }
+}
+
+/** On what {@link focusStart} gave focus to. @internal */
+export const startAttribute = "data-ouro-screen-start";
+
+/** Takes focus, and with it a screen reader, to the page's top heading: its title, or one of its own. A page with neither takes it itself. @internal */
+export function focusStart(page: HTMLElement): void {
+  const start = page.querySelector<HTMLElement>("h1") ?? page.querySelector<HTMLElement>("main")!;
+  start.toggleAttribute(startAttribute, true);
+  start.tabIndex = -1;
+  start.style.outline = "none";
+  start.focus({ preventScroll: true });
+}
