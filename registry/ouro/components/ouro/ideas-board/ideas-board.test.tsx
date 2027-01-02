@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { expectAxRendered } from "@/registry/ouro/ax/component";
 import { IdeasBoard, IdeasRow, IdeasSpot } from "@/registry/ouro/components/ouro/ideas-board/ideas-board";
+import { Drawing } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-parts";
 import { ideasBoardAx } from "@/registry/ouro/components/ouro/ideas-board/ideas-board-styles";
 import { createIdeas, IdeasRefusal, type Ideas, type IdeasOptions, type IdeasStore } from "@/registry/ouro/lib/ouro/ideas";
 import type { IdeaMineInput, IdeaOtherInput, IdeasPageInput } from "@/registry/ouro/lib/ouro/ideas-page";
@@ -643,9 +644,12 @@ describe("writing an idea", () => {
   it("keeps a lone question still, holds one while there are words, and shows none when the app has none", async () => {
     vi.useFakeTimers();
     try {
+      const rotating = vi.spyOn(window, "setInterval");
       const one = await board();
+      expect(rotating.mock.calls.filter(([, delay]) => delay === 4500)).toEqual([]);
       const several = await board({}, { questions: ["one?", "two?"] });
       await write(several.host, "a");
+      await act(async () => paper(several.host).blur());
       await act(async () => vi.advanceTimersByTime(9000 + 4500));
       expect(paper(one.host).placeholder).toBe("what bugs you?");
       expect(paper(several.host).placeholder).toBe("one?");
@@ -670,6 +674,19 @@ describe("writing an idea", () => {
 });
 
 describe("the question's drawing", () => {
+  it("does not report a pending drawing as shown", async () => {
+    const { options } = kitchen().ideas;
+    let settle!: (address: string) => void;
+    const ideas = createIdeas({ ...options, store: { ...options.store, picture: () => new Promise<string>((resolve) => (settle = resolve)) } });
+    const shown = vi.fn();
+    const { host } = await render(<Drawing ideas={ideas} name="question" says="A timer." onShown={shown} />);
+    expect(slot(host, "drawing-space")).not.toBeNull();
+    expect(shown).not.toHaveBeenCalled();
+    await act(async () => settle(""));
+    expect(slot(host, "drawing-words").textContent).toBe("A timer.");
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
   it("is fetched once while its button is on the board, and one that can't be had says nothing there", async () => {
     const asked = (id: string) => mine({ id, words: id, state: "asked", drawing: { screen: id, alone: "part", says: "A timer." } });
     const made = kitchen({ yours: ["here", "nowhere", "lost"].map(asked) });
@@ -812,6 +829,7 @@ describe("the person's own ideas", () => {
     expect(heading(host).textContent).toBe("Your idea");
     expect(document.activeElement).toBe(heading(host));
     expect(host.querySelector("img")!.getAttribute("src")).toBe(drawing.screen);
+    expect(slot(host, "question-line").textContent).toBe("One line.");
     expect(host.textContent).toContain("We like it! Is this what you meant?");
     expect(paper(host)).toBeNull();
     expect([...host.querySelectorAll("button")].map((each) => each.textContent)).toEqual(["Yes, that!", "See the other ideas"]);
@@ -824,6 +842,7 @@ describe("the person's own ideas", () => {
   it("goes back from the question without an answer, and says why a yes failed", async () => {
     const { host, state } = await board({ yours: [mine({ state: "asked" })] });
     await press(host, "Is this what you meant?: a timer on each step");
+    expect(slot(host, "question-line")).toBeNull();
     state.fails = new Error("offline");
     await press(host, "Yes, that!");
     expect(host.textContent).toContain("That didn't go through. Check your connection and try again.");
@@ -946,6 +965,18 @@ describe("the person's own ideas", () => {
 });
 
 describe("other people's ideas", () => {
+  it("keeps a want unavailable only while its request is pending", async () => {
+    const { host, state } = await board({ others: [other()] });
+    const want = button(host, "I want this: halve a recipe");
+    expect(want.getAttribute("aria-disabled")).toBeNull();
+    let release!: () => void;
+    state.held = new Promise<void>((resolve) => (release = resolve));
+    await act(async () => want.click());
+    expect(want.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => release());
+    expect(want.getAttribute("aria-disabled")).toBeNull();
+  });
+
   it("wants one with a press, then says how many do, aloud too, and takes it back with another", async () => {
     const { host, ideas } = await board({ others: [other({ count: 2 })] });
     const want = button(host, "I want this: halve a recipe");
@@ -1316,10 +1347,28 @@ describe("what counts as seen", () => {
   const crowd = Array.from({ length: 15 }, (_, i) => mine({ id: `m${i}`, words: `number ${i}` }));
   const far = mine({ id: "far", words: "far down", state: "no", answer: "Too loud.", unseen: true });
 
+  it("does not watch an idea whose news has already been seen", async () => {
+    const observing = vi.spyOn(IntersectionObserver.prototype, "observe");
+    const { host, calls } = await board({ yours: [mine({ unseen: false })] });
+    expect(observing.mock.calls.some(([element]) => element === row(host, "mine"))).toBe(false);
+    expect(calls).toEqual(["load"]);
+  });
+
   it("does not scroll to an idea named undefined when there is no opening news", async () => {
+    const { ideas } = kitchen({ yours: [mine({ id: "undefined" })] });
+    await act(() => ideas.refresh());
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
-    await board({ yours: [...crowd, mine({ id: "undefined" })] });
+    const { host } = await render(<IdeasBoard ideas={ideas} />);
+    expect(row(host, "undefined")).not.toBeNull();
     expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it("does not watch a question whose news has already been seen", async () => {
+    const observing = vi.spyOn(IntersectionObserver.prototype, "observe");
+    const { host, calls } = await board({ yours: [mine({ state: "asked", unseen: false })] });
+    await press(host, "Is this what you meant?: a timer on each step");
+    expect(observing.mock.calls.some(([element]) => element === slot(host, "question"))).toBe(false);
+    expect(calls.some((call) => call.startsWith("saw"))).toBe(false);
   });
 
   it("scrolls to newly opened news while the board is already mounted", async () => {
@@ -1449,6 +1498,8 @@ describe("what counts as seen", () => {
       const { host, rerender } = await render(<IdeasBoard ideas={ideas} />);
       expect(slot(host, "drawing-space")).not.toBeNull();
       expect(ideas.hasUnseen).toBe(true);
+      await placed(slot(host, "screen"));
+      expect(made.calls.some((call) => call.startsWith("saw"))).toBe(false);
       await act(async () => settle(found));
       await expect.poll(() => made.calls.filter((call) => call.startsWith("saw"))).toEqual(["saw mine"]);
       await rerender(null);
@@ -1635,6 +1686,7 @@ describe("a drawing colouring in", () => {
         if (isStaying) {
           await act(async () => vi.advanceTimersByTime(1));
           expect(slot(host, "pencil").classList.contains("opacity-0")).toBe(true);
+          expect(slot(host, "pencil").getAttribute("src")).toBe(drawing.alone);
           expect(thing.classList.contains("transition-opacity")).toBe(true);
         }
         await act(async () => ideas.left("recipe.timer"));
