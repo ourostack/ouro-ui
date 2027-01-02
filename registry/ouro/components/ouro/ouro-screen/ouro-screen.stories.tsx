@@ -91,7 +91,11 @@ function LargestText({ tree }: { tree: ComposedNode }) {
     style.fontSize = "200%";
     return () => { style.fontSize = before; };
   }, []);
-  return <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />;
+  return (
+    <div data-ouro-allow="giant-text" data-ouro-allow-why="The story shows the text size a person set for themselves.">
+      <OuroScreen catalog={catalog} tree={tree} onEvent={() => tree} onProblems={() => {}} />
+    </div>
+  );
 }
 
 const meta = {
@@ -144,10 +148,10 @@ const scoops = ["Lemon", "Lime", "Mint", "Cherry", "Plum", "Fig", "Pear", "Hazel
 
 /** A page's main button, which stays at the bottom while the flavours scroll under it. */
 function flavours(count: number, line?: string) {
-  return node("flavours", "Screen.Page", { title: "Flavour of the week", layout: "edge", footer: line ? ["order", "line"] : ["order"] }, [
+  return node("flavours", "Screen.Page", { title: "Flavour of the week", layout: "edge", footer: line ? ["order", "later", "line"] : ["order"] }, [
     ...scoops.slice(0, count).map((title, index) => node(title, "Screen.Item", { title, description: `Tub ${index + 1}` })),
     node("order", "Screen.Button", { label: "Order" }),
-    ...(line ? [node("line", "Text", { text: line, tone: "muted" })] : []),
+    ...(line ? [node("later", "Screen.Button", { label: "Decide later", variant: "plain" }), node("line", "Text", { text: line, tone: "muted" })] : []),
   ]);
 }
 
@@ -173,8 +177,8 @@ export const PageNoBar: Story = {
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-no-bar" } },
 };
 
-/** At the largest text size a footer with a long line would leave too little of the window, so it comes after the rest. */
+/** At the largest text size a footer with two buttons and a long line would leave too little of the window, so it comes after the rest. */
 export const PageFooterLargestText: Story = {
-  render: () => <LargestText tree={flavours(5, "You can change what you ordered until the market opens on Saturday morning.")} />,
+  render: () => <LargestText tree={flavours(5, "You can change what you ordered until the market opens on Saturday morning. Your tub is set aside until noon, and you pay when you pick it up.")} />,
   parameters: { layout: "fullscreen", screenshot: { name: "ouro-screen-page-footer-largest-text" } },
 };
