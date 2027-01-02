@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { judgedOn, knownFindings, knownFor, knownProblems, staleEntries, sweepVerdict, type KnownFinding } from "./check-known.ts";
+import { judgedOn, knownFindings, knownFor, knownPaint, knownProblems, staleEntries, sweepVerdict, type KnownFinding } from "./check-known.ts";
 
 // Every known finding names the open issue that tracks it, by a positive issue number, and says why it stays. A cast or
 // a missing field must not get past the type, so the data itself is checked here, and the check is proved to fail.
 describe("known findings name an issue and a reason", () => {
   it("gives every entry a positive issue number and a reason", () => {
-    expect(knownProblems(knownFindings)).toEqual([]);
+    expect(knownProblems([...knownFindings, ...knownPaint])).toEqual([]);
+    expect(knownPaint.filter(({ rule }) => rule !== "squircle-paint")).toEqual([]);
+    // The other sweeps don't say which browser they run in, so an entry for one would waive nothing.
+    expect(knownFindings.filter((entry) => "browser" in entry)).toEqual([]);
   });
 
   it("fails an entry a cast left without its issue", () => {
@@ -36,6 +39,16 @@ describe("known findings name an issue and a reason", () => {
     expect(knownFor([ouro, nova], "Button/Disabled")).toEqual([ouro]);
     expect(knownFor([ouro, nova], "Button/Disabled", "nova")).toEqual([nova]);
     expect(knownFor([ouro, nova], "Button/Disabled", "vega")).toEqual([]);
+  });
+
+  it("asks for an entry only in the browser it names, and lets the other browser's finding fail", () => {
+    const chromium: KnownFinding = { story: "Popover/Glass", rule: "squircle-paint", issue: 4682, reason: "A reason.", browser: "chromium" };
+    const found = [{ rule: "squircle-paint" }];
+    const verdict = (browser: string, findings: { rule: string }[]) => sweepVerdict(findings, knownFor([chromium], "Popover/Glass", undefined, browser));
+    expect(verdict("chromium", found)).toEqual({ unknown: [], stale: [] });
+    expect(verdict("chromium", [])).toEqual({ unknown: [], stale: [chromium] });
+    expect(verdict("webkit", found)).toEqual({ unknown: found, stale: [] });
+    expect(verdict("webkit", [])).toEqual({ unknown: [], stale: [] });
   });
 
   it("waives a finding with the Ouro-theme run's entry in a fixture's run, without requiring that entry to show there", () => {

@@ -1,0 +1,1 @@
+- Fix: Ouro check's `squircle-paint` rule no longer reports an avatar's presence dot as paint outside the avatar's corner. A badge drawn by an SVG passes when the surface is cut round it; without that cut it is still reported.

@@ -652,6 +652,24 @@ test("a page's paint scan split into slices of one surface finds what the whole 
   assert.deepEqual(paint(sliced), paint(whole));
 });
 
+test("a default paint scan splits a dense page between tabs and retains leaks in both slices", async () => {
+  const surfaces = Array.from({ length: 201 }, (_, index) =>
+    `<div id="surface-${index}" class="surface${index === 0 || index === 199 ? " broken" : ""}"><span></span></div>`,
+  ).join("");
+  const folder = site("paint-default-slices", { "index.html": page(`<h1>Surfaces</h1><div class="grid">${surfaces}</div>`, `<style>
+    .grid { display:grid; grid-template-columns:repeat(12, 24px); gap:4px; }
+    .surface { position:relative; width:24px; height:24px; background:#579; border-radius:8px; corner-shape:squircle; overflow:hidden; }
+    .surface.broken { overflow:visible; }
+    .surface > span { position:absolute; inset:0; background:#f40; }
+  </style>`) });
+  const lines: string[] = [];
+  const result = await check({ targets: [folder], out: dir("paint-default-slices"), sizes: [[390, 844]], themes: ["light"], axe: false, measured: false, chromium, log: (line) => lines.push(line) });
+  assert.deepEqual(result.findings.filter(({ rule }) => rule === "squircle-paint").map(({ element }) => element).sort(), ["div#surface-0.surface.broken", "div#surface-199.surface.broken"]);
+  assert.ok(lines.some((line) => /slice 1 of 2/.test(line)), lines.join("\n"));
+  assert.ok(lines.some((line) => /slice 2 of 2/.test(line)), lines.join("\n"));
+  assert.ok(!result.findings.some(({ rule }) => rule === "not-ready"));
+});
+
 test("a page whose paint capture fails fails the run, naming the rule, the surface, the size and the theme", async () => {
   const folder = site("corner-capture-fails", { "paint.html": readFileSync(join(fixtures, "squircle-paint-fail.html"), "utf8") });
   const failing = {
