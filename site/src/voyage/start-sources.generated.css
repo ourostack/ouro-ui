@@ -105,6 +105,7 @@
 @source not "../../../registry/ouro/lib/ouro/app-host-brain.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-browser.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-core.ts";
+@source not "../../../registry/ouro/lib/ouro/app-host-device.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-model.ts";
 @source not "../../../registry/ouro/lib/ouro/app-host-runtime.ts";
 @source not "../../../registry/ouro/lib/ouro/bounded-cache.ts";
