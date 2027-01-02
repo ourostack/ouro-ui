@@ -33,8 +33,6 @@ const IN_TURN: readonly string[] = [
 
 /** What the host reads from the browser itself. It tells the brain of a change before anything that comes after it. */
 const READ_BY_HOST = ["timeZone", "firstDayOfWeek", "foldedShut"] as const;
-/** What can bring the brain a message of its own, which may depend on them. */
-const MAY_DEPEND: readonly string[] = ["message", "event", "back", "clock", "job-result", "job-timeout", "inbox-arrived", "lock-acquired", "carry-on"];
 
 const isAsk = (data: unknown): data is Ask => {
   const { at, by } = (data ?? {}) as Partial<Ask>;
@@ -314,7 +312,8 @@ export class BrowserAppHost {
       this.early.push(input);
       return;
     }
-    if (MAY_DEPEND.includes(input.type)) this.tellReadings();
+    // The start that comes with a fault has them all, for the next brain.
+    if (input.type !== "brain-fault") this.tellReadings();
     this.step(input);
   }
 

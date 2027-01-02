@@ -36,6 +36,7 @@ export function timeZoneAround(now: number, name: string): TimeZone {
   const transitions: TimeZone["transitions"] = [];
   const offsetSeconds = offsetAt(from);
   let offset = offsetSeconds;
+  // Stryker disable next-line EqualityOperator: a turn that starts at the end looks again at the last second it has looked at
   for (let start = from; start < until; start += STEP_MS) {
     const end = Math.min(start + STEP_MS, until - 1_000);
     const next = offsetAt(end);

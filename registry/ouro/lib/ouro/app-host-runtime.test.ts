@@ -1714,6 +1714,20 @@ describe("a browser app host and the system's pages", () => {
     await expect.poll(() => answers(got)).toEqual([{ ok: false, error: "cancelled" }]);
     expect(share).not.toHaveBeenCalled();
   });
+
+  it("opens a share while its brain takes another job back and moves to a button with the share's name", async () => {
+    const share = giveShare(() => Promise.resolve());
+    const tree = { id: "root", component: "Stack", props: {}, children: [{ id: "share", component: "Screen.Button", props: { label: "Share" }, children: [] }] };
+    const { host, got, shown } = tab(appName(), (message) => (message.type === "start"
+      ? { v: 3, tree, jobs: [{ id: "long", kind: "action", input: { name: "long", input: null } }] }
+      : message.type === "device" ? { ...shares(message), focus: "share", cancel: ["long"] } : { v: 3 }) as NormalReply,
+    false, { actions: { long: () => new Promise(() => {}) } });
+    await host.open();
+    host.device({ change: "textSize", value: 2 });
+    await expect.poll(() => answers(got)).toEqual([{ ok: false, error: "cancelled" }, { ok: true, value: "unknown" }]);
+    expect(shown).toContainEqual({ type: "focus", id: "share" });
+    expect(share).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("what a browser app host reads itself", () => {
@@ -1755,6 +1769,49 @@ describe("what a browser app host reads itself", () => {
     ]);
   });
 
+  it("tells of a new time zone before it says another tab took over", async () => {
+    const name = appName();
+    const { host, got } = tab(name, nothing);
+    await host.open();
+    await started(got);
+    moveTo("Asia/Tokyo");
+    otherTab(name).post({ at: Date.now(), by: "other" });
+    await expect.poll(() => got.slice(1)).toMatchObject([{ type: "device", change: "timeZone" }, { type: "life", state: "background" }]);
+  });
+
+  it("starts a new brain in the time zone it moved to as the last one broke", async () => {
+    const { host, got } = tab(appName(), (message) => {
+      if (message.type !== "device" || message.change !== "language") return { v: 3 };
+      moveTo("Asia/Tokyo");
+      throw new Error("the brain broke");
+    });
+    await host.open();
+    await started(got);
+    host.device({ change: "language", value: "de" });
+    await expect.poll(() => got.slice(1)).toMatchObject([{ type: "device", change: "language" }, { type: "start", device: { timeZone: { name: "Asia/Tokyo" } } }]);
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["language", "de"], ["network", "offline"]]);
+  });
+
+  it("tells a new brain once of a time zone that changed while it waited for a save", async () => {
+    const { wait, goOn } = holdStore("perform");
+    const { host, got, reports } = tab(appName(), (message) => {
+      if (message.type === "start" && got.length === 1) return save("slow", 1);
+      if (message.type === "device" && message.change === "language") throw new Error("the brain broke");
+      return { v: 3 };
+    });
+    await host.open();
+    await expect.poll(() => wait).toHaveLength(1);
+    host.device({ change: "language", value: "de" });
+    await expect.poll(reports).toHaveLength(1);
+    moveTo("Asia/Tokyo");
+    window.dispatchEvent(new Event("focus"));
+    goOn();
+    await expect.poll(() => got.filter((message) => message.type === "start")).toHaveLength(2);
+    host.device({ change: "network", value: "offline" });
+    await expect.poll(() => changes(got)).toEqual([["language", "de"], ["timeZone", expect.objectContaining({ name: "Asia/Tokyo" })], ["network", "offline"]]);
+  });
+
   it("tells a new brain everything at its start, and nothing twice", async () => {
     let broken = false;
     const { host, got } = tab(appName(), (message) => {
@@ -1771,10 +1828,14 @@ describe("what a browser app host reads itself", () => {
   });
 
   it("hears of nothing after the end", async () => {
+    const listen = vi.spyOn(window, "addEventListener");
     const { host, got } = tab(appName(), nothing);
+    const signals = listen.mock.calls.flatMap(([type, , options]) => type === FOLD_INPUT_EVENT ? [(options as AddEventListenerOptions).signal!] : []);
     await host.open();
     await started(got);
+    expect(signals.map((signal) => signal.aborted)).toEqual([false]);
     await host.dispose();
+    expect(signals.map((signal) => signal.aborted), "nothing of the page keeps hold of it").toEqual([true]);
     const format = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions");
     fold("closed");
     window.dispatchEvent(new Event("focus"));

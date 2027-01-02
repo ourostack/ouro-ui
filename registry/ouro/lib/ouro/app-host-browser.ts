@@ -246,7 +246,8 @@ export class BrowserStore {
     // Every key that begins with `start` comes before the same words with their last character, `:` or `/`, one higher.
     const after = start.slice(0, -1) + String.fromCharCode(start.charCodeAt(start.length - 1) + 1);
     return this.transact("readonly", async (data) => {
-      const keys = await result(data.getAllKeys(IDBKeyRange.bound(start, after, false, true)));
+      // A key that is just `start` or `after` leaves no name here.
+      const keys = await result(data.getAllKeys(IDBKeyRange.bound(start, after)));
       return keys.map((key) => (key as string).slice(start.length)).filter((name) => name !== "" && !name.includes("/"));
     }, signal);
   }
@@ -390,7 +391,7 @@ async function openShare({ text, url, subject }: JobInputs["share"], signal: Abo
       () => "unknown" as const,
       (error: unknown) => {
         if ((Object(error) as { name?: unknown }).name === "AbortError") return "closed" as const;
-        throw new JobFailure("refused");
+        throw error;
       },
     )]);
   } finally {
@@ -416,6 +417,7 @@ function composeLink({ text, to = "", subject }: JobInputs["compose"]): string {
 
 function openCompose(input: JobInputs["compose"]): SendOutcome {
   // A browser ignores a link like this without a press, and doesn't say so. An older one can't be asked.
+  // Stryker disable next-line StringLiteral: a reason core doesn't list for the job is answered as "refused"
   if ((navigator.userActivation as UserActivation | undefined)?.isActive === false) throw new JobFailure("refused");
   const link = document.createElement("a");
   link.href = composeLink(input);

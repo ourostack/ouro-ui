@@ -53,6 +53,14 @@ describe("a browser's time zone", () => {
     ]);
   });
 
+  it("leaves out a change at the very moment it ends", () => {
+    // Morocco put its clocks forward at midnight UTC.
+    const change = Date.parse("2008-06-01T00:00:00Z");
+    const around = (until: number) => timeZoneAround(until - 2 * YEAR, "Africa/Casablanca");
+    expect(around(change)).toMatchObject({ until: change, transitions: [] });
+    expect(around(change + 24 * HOUR).transitions).toEqual([{ at: change, offsetSeconds: 3_600 }]);
+  });
+
   it.each([undefined, "Etc/Unknown"])("is UTC when the browser says %s", (name) => {
     moveTo(name);
     expect(open().device.read().timeZone).toMatchObject({ name: "UTC", offsetSeconds: 0, transitions: [] });

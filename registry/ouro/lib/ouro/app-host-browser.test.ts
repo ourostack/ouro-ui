@@ -711,6 +711,14 @@ describe("an app's share and compose", () => {
   /** Lets what has already ended be answered. */
   const settle = () => new Promise<void>((resolve) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); resolve(); }; port2.postMessage(null); });
   const stopClock = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+  /** A press on a part of the page that keeps it to itself. */
+  const pressPart = (type: string) => {
+    const part = document.createElement("div");
+    part.addEventListener(type, (event) => { event.stopPropagation(); });
+    document.body.append(part);
+    part.dispatchEvent(new Event(type, { bubbles: true }));
+    part.remove();
+  };
 
   it.each([
     [{ text: "Join me", url: "https://example.test/a", subject: "Soup" }, { text: "Join me", url: "https://example.test/a", title: "Soup" }],
@@ -720,7 +728,7 @@ describe("an app's share and compose", () => {
     const opened = shareThat(() => Promise.resolve());
     const { jobs, answers } = setUp();
     jobs.start(job("share", input as JobInputs["share"]), 1);
-    expect(opened.mock.calls).toEqual([[data]]);
+    expect(opened.mock.calls).toStrictEqual([[data]]);
     await expect.poll(() => answers).toEqual([["a", 1, { ok: true, value: "unknown" }]]);
   });
 
@@ -755,12 +763,13 @@ describe("an app's share and compose", () => {
   });
 
   it.each<[string, () => unknown, number]>([
-    ["presses the page", () => window.dispatchEvent(new Event("pointerdown")), 0],
-    ["presses a key", () => window.dispatchEvent(new Event("keydown")), 0],
+    ["presses the page", () => pressPart("pointerdown"), 0],
+    ["presses a key", () => pressPart("keydown"), 0],
     ["comes back to the window", () => window.dispatchEvent(new Event("focus")), 1_000],
     ["comes back to the tab", () => document.dispatchEvent(new Event("visibilitychange")), 1_000],
   ])("ends a share the browser never answers once the person %s", async (_, act, wait) => {
     stopClock();
+    vi.advanceTimersByTime(5_000);
     const opened = shareThat(never);
     const { jobs, answers } = setUp();
     jobs.start(share(), 1);
@@ -782,6 +791,18 @@ describe("an app's share and compose", () => {
     expect(vi.getTimerCount(), "it listens no more").toBe(0);
     jobs.start(share("b"), 1);
     expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it("listens no more once the browser has answered", async () => {
+    stopClock();
+    shareThat(() => Promise.resolve());
+    const { jobs, answers } = setUp();
+    jobs.start(share(), 1);
+    await settle();
+    expect(answers).toHaveLength(1);
+    vi.advanceTimersByTime(1_000);
+    window.dispatchEvent(new Event("focus"));
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("doesn't take a person leaving for one coming back", async () => {
